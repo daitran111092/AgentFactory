@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { listDir } from '../src/fs/list.ts';
 import { readFileView } from '../src/fs/read.ts';
+import { writeFile } from '../src/fs/write.ts';
 import { tmpDir } from './helpers.ts';
 
 const GITIGNORE = 'node_modules/\ndist/\n.claude/settings.local.json';
@@ -87,7 +88,23 @@ describe('readFileView', () => {
   it('reads text', async () => {
     const root = mk();
     writeFileSync(join(root, 'a.txt'), 'hello\r\nworld\r\n');
-    expect(await readFileView(root, 'a.txt')).toEqual({ content: 'hello\r\nworld\r\n', size: 14, truncated: false, binary: false });
+    expect(await readFileView(root, 'a.txt')).toEqual({ content: 'hello\r\nworld\r\n', size: 14, truncated: false, binary: false, mtimeMs: expect.any(Number) });
+  });
+  it('keeps a BOM through read then write', async () => {
+    const root = mk();
+    const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('hi\n')]);
+    writeFileSync(join(root, 'bom.txt'), bytes);
+    const r = await readFileView(root, 'bom.txt');
+    expect(r.lossy).toBeUndefined();
+    await writeFile(root, 'bom.txt', r.content, r.mtimeMs);
+    expect(readFileSync(join(root, 'bom.txt')).equals(bytes)).toBe(true);
+  });
+  it('flags non-UTF-8 as lossy', async () => {
+    const root = mk();
+    writeFileSync(join(root, 'l1.txt'), Buffer.from([0x68, 0xe9, 0x6c]));
+    const r = await readFileView(root, 'l1.txt');
+    expect(r.lossy).toBe(true);
+    expect(r.content).toContain('\uFFFD');
   });
   it('truncates at maxBytes', async () => {
     const root = mk();

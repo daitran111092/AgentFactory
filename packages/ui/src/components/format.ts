@@ -1,7 +1,7 @@
 import { isPermissionMode, type EffortLevel, type ObservedPermissionMode, type PermissionMode, type SessionState } from '@af/shared';
 
 export const STATE_LABEL: Record<SessionState, string> = {
-  new: 'Mới', running: 'Đang chạy', waiting: 'Chờ bạn', idle: 'Rảnh', suspended: 'Tạm ngưng', error: 'Lỗi',
+  new: 'Mới', running: 'Đang chạy', waiting: 'Chờ bạn', idle: 'Rảnh', suspended: 'Tạm ngưng', error: 'Lỗi', done: 'Xong',
 };
 
 const PRIMARY_KEYS = ['command', 'file_path', 'notebook_path', 'pattern', 'url', 'query', 'description', 'path'];
@@ -36,12 +36,11 @@ export const effortLabel = (e: EffortLevel | null): string => e ?? 'Mặc địn
 
 /** Maps a permission mode to a compact Unicode icon + Vietnamese label for sidebar display.
  *  Returns null when mode is unset or 'default' (no icon needed for default mode).
- *  Note: 'bypassPermissions' is an observed-only mode from the CLI, not in PermissionMode. */
+ *  'bypassPermissions' (observed-only from the CLI) has no icon: nearly every session runs it. */
 const MODE_ICON_MAP: Record<string, { char: string; label: string }> = {
   default: { char: '🛡', label: 'hỏi từng lần' },
   acceptEdits: { char: '✎', label: 'tự sửa file' },
   plan: { char: '📋', label: 'kế hoạch' },
-  bypassPermissions: { char: '🚀', label: 'tự động' },
 };
 export function modeIcon(mode: string | null | undefined): { char: string; label: string } | null {
   if (!mode || mode === 'default') return null;

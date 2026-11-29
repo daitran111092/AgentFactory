@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import WebSocket from 'ws';
 import { request as httpRequest } from 'node:http';
 import type { FastifyInstance } from 'fastify';
@@ -10,10 +10,17 @@ import { PermissionService } from '../src/interactions/permission.ts';
 import { SessionManager } from '../src/sessions/manager.ts';
 import { buildServer, parseAnswer } from '../src/http/server.ts';
 import { loadConfig } from '../src/config.ts';
+import { WorldModel } from '../src/world/model.ts';
+import { WatcherPool } from '../src/watch/watcher.ts';
 import { FakeRunner, tick } from './fake-runner.ts';
 import { tmpDir } from './helpers.ts';
+import { McpLoginService } from '../src/mcp/login.ts';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
+import { LineTracker } from '../src/workflow/line-tracker.ts';
 
-let app: FastifyInstance, repo: Repo, bus: EventBus, broker: Broker, runner: FakeRunner, projectRoot: string;
+let app: FastifyInstance, repo: Repo, bus: EventBus, broker: Broker, runner: FakeRunner, projectRoot: string, watcherPool: WatcherPool;
 const TOKEN = 'secret';
 const H = { host: '127.0.0.1:4870', authorization: `Bearer ${TOKEN}` };
 
@@ -22,10 +29,12 @@ beforeEach(async () => {
   const sessions = new SessionManager({ repo, bus, runner, onExit: (id) => broker.cancelForSession(id) });
   const permissions = new PermissionService({ repo, broker, onWaiting: (s, w) => sessions.setWaiting(s, w), agentRefOf: (s, t) => sessions.agentRefOf(s, t) });
   const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: tmpDir() }), uiDir: null };
-  app = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions });
+  const world = new WorldModel({ bus, broker, repo });
+  watcherPool = new WatcherPool({ world, repo });
+  app = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool });
   projectRoot = tmpDir('af-project-');
 });
-afterEach(async () => { await app.close(); });
+afterEach(async () => { await watcherPool.stopAll(); await app.close(); });
 
 const call = (method: 'GET' | 'POST', url: string, payload?: unknown, headers: Record<string, string> = H) =>
   app.inject({ method, url, payload: payload as any, headers });
@@ -152,6 +161,19 @@ describe('server', () => {
     expect(code).toBe(401);
   });
 
+  it('POST /internal/report stores a report; 401 without token; 404 for an unknown session; chat events omit it', async () => {
+    const SID = 'rs1';
+    repo.insertSession({ id: SID, projectId: repo.upsertProject(projectRoot).id, sliceId: null, cwd: projectRoot, claudeSessionId: null, runner: 'cli', state: 'running', title: 't',
+      tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false, createdAt: 'x', updatedAt: 'x' });
+    const ok = await call('POST', '/internal/report', { sessionId: SID, tool: 'step', input: { step: 'brainstorm', title: 'A', new: true } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ ok: true, text: 'W1 "A" · brainstorm' });
+    expect((await call('POST', '/internal/report', { sessionId: SID, tool: 'step', input: {} }, { host: H.host })).statusCode).toBe(401);
+    expect((await call('POST', '/internal/report', { sessionId: 'nope', tool: 'step', input: { step: 'brainstorm', title: 'A', new: true } })).statusCode).toBe(404);
+    const evs = (await call('GET', `/api/sessions/${SID}/events`)).json() as { t: string }[];
+    expect(evs.some((e) => e.t === 'line.reported')).toBe(false);
+  });
+
   it('reads history transcripts and returns 404 for unknown ones', async () => {
     expect((await call('GET', '/api/history')).json()).toEqual([]);
     expect((await call('GET', '/api/history/nope/transcript')).statusCode).toBe(404);
@@ -160,5 +182,129 @@ describe('server', () => {
   it('parseAnswer rejects an array as question answers', () => {
     expect(() => parseAnswer({ kind: 'question', answers: ['a', 'b'] })).toThrow();
     expect(parseAnswer({ kind: 'question', answers: { q1: 'a' } })).toEqual({ kind: 'question', answers: { q1: 'a' } });
+  });
+});
+
+describe('POST /api/sessions/:id/line/confirm', () => {
+  it('200 confirms a delivered rocket; 400 bad body; 404 unknown session; 409 not a delivered rocket', async () => {
+    const lines = new LineTracker({ repo, bus, watch: () => () => {} });
+    const sessions = new SessionManager({ repo, bus, runner, onExit: () => {} });
+    const permissions = new PermissionService({ repo, broker, onWaiting: () => {}, agentRefOf: () => 'main' });
+    const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: tmpDir() }), uiDir: null };
+    const world = new WorldModel({ bus, broker, repo });
+    const app2 = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool, lines });
+    const p = (await call('POST', '/api/projects', { root: projectRoot })).json();
+    const s = (await call('POST', '/api/sessions', { projectId: p.id, text: 'hello' })).json();
+    const at = new Date().toISOString();
+    const t = (name: string, input: Record<string, unknown>) =>
+      repo.insertEvent({ t: 'tool.called', sessionId: s.id, agentRef: 'main', toolUseId: `t${Math.random()}`, name, input }, at);
+    t('Skill', { skill: 'superpowers:brainstorming', args: 'A' });
+    t('Write', { file_path: `${projectRoot}/src/x.ts` });
+    t('Bash', { command: 'git merge --no-ff feat/a' });
+    const post = (id: string, body: unknown) => app2.inject({ method: 'POST', url: `/api/sessions/${id}/line/confirm`, payload: body as any, headers: H });
+    expect((await post(s.id, {})).statusCode).toBe(400);
+    expect((await post(s.id, { unitId: 3 })).statusCode).toBe(400);
+    expect((await post('nope', { unitId: 'rocket:idea:1' })).statusCode).toBe(404);
+    expect((await post(s.id, { unitId: 'idea:1' })).statusCode).toBe(409);
+    const ok = await post(s.id, { unitId: 'rocket:idea:1' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().units.some((u: { id: string }) => u.id === 'rocket:idea:1')).toBe(false);
+    expect(repo.listConfirmed(s.id)).toEqual(['rocket:idea:1']);
+    await app2.close();
+  });
+});
+
+describe('POST /api/sessions/:id/account', () => {
+  it('200 pins an idle session and returns it; 400 bad body / unknown account; 404 unknown session; 409 running', async () => {
+    const accounts = {
+      active: () => ({ id: 'A', configDir: null }), autoSwitch: () => true, label: (x: string) => `acc-${x}`, count: () => 2,
+      recordUsage: () => {}, markLimited: () => '', pickTarget: () => null, setActive: () => {}, earliestReset: () => null, vendorOf: () => 'claude' as const, hasUsable: () => true,
+      markExpired: () => false, clearExpired: () => false, configDirOf: (x: string) => `/acc/${x}`, usability: (x: string) => (x === 'A' || x === 'B' ? 'ok' as const : null),
+      defaultVendor: () => 'claude' as const, setDefaultVendor: () => {},
+    };
+    const sessions = new SessionManager({ repo, bus, runner, accounts });
+    const permissions = new PermissionService({ repo, broker, onWaiting: () => {}, agentRefOf: () => 'main' });
+    const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: tmpDir() }), uiDir: null };
+    const world = new WorldModel({ bus, broker, repo });
+    const app2 = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool });
+    const post = (url: string, body: unknown) => app2.inject({ method: 'POST', url, payload: body as any, headers: H });
+    const p = (await post('/api/projects', { root: projectRoot })).json();
+    const s = (await post('/api/sessions', { projectId: p.id, text: 'hello' })).json();
+    expect((await post(`/api/sessions/${s.id}/account`, { accountId: 'B' })).statusCode).toBe(409); // running
+    runner.last.emit({ t: 'turn.finished', sessionId: s.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 1, isError: false });
+    for (let i = 0; i < 5; i++) await tick();
+    expect((await post(`/api/sessions/${s.id}/account`, {})).statusCode).toBe(400);
+    expect((await post(`/api/sessions/${s.id}/account`, { accountId: 'Z' })).statusCode).toBe(400);
+    expect((await post('/api/sessions/nope/account', { accountId: 'B' })).statusCode).toBe(404);
+    const ok = await post(`/api/sessions/${s.id}/account`, { accountId: 'B' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ id: s.id, accountId: 'B', accountPinned: true, state: 'suspended' });
+    await app2.close();
+  });
+});
+
+describe('POST /api/sessions/:id/clear', () => {
+  it('409 while running, 200 with the session once idle, 404 unknown', async () => {
+    const p = (await call('POST', '/api/projects', { root: projectRoot })).json();
+    const s = (await call('POST', '/api/sessions', { projectId: p.id, text: 'hello' })).json();
+    const busy = await call('POST', `/api/sessions/${s.id}/clear`);
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json().error).toBe('Đang chạy — chờ xong rồi /clear');
+    runner.last.emit({ t: 'turn.finished', sessionId: s.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 1, isError: false });
+    for (let i = 0; i < 5; i++) await tick();
+    const ok = await call('POST', `/api/sessions/${s.id}/clear`);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ id: s.id, state: 'idle' });
+    expect(runner.last.sent.at(-1)!.text).toBe('/clear');
+    expect((await call('POST', '/api/sessions/nope/clear')).statusCode).toBe(404);
+  });
+});
+
+describe('session mcp routes', () => {
+  const URL1 = 'https://mcp.sentry.dev/mcp';
+  it('lists every server with its action, starts a login (202), reconnects, 404s unknown names', async () => {
+    writeFileSync(join(projectRoot, '.mcp.json'), JSON.stringify({ mcpServers: {
+      a: { command: 'a' },
+      sentry: { command: 'npx', args: ['-y', 'mcp-remote', URL1] },
+      c: { type: 'http', url: 'https://c/mcp' },
+    } }));
+    const spawn: any = vi.fn(() => Object.assign(new EventEmitter(), { kill: vi.fn() }));
+    const sessions = new SessionManager({ repo, bus, runner });
+    const permissions = new PermissionService({ repo, broker, onWaiting: () => {}, agentRefOf: () => 'main' as any });
+    const world = new WorldModel({ bus, broker, repo });
+    const pool = new WatcherPool({ world, repo });
+    const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: tmpDir() }), uiDir: null };
+    const app2 = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool: pool,
+      mcpLogins: new McpLoginService({ bus, onOk: () => {}, spawn }) });
+    const c = (method: 'GET' | 'POST', url: string) => app2.inject({ method, url, headers: H });
+    try {
+      const p = repo.upsertProject(projectRoot);
+      const s = sessions.create({ projectId: p.id, prompt: { text: 'hi' } });
+      const list = await c('GET', `/api/sessions/${s.id}/mcp`);
+      expect(list.json()).toEqual([
+        { name: 'a', scope: 'project', action: 'reconnect' },
+        { name: 'sentry', scope: 'project', action: 'login', url: URL1, state: null },
+        { name: 'c', scope: 'project', action: 'login', url: 'https://c/mcp', state: null },
+      ]);
+      expect(JSON.stringify(list.json())).not.toContain('env');
+      expect((await c('GET', '/api/sessions/zzz/mcp')).statusCode).toBe(404);
+      expect((await c('POST', `/api/sessions/${s.id}/mcp/nope/login`)).statusCode).toBe(404);
+      expect((await c('POST', `/api/sessions/${s.id}/mcp/a/login`)).statusCode).toBe(404);
+      const r = await c('POST', `/api/sessions/${s.id}/mcp/sentry/login`);
+      expect(r.statusCode).toBe(202);
+      expect(r.json()).toEqual({ state: 'running' });
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect((await c('GET', `/api/sessions/${s.id}/mcp`)).json()[1]).toMatchObject({ name: 'sentry', state: 'running' });
+      const rc = await c('POST', `/api/sessions/${s.id}/mcp/a/reconnect`);
+      expect(rc.statusCode).toBe(202);
+      expect(Array.isArray(rc.json().suspended)).toBe(true);
+      expect((await c('POST', `/api/sessions/${s.id}/mcp/nope/reconnect`)).statusCode).toBe(404);
+      expect((await c('GET', `/api/sessions/${s.id}/mcp-logins`)).statusCode).toBe(404);
+      const cx = { ...s, id: 'cx1', vendor: 'codex' as const };
+      repo.insertSession(cx);
+      expect((await c('GET', `/api/sessions/${cx.id}/mcp`)).json()).toEqual([]); // Codex never loads MCP servers
+      expect((await c('POST', `/api/sessions/${cx.id}/mcp/a/reconnect`)).statusCode).toBe(404);
+      expect((await c('POST', `/api/sessions/${cx.id}/mcp/sentry/login`)).statusCode).toBe(404);
+    } finally { await pool.stopAll(); await app2.close(); }
   });
 });

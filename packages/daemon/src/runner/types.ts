@@ -1,4 +1,4 @@
-import type { AgentRef, EffortLevel, PermissionMode, RunnerEvent, UserInput } from '@af/shared';
+import type { AgentRef, EffortLevel, PermissionMode, RunnerEvent, UserInput, Vendor } from '@af/shared';
 
 export interface StartOptions {
   sessionId: string; cwd: string; resumeId?: string | null; prompt?: UserInput;
@@ -6,8 +6,11 @@ export interface StartOptions {
   permissionMode?: PermissionMode;
   /** `--effort`; null/omitted ⇒ no flag (spec §2). */
   effort?: EffortLevel | null;
-  /** CLAUDE_CONFIG_DIR of the account to run under; null/omitted ⇒ default account (~/.claude). */
+  /** Config home of the account to run under — CLAUDE_CONFIG_DIR for Claude, CODEX_HOME for Codex;
+   *  null/omitted ⇒ the vendor's default account (~/.claude / ~/.codex). */
   configDir?: string | null;
+  /** Which agent CLI runs the session; omitted ⇒ 'claude'. */
+  vendor?: Vendor;
 }
 
 /** stream-json control requests the app sends mid-session (spec §2, spiked with claude 2.1.153). */

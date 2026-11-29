@@ -4,27 +4,31 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act, waitFor, within } from '@testing-library/react';
 
 vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSession: () => Promise.resolve() }));
+vi.mock('../src/line/draw.ts', async (orig) => ({ ...(await orig<typeof import('../src/line/draw.ts')>()), drawScene: vi.fn() }));
 
 import { App } from '../src/App.tsx';
 import { store } from '../src/state/store.ts';
-import { nav } from '../src/state/nav.ts';
+import { NAV_KEY, initialNav, nav } from '../src/state/nav.ts';
 import { filesStore } from '../src/files/state.ts';
 import { clearQuickOpen } from '../src/files/quickOpen.ts';
-import { project, question, session, uiState, type WorldParts } from './helpers/world.ts';
+import { installCanvasStubs } from './helpers/canvas.ts';
+import { gate, project, question, session, slice, uiState, type WorldParts } from './helpers/world.ts';
 
+const SL = 'P:SLICE-main';
 beforeEach(() => {
+  installCanvasStubs();
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
   localStorage.clear();
-  nav.replace({ mode: 'chat' });
+  nav.replace(initialNav());
   // jsdom has no scrollIntoView (ChatView's autoscroll effect calls it on mount).
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const seed = (parts: WorldParts = {}) => store.set(() => uiState(parts));
+const seed = (parts: WorldParts = {}) => store.set(() => uiState({ slices: [slice(SL)], ...parts }));
 const pressed = (id: string) => screen.getByTestId(id).getAttribute('aria-pressed');
 /** Open the project row holding the session (top nodes start collapsed; reveal-current-session is a later task). */
-const openTop = (name = 'my-app') => {
+const openTop = (name = 'Playground') => {
   if (!screen.queryByRole('navigation', { name: 'Session' })) fireEvent.click(screen.getByTestId('sidebar-toggle'));
   const h = within(screen.getByRole('navigation', { name: 'Session' })).getByRole('button', { name: new RegExp(name) });
   if (h.getAttribute('aria-expanded') === 'false') fireEvent.click(h);
@@ -101,16 +105,85 @@ describe('App · pending questions cue (F4)', () => {
       sessions: [session('s1', { title: 'newer asker' }), session('s2', { title: 'older asker' })],
       interactions: [question('q1', 's1', 'A?', { createdAt: '2026-09-28T11:00:00Z' }), question('q2', 's2', 'B?', { createdAt: '2026-09-28T10:00:00Z' })],
     });
-    nav.replace({ mode: 'files' });
+    nav.replace({ ...initialNav(), mode: 'files' });
     render(<App />);
     fireEvent.click(screen.getByTestId('pending-open'));
     expect(pressed('mode-chat')).toBe('true');
     expect(screen.getByTestId('chat-title')).toHaveTextContent('older asker');
   });
 
+  it('a session-less gate shows no ❓ and leaves the document title alone', () => {
+    seed({ slices: [slice(SL)], interactions: [gate('g1', SL)] });
+    render(<App />);
+    expect(screen.queryByTestId('pending-open')).toBeNull();
+    expect(document.title).toBe('Agent Factory');
+  });
+
+  it('counts only interactions whose session exists', () => {
+    seed({ sessions: [session('s1')], interactions: [question('q1', 's1'), question('q2', 'ghost'), gate('g1', SL)] });
+    render(<App />);
+    expect(screen.getByTestId('pending-open')).toHaveTextContent('❓ 1');
+    expect(document.title).toBe('(1) Agent Factory');
+  });
 });
 
-describe('App · Map ⇄ Chat', () => {
+describe('App · modes', () => {
+  it('the topbar has Chat and File only: no Map toggle and no Tab hint', () => {
+    seed();
+    render(<App />);
+    expect(screen.queryByTestId('mode-map')).toBeNull();
+    expect(screen.queryByTestId('map-view')).toBeNull();
+    expect(screen.queryByText(/Bản đồ/)).toBeNull();
+    expect(screen.getByTestId('mode-chat')).toBeInTheDocument();
+    expect(screen.getByTestId('mode-files')).toBeInTheDocument();
+  });
+
+  it('opens on chat ("+ Mới") whether or not a project is visible', () => {
+    seed();
+    const { unmount } = render(<App />);
+    expect(pressed('mode-chat')).toBe('true');
+    unmount();
+    seed({ projects: [project({ visible: false })] });
+    render(<App />);
+    expect(pressed('mode-chat')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Session mới' })).toBeInTheDocument();
+  });
+
+  it('a saved mode:map (the removed Map) renders Chat', () => {
+    localStorage.setItem(NAV_KEY, JSON.stringify({ mode: 'map', focus: { projectId: 'P' } }));
+    nav.replace(initialNav());
+    seed();
+    render(<App />);
+    expect(pressed('mode-chat')).toBe('true');
+    expect(screen.queryByTestId('mode-map')).toBeNull();
+  });
+
+  it('respects the saved mode', () => {
+    localStorage.setItem(NAV_KEY, JSON.stringify({ mode: 'chat', focus: {} }));
+    nav.replace(initialNav());
+    seed();
+    render(<App />);
+    expect(pressed('mode-chat')).toBe('true');
+  });
+
+  it('Tab no longer changes the mode', () => {
+    seed();
+    render(<App />);
+    blur();
+    expect(fireEvent.keyDown(window, { key: 'Tab' })).toBe(true); // not prevented
+    expect(pressed('mode-chat')).toBe('true');
+    expect(nav.get().mode).toBeNull();
+  });
+
+  it('Tab inside the composer does not switch mode (Review Focus 5)', () => {
+    seed();
+    render(<App />);
+    fireEvent.click(screen.getByTestId('mode-chat'));
+    const input = screen.getByTestId('composer-input');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(pressed('mode-chat')).toBe('true');
+  });
 
   it('Shift+Tab in the chat composer cycles the permission mode, inserts nothing and keeps Chat (Review Focus 4)', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -136,13 +209,12 @@ describe('App · Map ⇄ Chat', () => {
     expect(pressed('mode-chat')).toBe('true');
     const [, init] = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/settings'))!;
     expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ permissionMode: 'acceptEdits' }) });
-    fireEvent.keyDown(input, { key: 'Tab' }); // plain Tab inside the composer: still no Map/Chat toggle (M3)
+    fireEvent.keyDown(input, { key: 'Tab' }); // plain Tab inside the composer: still no mode change
     expect(pressed('mode-chat')).toBe('true');
   });
 });
 
 describe('App · session list', () => {
-
   it('shows a notice banner when the delete request fails (e.g. 409 still live)', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).endsWith('/api/sessions/s1') && init?.method === 'DELETE') {
@@ -157,6 +229,7 @@ describe('App · session list', () => {
     fireEvent.click(screen.getByTestId('mode-chat'));
     openTop();
     fireEvent.contextMenu(screen.getByText('still live'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
     await waitFor(() => expect(screen.getByText(/Không xoá được session:.*Đóng session trước khi xoá/)).toBeInTheDocument());
   });
 
@@ -176,6 +249,7 @@ describe('App · session list', () => {
     fireEvent.click(screen.getByTestId('mode-chat'));
     openTop();
     fireEvent.contextMenu(screen.getByText('kill me'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([u, init]) => String(u).endsWith('/api/sessions/s1') && (init as RequestInit)?.method === 'DELETE');
       expect(call).toBeDefined();
@@ -213,7 +287,8 @@ describe('App · File mode and 📁 panel', () => {
     const body = url.startsWith('/api/fs/roots')
       ? { roots: [{ path: '/p', label: 'p', kind: 'cwd', exists: true }], recent: null, recentFile: null }
       : url.startsWith('/api/fs/list') ? { entries: [] }
-      : url.startsWith('/api/fs/files') ? { files: ['a.ts'], truncated: false } : [];
+      : url.startsWith('/api/fs/files') ? { files: ['a.ts'], truncated: false }
+      : url.startsWith('/api/projects/pick-folder') ? { root: '/p/demo' } : [];
     return { ok: true, status: 200, json: async () => body };
   });
   beforeEach(() => {
@@ -230,42 +305,41 @@ describe('App · File mode and 📁 panel', () => {
     fireEvent.click(screen.getByTestId('mode-files'));
     expect(pressed('mode-files')).toBe('true');
     expect(screen.getByTestId('files-pane-full')).toBeInTheDocument();
-    expect(screen.queryByTestId('map-view')).toBeNull();
     blur();
     fireEvent.keyDown(window, { key: 'Tab' });
     expect(pressed('mode-files')).toBe('true');
     expect(nav.get().mode).toBe('files');
   });
 
-  it('📁 File opens the side panel next to the chat (Chat mode only) as a 420px column', () => {
+  it('the topbar has no 📁 File panel toggle and no notifications button; Terminal is icon-only', () => {
     seed();
-    const { container } = render(<App />);
-    const toggle = screen.getByTestId('files-toggle');
-    expect(toggle).toBeEnabled();
-    expect(toggle).toHaveTextContent('📁 File');
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('files-pane-panel')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Session mới' })).toBeInTheDocument();
-    const layout = container.querySelector('.layout') as HTMLElement;
-    expect(layout.style.gridTemplateColumns.endsWith('420px')).toBe(true);
-    fireEvent.click(screen.getByTestId('mode-files'));
-    expect(screen.queryByTestId('files-pane-panel')).toBeNull();
+    render(<App />);
+    expect(screen.queryByTestId('files-toggle')).toBeNull();
+    expect(screen.queryByText(/thông báo/i)).toBeNull();
+    expect(screen.getByTestId('terminal-toggle')).toHaveTextContent(/^▸_$/);
+    expect(screen.getByTestId('terminal-toggle')).toHaveAccessibleName('Terminal');
   });
-
   describe('Ctrl/Cmd+P quick open', () => {
     const ctrlP = (o: object = { ctrlKey: true }) => fireEvent.keyDown(document.activeElement ?? window, { key: 'p', ...o });
     beforeEach(() => filesStore.set(() => ({ byRoot: {}, rootFor: { none: '/p' } })));
 
-    it('Chat with the 📁 panel closed: opens the panel and the box, and blocks the print dialog', async () => {
+    it('Chat: switches to File mode and opens the box, and blocks the print dialog', async () => {
       seed();
       render(<App />);
       fireEvent.click(screen.getByTestId('mode-chat'));
-      expect(screen.queryByTestId('files-pane-panel')).toBeNull();
       expect(ctrlP()).toBe(false); // defaultPrevented
-      expect(screen.getByTestId('files-pane-panel')).toBeInTheDocument();
+      expect(pressed('mode-files')).toBe('true');
+      expect(screen.getByTestId('files-pane-full')).toBeInTheDocument();
       expect(await screen.findByTestId('quick-open')).toBeInTheDocument();
-      expect(pressed('mode-chat')).toBe('true');
+    });
+
+    it('File mode: stays in File mode and opens the box (Cmd+P too)', async () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-files'));
+      expect(ctrlP({ metaKey: true })).toBe(false);
+      expect(pressed('mode-files')).toBe('true');
+      expect(await screen.findByTestId('quick-open')).toBeInTheDocument();
     });
 
     it('works with focus in a textarea; Shift/Alt variants are left alone', async () => {
@@ -276,8 +350,32 @@ describe('App · File mode and 📁 panel', () => {
       ta.focus();
       expect(ctrlP({ ctrlKey: true, shiftKey: true })).toBe(true);
       expect(ctrlP({ ctrlKey: true, altKey: true })).toBe(true);
-      expect(screen.queryByTestId('files-pane-panel')).toBeNull();
+      expect(pressed('mode-chat')).toBe('true');
       expect(ctrlP({ ctrlKey: true, key: 'P' })).toBe(false);
+      expect(await screen.findByTestId('quick-open')).toBeInTheDocument();
+      ta.remove();
+    });
+
+    it('inside the terminal panel Ctrl+P is left to the shell (not prevented, no box)', () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      const ta = screen.getByTestId('terminal-panel').appendChild(document.createElement('textarea'));
+      ta.focus();
+      expect(fireEvent.keyDown(ta, { key: 'p', ctrlKey: true })).toBe(true);
+      expect(pressed('mode-chat')).toBe('true');
+      expect(screen.queryByTestId('quick-open')).toBeNull();
+      ta.remove();
+    });
+
+    it('Cmd+P inside the terminal panel still opens the box (only Ctrl is the shell\'s)', async () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      const ta = screen.getByTestId('terminal-panel').appendChild(document.createElement('textarea'));
+      ta.focus();
+      expect(fireEvent.keyDown(ta, { key: 'p', metaKey: true })).toBe(false);
+      expect(pressed('mode-files')).toBe('true');
       expect(await screen.findByTestId('quick-open')).toBeInTheDocument();
       ta.remove();
     });
@@ -287,7 +385,7 @@ describe('App · File mode and 📁 panel', () => {
       render(<App />);
       if (!screen.queryByRole('navigation', { name: 'Session' })) fireEvent.click(screen.getByTestId('sidebar-toggle'));
       fireEvent.click(screen.getByTestId('add-project'));
-      await waitFor(() => expect(screen.getByText('Không có gợi ý nào.')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByLabelText('Tên:')).toHaveValue('demo'));
       expect(ctrlP()).toBe(false);
       expect(ctrlP({ metaKey: true })).toBe(false);
       expect(pressed('mode-chat')).toBe('true');
@@ -301,5 +399,16 @@ describe('App · File mode and 📁 panel', () => {
       expect(pressed('mode-chat')).toBe('true');
       expect(screen.queryByTestId('quick-open')).toBeNull();
     });
+  });
+});
+
+describe('App · right column', () => {
+  it('shows in Chat and is absent in File mode', () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (/\/api\/projects(\?|$)/.test(String(url)) ? [] : { entries: [], truncated: false }) })));
+    seed();
+    render(<App />);
+    expect(screen.getByTestId('right-col')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mode-files'));
+    expect(screen.queryByTestId('right-col')).toBeNull();
   });
 });

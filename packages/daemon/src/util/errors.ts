@@ -1,5 +1,6 @@
 export class AppError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** `extra` is merged into the JSON error body (e.g. the current mtime on a 409 conflict). */
+  constructor(public status: number, message: string, public extra?: Record<string, unknown>) { super(message); }
 }
 
 /** Shorthand for a 400 AppError — shared by every HTTP route module. */

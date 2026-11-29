@@ -14,8 +14,8 @@ vi.mock('../src/api.ts', async (orig) => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const acc = (id: string, over: Partial<AccountDTO> = {}): AccountDTO => ({ id, label: `${id}@x`, email: `${id}@x`, plan: 'pro', isDefault: id === 'default',
-  loggedIn: true, loginPending: false, sortOrder: 0, fiveHour: null, week: null, usageAt: null, limitedUntil: null, loginError: null, ...over });
+const acc = (id: string, over: Partial<AccountDTO> = {}): AccountDTO => ({ id, vendor: 'claude', label: `${id}@x`, email: `${id}@x`, plan: 'pro', isDefault: id === 'default',
+  loggedIn: true, loginPending: false, sortOrder: 0, fiveHour: null, week: null, usageAt: null, limitedUntil: null, loginError: null, authExpired: false, ...over });
 const accounts = {
   default: acc('default', { sortOrder: 0 }),
   b: acc('b', { sortOrder: 1 }),
@@ -35,11 +35,38 @@ describe('<AccountsDialog>', () => {
     expect(within(items[3]).getByText('Đang chờ đăng nhập…')).toBeInTheDocument();
   });
 
-  it('+ Thêm account creates then starts login', async () => {
+  it('expired account shows Hết hạn and a Đăng nhập lại button; logged-in one has a secondary one; pending hides both', () => {
+    const accs = { default: acc('default', { sortOrder: 0 }), e: acc('e', { sortOrder: 1, authExpired: true }), p: acc('p', { sortOrder: 2, authExpired: true, loginPending: true }) };
+    render(<AccountsDialog open onClose={() => {}} accounts={accs} activeAccountId="default" />);
+    const items = screen.getAllByRole('listitem');
+    expect(within(items[1]).getByText('Hết hạn')).toBeInTheDocument();
+    fireEvent.click(within(items[1]).getByRole('button', { name: 'Đăng nhập lại' }));
+    expect(Api.loginAccount).toHaveBeenCalledWith('e');
+    fireEvent.click(within(items[0]).getByRole('button', { name: 'Đăng nhập lại' }));
+    expect(Api.loginAccount).toHaveBeenCalledWith('default');
+    expect(within(items[2]).queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
+    expect(within(items[2]).getByText('Đang chờ đăng nhập…')).toBeInTheDocument();
+  });
+
+  it('+ Claude / + Codex create an account of that vendor, then start login', async () => {
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="default" />);
-    fireEvent.click(screen.getByRole('button', { name: '+ Thêm account' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Codex' }));
     await waitFor(() => expect(Api.loginAccount).toHaveBeenCalledWith('n'));
-    expect(Api.createAccount).toHaveBeenCalled();
+    expect(Api.createAccount).toHaveBeenCalledWith('codex');
+    fireEvent.click(screen.getByRole('button', { name: '+ Claude' }));
+    await waitFor(() => expect(Api.createAccount).toHaveBeenCalledWith('claude'));
+  });
+
+  it('lists Codex after Claude with a vendor mark; ↑/↓ stop at the vendor boundary', () => {
+    const all = { ...accounts, cx: acc('cx', { vendor: 'codex', sortOrder: -1 }) };
+    render(<AccountsDialog open onClose={() => {}} accounts={all} activeAccountId="default" />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.at(-1)!.querySelector('[data-testid="vendor-codex"]')).not.toBeNull();
+    expect(rows[0].querySelector('[data-testid="vendor-claude"]')).not.toBeNull();
+    const up = rows.at(-1)!.querySelector('button[aria-label="Lên"]') as HTMLButtonElement;
+    const down = rows.at(-2)!.querySelector('button[aria-label="Xuống"]') as HTMLButtonElement;
+    expect(up.disabled).toBe(true);
+    expect(down.disabled).toBe(true);
   });
 
   it('per-row actions: login, logout, delete, move', () => {

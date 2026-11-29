@@ -42,14 +42,54 @@ describe('probeUsage (fake-claude one-shot)', () => {
 });
 
 describe('UsagePoller', () => {
-  let svc: AccountService, clock: number, calls: (string | null)[], result: RateLimitInfo | null, poller: UsagePoller;
+  let repo: AccountsRepo, svc: AccountService, clock: number, calls: (string | null)[], result: RateLimitInfo | null, poller: UsagePoller;
   const auth: AuthCli = { status: async () => ({ loggedIn: true, email: 'a@b', plan: 'pro' }), login: () => ({ cancel() {} }), logout: async () => {} };
   beforeEach(async () => {
     const db = openDb(':memory:');
     clock = Date.parse('2026-09-29T03:00:00Z'); calls = []; result = null;
-    svc = new AccountService({ repo: new AccountsRepo(db), bus: new EventBus(new Repo(db)), auth, accountsRoot: tmpDir(), claudeHome: tmpDir(), now: () => clock });
+    repo = new AccountsRepo(db);
+    svc = new AccountService({ repo, bus: new EventBus(new Repo(db)), auth, accountsRoot: tmpDir(), claudeHome: tmpDir(), now: () => clock });
     await svc.boot();
-    poller = new UsagePoller({ accounts: svc, probe: async (d) => { calls.push(d); return result; }, staleMs: 600_000, now: () => clock });
+    poller = new UsagePoller({ accounts: svc, probe: async (d) => { calls.push(d); return result; }, staleMs: 600_000, idleStaleMs: 1_800_000, now: () => clock });
+  });
+  const addAccount = (loggedIn = true) => { const a = svc.create(); repo.update(a.id, { loggedIn }); return a.id; };
+  const OK: RateLimitInfo = { status: 'allowed', window: null, resetsAt: null, fiveHour: { used: 0.2, resetsAt: 'x' }, week: null };
+
+  it('also refreshes inactive logged-in accounts, one per tick, active first', async () => {
+    const b = addAccount();
+    addAccount(false);                                   // never probed: not logged in
+    result = OK;
+    await poller.tick();
+    expect(calls).toEqual([null]);                       // active (default) first
+    clock += 60_000; await poller.tick();
+    expect(calls).toEqual([null, svc.configDirOf(b)]);
+    expect(svc.get(b)!.fiveHour).toEqual({ used: 0.2, resetsAt: 'x' });
+    clock += 60_000; await poller.tick();
+    expect(calls).toHaveLength(2);                       // everyone fresh, nothing to do
+  });
+
+  it('inactive accounts use the sparser idleStaleMs cadence', async () => {
+    const b = addAccount();
+    result = OK;
+    await poller.tick(); await poller.tick();            // default, then b
+    clock += 11 * 60_000; await poller.tick();
+    expect(calls.at(-1)).toBeNull();                     // active stale after 10 min
+    clock += 10 * 60_000; await poller.tick();
+    expect(calls.filter((c) => c === svc.configDirOf(b))).toHaveLength(1);  // b still fresh at 21 min
+    clock += 10 * 60_000; await poller.tick(); await poller.tick();   // active is due again too: it goes first
+    expect(calls.filter((c) => c === svc.configDirOf(b))).toHaveLength(2);  // b stale after 30 min
+  });
+
+  it('skips expired accounts and accounts still limited, until the limit passes', async () => {
+    const b = addAccount(); const c = addAccount();
+    repo.update(b, { authExpired: true });
+    repo.update(c, { limitedUntil: new Date(clock + 3_600_000).toISOString() });
+    result = OK;
+    await poller.tick(); clock += 60_000; await poller.tick();
+    expect(calls).toEqual([null]);
+    clock += 3_600_000; await poller.tick(); await poller.tick();     // active first, then c
+    expect(calls).toContain(svc.configDirOf(c));
+    expect(calls).not.toContain(svc.configDirOf(b));
   });
 
   it('probes the active account when its usage is stale, then not again while fresh', async () => {

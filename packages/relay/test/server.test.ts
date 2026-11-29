@@ -1,0 +1,97 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { WebSocket } from 'ws';
+import { buildRelay } from '../src/server.ts';
+import { loadRelayConfig } from '../src/config.ts';
+
+let app: FastifyInstance; let base: string;
+const queues = new WeakMap<WebSocket, { frames: any[]; waiters: ((f: any) => void)[] }>();
+const open = (path: string, headers?: Record<string, string>) => new Promise<WebSocket>((res, rej) => {
+  const ws = new WebSocket(base + path, { headers });
+  const q = { frames: [] as any[], waiters: [] as ((f: any) => void)[] };
+  queues.set(ws, q);
+  ws.on('message', (d) => {
+    const f = JSON.parse(String(d));
+    const w = q.waiters.shift();
+    if (w) w(f); else q.frames.push(f);
+  });
+  ws.once('open', () => res(ws)); ws.once('error', rej);
+});
+const next = (ws: WebSocket) => new Promise<any>((res) => {
+  const q = queues.get(ws)!;
+  if (q.frames.length) res(q.frames.shift()); else q.waiters.push(res);
+});
+const ev = (body: any, seq: number) => ({ ...body, seq, at: '2026-10-03T00:00:00.000Z' });
+
+beforeEach(async () => {
+  process.env.RELAY_TEST_TOKEN = 'ptok';
+  app = await buildRelay(loadRelayConfig({ RELAY_BRIDGE_SECRET: 'bsec' }));
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  base = `ws://127.0.0.1:${(app.server.address() as any).port}`;
+});
+afterEach(async () => { delete process.env.RELAY_TEST_TOKEN; await app.close(); });
+
+describe('relay server', () => {
+  it('rejects a bridge with a wrong secret', async () => {
+    await expect(open('/bridge?secret=wrong')).rejects.toBeTruthy();
+  });
+  it('rejects a phone without a valid access token', async () => {
+    await expect(open('/ws?access_token=bad')).rejects.toBeTruthy();
+  });
+  it('prefers the CF Access header over the PWA access_token query (the daemon token)', async () => {
+    const phone = await open('/ws?access_token=daemon-token', { 'cf-access-jwt-assertion': 'ptok' });
+    expect((await next(phone)).t).toBe('snapshot');
+    phone.close();
+  });
+  it('relays a bridge event to a connected phone and acks the bridge', async () => {
+    const bridge = await open('/bridge?secret=bsec');
+    bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+    const phone = await open('/ws?access_token=ptok');
+    expect((await next(phone)).t).toBe('snapshot');
+    bridge.send(JSON.stringify({ t: 'event', event: ev({ t: 'message.assistant', sessionId: 's1', agentRef: 'main', text: 'hi' }, 1) }));
+    expect(await next(bridge)).toEqual({ t: 'ack', seq: 1 });
+    const got = await next(phone);
+    expect(got.t).toBe('event'); expect(got.event.text).toBe('hi');
+    bridge.close(); phone.close();
+  });
+  it('rejects a phone command when no bridge is connected', async () => {
+    const phone = await open('/ws?access_token=ptok');
+    await next(phone); // snapshot
+    phone.send(JSON.stringify({ t: 'sendMessage', sessionId: 's1', text: 'go' }));
+    expect(await next(phone)).toEqual({ t: 'error', message: 'Mac offline' });
+    phone.close();
+  });
+  it('forwards a phone command to the bridge when connected', async () => {
+    const bridge = await open('/bridge?secret=bsec'); bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+    const phone = await open('/ws?access_token=ptok'); await next(phone);
+    phone.send(JSON.stringify({ t: 'sendMessage', sessionId: 's1', text: 'go' }));
+    expect(await next(bridge)).toEqual({ t: 'cmd', cmd: { t: 'sendMessage', sessionId: 's1', text: 'go' } });
+    bridge.close(); phone.close();
+  });
+  it('forwards history beforeSeq and hasMore to phones', async () => {
+    const bridge = await open('/bridge?secret=bsec'); bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+    const phone = await open('/ws?access_token=ptok'); await next(phone);
+    bridge.send(JSON.stringify({ t: 'history', reqId: 'r', sessionId: 's1', events: [], beforeSeq: 7, hasMore: true }));
+    expect(await next(phone)).toEqual({ t: 'history', reqId: 'r', sessionId: 's1', events: [], beforeSeq: 7, hasMore: true });
+    bridge.close(); phone.close();
+  });
+  it('sync re-snapshots phones', async () => {
+    const bridge = await open('/bridge?secret=bsec'); bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+    const phone = await open('/ws?access_token=ptok'); await next(phone);
+    bridge.send(JSON.stringify({ t: 'sync', sessions: [{ id: 's9', title: 'X' }], interactions: [], projects: [{ id: 'p', name: 'P' }], groups: [] }));
+    const snap = await next(phone);
+    expect(snap.t).toBe('snapshot'); expect(snap.sessions.map((s: any) => s.id)).toEqual(['s9']);
+    expect(snap.projects).toEqual([{ id: 'p', name: 'P' }]); expect(snap.bridgeOnline).toBe(true);
+    bridge.close(); phone.close();
+  });
+  it('survives malformed frames and still relays a valid event', async () => {
+    const bridge = await open('/bridge?secret=bsec'); bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+    const phone = await open('/ws?access_token=ptok'); await next(phone);
+    for (const bad of ['null', '42', '"x"', '{}', 'not json', '{"t":"event"}', '{"t":"event","event":{}}']) bridge.send(bad);
+    for (const bad of ['null', '42', '{}']) phone.send(bad);
+    bridge.send(JSON.stringify({ t: 'event', event: ev({ t: 'message.assistant', sessionId: 's1', agentRef: 'main', text: 'ok' }, 1) }));
+    expect(await next(bridge)).toEqual({ t: 'ack', seq: 1 });
+    expect((await next(phone)).event.text).toBe('ok');
+    bridge.close(); phone.close();
+  });
+});

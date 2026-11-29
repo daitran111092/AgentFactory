@@ -24,12 +24,26 @@ mkdirSync(join(claudeHome, 'projects'), { recursive: true });
 writeFileSync(join(fakeDefaultHome, 'fake-auth.json'), JSON.stringify({ loggedIn: true, email: 'default@fake', plan: 'pro' }));
 Object.assign(process.env, { E2E_FAKE_DEFAULT_HOME: fakeDefaultHome });
 
+// Second daemon for the Codex spec: fake-codex as the Codex CLI (the shared daemon above keeps Codex 'off').
+const codexData = process.env.E2E_CODEX_DATA ?? mkdtempSync(join(tmpdir(), 'af-e2e-codex-'));
+const codexProject = process.env.E2E_CODEX_PROJECT ?? mkdtempSync(join(tmpdir(), 'af-e2e-codex-project-'));
+const codexHome = join(codexData, 'fake-codex-home');
+mkdirSync(codexHome, { recursive: true });
+mkdirSync(join(codexData, 'claude-projects'), { recursive: true });
+writeFileSync(join(codexHome, 'state.json'), JSON.stringify({
+  account: { account: { type: 'chatgpt', email: 'codex@fake', planType: 'plus' }, requiresOpenaiAuth: true },
+  limits: { ordinaryUsageAllowed: true, rateLimits: { limitId: 'codex',
+    primary: { usedPercent: 13, windowDurationMins: 300, resetsAt: 1795882416 },
+    secondary: { usedPercent: 4, windowDurationMins: 10080, resetsAt: 1796114029 }, planType: 'plus', rateLimitReachedType: null } },
+}));
+Object.assign(process.env, { E2E_CODEX_DATA: codexData, E2E_CODEX_PROJECT: codexProject });
+
 export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   timeout: 30_000,
   use: { baseURL: 'http://127.0.0.1:4898' },
-  webServer: {
+  webServer: [{
     command: 'node --import tsx packages/daemon/src/main.ts',
     cwd: root,
     url: 'http://127.0.0.1:4898/',
@@ -45,6 +59,29 @@ export default defineConfig({
       FACTORY_CLAUDE_HOME: claudeHome,
       FAKE_CLAUDE_ENV_FILE: join(data, 'fake-env.jsonl'),
       FAKE_CLAUDE_LOGIN_EMAIL: 'second@fake',
+      FACTORY_GH_BIN: join(root, 'e2e/fixtures/fake-gh.mjs'),
+      FACTORY_CODEX_BIN: 'off',
+      FAKE_GH_STATE: join(data, 'fake-gh.json'),
+      FACTORY_CI_POLL_MS: '300',
     },
-  },
+  }, {
+    command: 'node --import tsx packages/daemon/src/main.ts',
+    cwd: root,
+    url: 'http://127.0.0.1:4899/',
+    reuseExistingServer: false,
+    env: {
+      FACTORY_PORT: '4899', FACTORY_DATA_DIR: codexData, FACTORY_CLAUDE_PROJECTS: join(codexData, 'claude-projects'),
+      FACTORY_CLAUDE_BIN: join(root, 'packages/fake-claude/bin/fake-claude.mjs'),
+      FAKE_CLAUDE_SCENARIO: join(root, 'e2e/scenario.json'),
+      FAKE_CLAUDE_HOME: join(codexData, 'fake-claude-home'),
+      FACTORY_CLAUDE_HOME: join(codexData, 'claude-home'),
+      FACTORY_UI_DIR: join(root, 'packages/ui/dist'),
+      FACTORY_GH_BIN: join(root, 'e2e/fixtures/fake-gh.mjs'),
+      FAKE_GH_STATE: join(codexData, 'fake-gh.json'),
+      FACTORY_CODEX_BIN: join(root, 'packages/fake-claude/bin/fake-codex.mjs'),
+      FAKE_CODEX_SCENARIO: join(root, 'e2e/fixtures/codex-scenario.json'),
+      FAKE_CODEX_STATE: join(codexData, 'fake-codex-state.json'),
+      FAKE_CODEX_HOME: codexHome,
+    },
+  }],
 });

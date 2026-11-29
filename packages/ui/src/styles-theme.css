@@ -1,9 +1,9 @@
-/* Global tokens. */
+/* Global tokens — shapez look (sidebar-hub-zone spec §4.1). */
 :root {
   color-scheme: dark;
   --bg: #0f1420; --panel: #1b2438; --panel-2: #222c43; --line: #2d3a55; --line-2: #3a4660;
   --text: #dfe6f5; --muted: #7b89a8; --ink: #0e1320;
-  --accent: #F5C451; --amber: #FFB020; --amber-soft: rgba(255,176,32,.13);
+  --accent: #F5C451; --hub: var(--accent); --amber: #FFB020; --amber-soft: rgba(255,176,32,.13);
   --green: #4ADE80; --blue: #60A5FA; --red: #F87171; --belt-run: #39FF14;
   --sidebar-bg: #111827; --code-bg: #0a0e15; --render-bg: #14161c; --on-accent: #1a1205; --accent-edge: #c99a2e;
   --on-danger: #2a0a0a; --subagent: #22d3ee; --review: #C084FC; --review-ring: rgba(192,132,252,.25); --idle: #56607a;
@@ -15,5 +15,6 @@
   --sz-shadow: 0 var(--sz-depth) 0 rgba(0,0,0,.45);
   --font-display: "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif;
   --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: var(--font-body); /* UI chrome (topbar, sidebar); skins override */
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }

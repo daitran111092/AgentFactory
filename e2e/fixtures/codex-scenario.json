@@ -1,0 +1,4 @@
+{ "turns": [
+  [{ "cmd": "ls", "approve": true, "output": "a.txt" }, { "say": "done" }],
+  [{ "say": "second answer" }]
+] }

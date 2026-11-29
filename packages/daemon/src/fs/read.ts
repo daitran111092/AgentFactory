@@ -18,7 +18,14 @@ export async function readFileView(root: string, rel: string, opts: { maxBytes?:
     const buf = Buffer.alloc(Math.min(max, st.size));
     const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
     const data = buf.subarray(0, bytesRead);
-    if (data.subarray(0, SNIFF_BYTES).includes(0)) return { content: '', size: st.size, truncated: false, binary: true };
-    return { content: new TextDecoder('utf-8').decode(data), size: st.size, truncated: st.size > max, binary: false };
+    if (data.subarray(0, SNIFF_BYTES).includes(0)) return { content: '', size: st.size, truncated: false, binary: true, mtimeMs: st.mtimeMs };
+    const truncated = st.size > max;
+    // ignoreBOM keeps U+FEFF in the text so a save writes the BOM back. Invalid UTF-8 ⇒ replacement chars: flagged `lossy`
+    // (view-only) because saving would rewrite those bytes. A truncated read may cut a character in half: not flagged (already view-only).
+    try {
+      return { content: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data), size: st.size, truncated, binary: false, mtimeMs: st.mtimeMs };
+    } catch {
+      return { content: new TextDecoder('utf-8', { ignoreBOM: true }).decode(data), size: st.size, truncated, binary: false, mtimeMs: st.mtimeMs, ...(truncated ? {} : { lossy: true }) };
+    }
   } finally { await fh.close(); }
 }

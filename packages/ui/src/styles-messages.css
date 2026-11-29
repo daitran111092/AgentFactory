@@ -9,3 +9,6 @@
 
 /* Assistant message breathing room */
 .msg + .msg.assistant { margin-top: 12px; }
+
+/* System notices ("[Agent Factory] …"): muted, not a user bubble. */
+.msg-system { margin: 12px 0; padding: 6px 10px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; white-space: pre-wrap; }

@@ -118,7 +118,7 @@ test('stopStable stops a factoryd still holding the port when daemon.lock is gon
   const home = mkdtempSync(join(tmpdir(), 'af-home-'));
   const { child, port } = await fakeFactoryd();
   try {
-    assert.equal(await stopStable(home, port), true);
+    assert.equal(await stopStable(home, port, { service: { isInstalled: () => false } }), true);
     for (let i = 0; i < 50 && !exited(child); i++) await new Promise((r) => setTimeout(r, 100));
     assert.ok(exited(child), 'the daemon without a lock file should have been stopped');
   } finally { child.kill('SIGKILL'); }
@@ -128,6 +128,17 @@ test('startStable refuses to start while another factoryd still holds the port',
   const home = mkdtempSync(join(tmpdir(), 'af-home-'));
   const { child, port } = await fakeFactoryd();
   try {
-    await assert.rejects(startStable(home, join(home, 'app'), port), /4870|port|cổng/i);
+    await assert.rejects(startStable(home, join(home, 'app'), port, { service: { isInstalled: () => false } }), /4870|port|cổng/i);
+  } finally { child.kill('SIGKILL'); }
+});
+
+test('stopStable throws when the daemon is still alive after SIGTERM (never returns true on a live old daemon)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'af-home-'));
+  const child = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => {}); require('node:http').createServer((q, r) => { r.statusCode = 401;
+    r.end(JSON.stringify({ error: 'Unauthorized' })); }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`]);
+  const [chunk] = await once(child.stdout, 'data');
+  const port = Number(String(chunk).trim());
+  try {
+    await assert.rejects(stopStable(home, port, { service: { isInstalled: () => false }, waitMs: 400 }), /chưa dừng/);
   } finally { child.kill('SIGKILL'); }
 });

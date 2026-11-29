@@ -176,3 +176,49 @@ describe('ChatView · pending questions inline', () => {
     expect(screen.queryByTestId('chat-pending')).not.toBeInTheDocument();
   });
 });
+
+describe('ChatView · no Workflow entry', () => {
+  it('has no open-workflow button even when a stale caller passes onOpenWorkflow', () => {
+    store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: [] } }));
+    render(<ChatView sessionId="s1" {...({ onOpenWorkflow: () => {} } as object)} />);
+    expect(screen.queryByTestId('open-workflow')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatView · compact (bottom of the Workflow screen)', () => {
+  it('hides the header but keeps the transcript and composer', () => {
+    store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: [{ kind: 'user', seq: 1, text: 'Xin chào', imageCount: 0 }] } }));
+    render(<ChatView sessionId="s1" compact />);
+    expect(screen.queryByTestId('chat-title')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-workflow')).not.toBeInTheDocument();
+    expect(screen.getByTestId('composer-input')).toBeInTheDocument();
+    expect(screen.getByText('Xin chào')).toBeInTheDocument();
+    expect(screen.getByTestId('composer-input')).not.toHaveFocus();
+  });
+});
+
+describe('ChatView · /clear divider', () => {
+  it('keeps the old messages visible above the divider', () => {
+    const items: ChatItem[] = [
+      { kind: 'user', seq: 1, text: 'Câu hỏi cũ', imageCount: 0 },
+      { kind: 'assistant', seq: 2, agentRef: 'main', text: 'Trả lời cũ' },
+      { kind: 'divider', seq: 3, text: '— context đã xoá —' },
+    ];
+    store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items } }));
+    render(<ChatView sessionId="s1" />);
+    const divider = screen.getByTestId('chat-divider');
+    expect(divider).toHaveTextContent('— context đã xoá —');
+    const old = screen.getByText('Câu hỏi cũ');
+    expect(old.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Trả lời cũ')).toBeInTheDocument();
+  });
+});
+
+describe('ChatView · context meter', () => {
+  it('shows ctx in the HUD above the composer, not in the header', () => {
+    store.set(() => ({ ...uiState({ sessions: [{ ...session('s1'), ctxUsed: 62_000, ctxWindow: 200_000 }] }), items: { s1: [] } }));
+    render(<ChatView sessionId="s1" />);
+    expect(within(screen.getByTestId('hud-bar')).getByTestId('hud-ctx')).toHaveTextContent('CTX 31%');
+    expect(document.querySelector('.chat-head [data-testid="ctx-meter"]')).toBeNull();
+  });
+});

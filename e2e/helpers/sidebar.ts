@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Open a project in the sidebar by its root. Idempotent: projects start open. */
+/** Open a level-1 sidebar node by project root. Idempotent: a hub with a gate or a running
+ *  session is already open by default, and clicking it would close it. */
 export async function expandTop(page: Page, root: string): Promise<void> {
-  const header = page.locator(`.project-header[title="${root}"]`);
+  const header = page.locator(`.project-header[title^="${root}"]`);
   await expect(header).toBeVisible();
   if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'true');

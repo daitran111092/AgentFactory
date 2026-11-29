@@ -14,14 +14,17 @@ export class EventBus {
    * returned AppEvent's `seq`/`at` are correct the instant this returns), then fans it out to
    * subscribers.
    *
-   * A subscriber is allowed to call `publish` again from inside its callback. Fanning that
-   * nested event out immediately — synchronously, mid-iteration of the outer event's own
+   * A subscriber is allowed to call `publish` again from inside its callback (WorldModel's
+   * `interaction.resolved` handler does this, publishing a follow-up `slice.updated`). Fanning
+   * that nested event out immediately — synchronously, mid-iteration of the outer event's own
    * subscriber loop — would let a HIGHER-seq event reach a subscriber (e.g. the `/ws` socket
    * forwarder) before the LOWER-seq outer event does, if that subscriber happens to run later
    * in iteration order than the one that re-entered. The UI's reducer drops any event whose seq
    * is <= the last one it applied (reduce(): `if (e.seq <= s.lastSeq) return s`), so an
    * out-of-order delivery like that doesn't just reorder the update — it silently DISCARDS the
-   * lower-seq event forever. Queueing nested publishes and draining them strictly after
+   * lower-seq event forever (observed as a gate's `interaction.resolved` never reaching the
+   * client because a `slice.updated` it triggered was delivered first — see
+   * e2e/m2-aidlc-dogfood.spec.ts). Queueing nested publishes and draining them strictly after
    * the current event's own fan-out finishes keeps delivery order equal to seq order for every
    * subscriber, regardless of how deep the reentrancy goes or where a given subscriber sits in
    * iteration order.

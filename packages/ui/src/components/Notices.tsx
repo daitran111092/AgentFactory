@@ -1,7 +1,9 @@
 import { store, useStore } from '../state/store.ts';
 import { dismissNotice } from '../state/reduce.ts';
 
-/** Dismissable banners for events that must outlive whatever UI triggered them. Rendered once, near the topbar. */
+/** Dismissable banners for events that must outlive whatever UI triggered them — e.g. a gate
+ *  answer whose routing to a session failed (the interaction itself is already resolved and its
+ *  inbox card gone by the time we know that). Rendered once, near the topbar. */
 export function Notices() {
   const notices = useStore((s) => s.notices);
   if (!notices.length) return null;

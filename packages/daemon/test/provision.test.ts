@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { provisionAccountDir, removeAccountDir } from '../src/accounts/provision.ts';
+import { provisionAccountDir, provisionCodexDir, removeAccountDir } from '../src/accounts/provision.ts';
 import { tmpDir } from './helpers.ts';
 
 function fakeHome() {
@@ -30,6 +30,20 @@ describe('provisionAccountDir', () => {
     provisionAccountDir(dir, home);
     expect(existsSync(join(home, 'projects'))).toBe(true);
     expect(lstatSync(join(dir, 'projects')).isSymbolicLink()).toBe(true);
+  });
+});
+
+describe('provisionCodexDir', () => {
+  it('creates ~/.codex/sessions and archived_sessions when missing so cross-account resume shares one store (I4)', () => {
+    const home = tmpDir('af-codexhome-'); const dir = join(tmpDir('af-accounts-'), 'c1');
+    provisionCodexDir(dir, home);
+    for (const n of ['sessions', 'archived_sessions']) {
+      expect(existsSync(join(home, n))).toBe(true);
+      expect(lstatSync(join(dir, n)).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(join(dir, n))).toBe(join(home, n));
+    }
+    expect(existsSync(join(dir, 'config.toml'))).toBe(false);          // other entries still only when present
+    provisionCodexDir(dir, home); // idempotent
   });
 });
 

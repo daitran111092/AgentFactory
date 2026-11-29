@@ -14,7 +14,7 @@ vi.mock('../src/api.ts', async (importOriginal) => {
   return { ...actual, Api: { ...actual.Api, suggestions: vi.fn(), addProject: vi.fn(), createSession: vi.fn() } };
 });
 
-const proj = (over: Partial<ProjectDTO>): ProjectDTO => ({ id: 'x', root: '/x', name: 'x', visible: true, createdAt: '', ...over });
+const proj = (over: Partial<ProjectDTO>): ProjectDTO => ({ id: 'x', root: '/x', name: 'x', aidlc: 'none', visible: true, createdAt: '', ...over });
 
 beforeEach(() => {
   localStorage.clear();

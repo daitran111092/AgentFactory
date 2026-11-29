@@ -12,6 +12,15 @@ describe('AccountsRepo', () => {
     expect(repo.get(DEFAULT_ACCOUNT_ID)).toMatchObject({ configDir: null, sortOrder: 0, loggedIn: false, fiveHour: null, week: null });
   });
 
+  it('round-trips authExpired (default false)', () => {
+    repo.ensureDefault();
+    expect(repo.get('default')!.authExpired).toBe(false);
+    repo.update('default', { authExpired: true });
+    expect(repo.get('default')!.authExpired).toBe(true);
+    repo.update('default', { label: 'x' });
+    expect(repo.get('default')!.authExpired).toBe(true);
+  });
+
   it('appends new accounts after the last sort order', () => {
     repo.ensureDefault();
     repo.insert({ id: 'a', label: 'A', configDir: '/d/a' });

@@ -26,8 +26,8 @@ function fixture(root: string, cwd: string, id = 'c-1') {
 
 describe('history reader', () => {
   it('parses title, cwd, last activity and user turns', async () => {
-    const root = tmpDir(); const file = fixture(root, '/work/app');
-    expect(await parseHistoryFile(file)).toEqual({ claudeSessionId: 'c-1', projectRoot: '/work/app', title: 'Add risk heatmap', lastAt: '2026-09-01T10:05:00Z', turns: 2, file });
+    const root = tmpDir(); const file = fixture(root, '/work/web');
+    expect(await parseHistoryFile(file)).toEqual({ claudeSessionId: 'c-1', projectRoot: '/work/web', title: 'Add risk heatmap', lastAt: '2026-09-01T10:05:00Z', turns: 2, file });
   });
 
   it('returns null without a cwd', async () => {

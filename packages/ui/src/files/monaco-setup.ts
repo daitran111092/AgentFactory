@@ -16,7 +16,7 @@ import { THEMES } from '../themes/index.ts';
   },
 };
 
-// Read-only viewer: no squiggles.
+// Viewer/editor without language services: no squiggles.
 const off = { noSemanticValidation: true, noSyntaxValidation: true };
 monaco.typescript.typescriptDefaults.setDiagnosticsOptions(off);
 monaco.typescript.javascriptDefaults.setDiagnosticsOptions(off);

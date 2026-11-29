@@ -8,17 +8,19 @@ vi.mock('../src/files/MonacoView.tsx', () => ({
 }));
 vi.mock('../src/api.ts', () => {
   class ApiError extends Error { constructor(public status: number, m: string) { super(m); } }
-  return { Api: { fsRoots: vi.fn(), fsList: vi.fn(), fsRead: vi.fn(), listProjects: vi.fn() }, ApiError, fsWsUrl: () => 'ws://x' };
+  class ConflictError extends Error { constructor(public mtimeMs: number) { super('conflict'); } }
+  return { Api: { fsRoots: vi.fn(), fsList: vi.fn(), fsRead: vi.fn(), listProjects: vi.fn(), writeFile: vi.fn() }, ApiError, ConflictError, fsWsUrl: () => 'ws://x' };
 });
 vi.mock('../src/files/useFsWatch.ts', () => ({ useFsWatch: () => {} }));
 import { Api } from '../src/api.ts';
-import { FilesPane, baseName, inside, rel } from '../src/files/FilesPane.tsx';
-import { filesStore } from '../src/files/state.ts';
+import { FilesPane } from '../src/files/FilesPane.tsx';
+import { editBuffer, filesStore } from '../src/files/state.ts';
 
 const fsRoots = Api.fsRoots as unknown as ReturnType<typeof vi.fn>;
 const fsList = Api.fsList as unknown as ReturnType<typeof vi.fn>;
 const fsRead = Api.fsRead as unknown as ReturnType<typeof vi.fn>;
 const listProjects = Api.listProjects as unknown as ReturnType<typeof vi.fn>;
+const writeFile = Api.writeFile as unknown as ReturnType<typeof vi.fn>;
 
 beforeAll(() => {
   // Report a laid-out box so FileTree gets a real height (jsdom has no layout).
@@ -148,15 +150,21 @@ describe('FilesPane', () => {
     expect(tab.textContent).toContain('README.md');
     expect(screen.getByTestId('files-pane-panel')).toBeTruthy();
   });
-});
 
-describe('FilesPane paths', () => {
-  it('handles Windows absolute paths like POSIX ones', () => {
-    expect(inside('C:\\work\\app\\src\\a.ts', 'C:\\work\\app')).toBe(true);
-    expect(inside('C:\\work\\app2\\a.ts', 'C:\\work\\app')).toBe(false);
-    expect(rel('C:\\work\\app\\src\\a.ts', 'C:\\work\\app')).toBe('src/a.ts');
-    expect(baseName('C:\\work\\app')).toBe('app');
-    expect(rel('/work/app/src/a.ts', '/work/app')).toBe('src/a.ts');
-    expect(baseName('/work/app')).toBe('app');
+  it('Cmd+S with focus in the tree saves the active dirty tab and blocks the browser dialog', async () => {
+    filesStore.set(() => ({ byRoot: { '/p': { expanded: [], tabs: [{ path: 'README.md', preview: false }], active: 'README.md' } }, rootFor: { s1: '/p' } }));
+    writeFile.mockReset().mockResolvedValue({ mtimeMs: 9, size: 3 });
+    render(<FilesPane sessionId="s1" variant="full" />);
+    const row = await screen.findByTestId('fs-row-README.md');
+    const clean = new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true });
+    act(() => { row.dispatchEvent(clean); });
+    expect(clean.defaultPrevented).toBe(true);
+    expect(writeFile).not.toHaveBeenCalled();
+    act(() => editBuffer('/p', 'README.md', 'new', { content: 'x', mtimeMs: 5 }));
+    const ev = new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true, cancelable: true });
+    act(() => { row.dispatchEvent(ev); });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(writeFile).toHaveBeenCalledWith('/p', 'README.md', 'new', 5);
   });
 });

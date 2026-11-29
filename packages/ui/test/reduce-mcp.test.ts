@@ -22,4 +22,16 @@ describe('MCP status in the UI store', () => {
     const s = applySnapshot({ ...initialState, mcp: { s1: jira } }, { projects: [], sessions: [], interactions: [], lastSeq: 1 });
     expect(s.mcp).toEqual({});
   });
+
+  it('a snapshot resets mcpLogins (a running state must not survive a daemon restart)', () => {
+    const s = applySnapshot({ ...initialState, mcpLogins: { 'https://x/mcp': { state: 'running' } } }, { projects: [], sessions: [], interactions: [], lastSeq: 1 });
+    expect(s.mcpLogins).toEqual({});
+  });
+
+  it('mcp.login events land in mcpLogins by url', () => {
+    let s = reduce(initialState, { t: 'mcp.login', url: 'https://x/mcp', state: 'running', seq: 1, at } as AppEvent);
+    expect(s.mcpLogins).toEqual({ 'https://x/mcp': { state: 'running' } });
+    s = reduce(s, { t: 'mcp.login', url: 'https://x/mcp', state: 'failed', error: 'hết thời gian', seq: 2, at } as AppEvent);
+    expect(s.mcpLogins['https://x/mcp']).toEqual({ state: 'failed', error: 'hết thời gian' });
+  });
 });

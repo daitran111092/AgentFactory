@@ -4,8 +4,10 @@ import { FACTORY_MCP } from './projectMcp.ts';
 type Block = { type: string; [k: string]: unknown };
 export interface CliLine {
   type: string; subtype?: string; session_id?: string; parent_tool_use_id?: string | null; isMeta?: boolean;
-  message?: { content?: string | Block[] };
-  usage?: Record<string, unknown>; total_cost_usd?: number; duration_ms?: number; is_error?: boolean;
+  message?: { content?: string | Block[]; usage?: Record<string, unknown>; model?: string };
+  /** assistant: the CLI's own error line carries e.g. 'authentication_failed'. */
+  error?: string;
+  usage?: Record<string, unknown>; modelUsage?: Record<string, { contextWindow?: number } | undefined>; total_cost_usd?: number; duration_ms?: number; is_error?: boolean;
   /** system/init: [{ name, status, source }] */
   mcp_servers?: unknown;
   /** system/status */
@@ -51,6 +53,17 @@ export function summarize(content: unknown, max = 400): string {
   return s.length > max ? s.slice(0, max) + '…' : s;
 }
 
+const AUTH_PHRASES = ['Not logged in', 'Please run /login', 'OAuth token has expired', 'authentication_error', 'API Error: 401'];
+/** The CLI's own login-expired line (`auth status` stays green meanwhile): a synthetic assistant message on the main
+ *  thread, flagged authentication_failed or opening with a known phrase. A real-model reply quoting them never counts. */
+export function isAuthFailureLine(line: CliLine): boolean {
+  if (line.parent_tool_use_id || line.message?.model !== '<synthetic>') return false;
+  if (line.error === 'authentication_failed') return true;
+  return blocks(line).some((b) => {
+    const t = b.type === 'text' && typeof b.text === 'string' ? b.text.trim() : '';
+    return t.length > 0 && t.length <= 300 && AUTH_PHRASES.some((p) => t.startsWith(p));
+  });
+}
 const num = (v: unknown) => (typeof v === 'number' ? v : 0);
 const fullText = (content: unknown): string => (typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((c: any) => (c?.type === 'text' ? String(c.text) : '')).join('\n') : '');
@@ -149,7 +162,16 @@ export class StreamTranslator {
       // CLI 2.x reports a background agent's end as this system line; the <task-notification> text only goes to the model.
       const id = this.notified(line.tool_use_id, line.task_id);
       if (id) this.finish(id, out);
+    } else if (line.type === 'system' && line.subtype === 'compact_boundary') {
+      out.push({ t: 'session.compacted', sessionId: sid });
+    } else if (line.type === 'conversation_reset') {
+      out.push({ t: 'session.cleared', sessionId: sid });
     } else if (line.type === 'assistant') {
+      const u = line.message?.usage;
+      if (!line.parent_tool_use_id && u && [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].some((v) => typeof v === 'number')) {
+        out.push({ t: 'session.context', sessionId: sid, used: num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens) });
+      }
+      if (isAuthFailureLine(line)) out.push({ t: 'session.authFailed', sessionId: sid });
       for (const b of blocks(line)) {
         if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
           out.push({ t: 'message.assistant', sessionId: sid, agentRef, text: b.text });
@@ -208,8 +230,10 @@ export class StreamTranslator {
       if (line.attachment?.type === 'queued_command') this.notifications(fullText(line.attachment.prompt), out);
     } else if (line.type === 'result') {
       const u = line.usage ?? {};
+      const windows = Object.values(line.modelUsage ?? {}).map((m) => num(m?.contextWindow)).filter((w) => w > 0);
+      if (windows.length) out.push({ t: 'session.context', sessionId: sid, window: Math.max(...windows) });
       out.push({ t: 'turn.finished', sessionId: sid,
-        usage: { input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens) },
+        usage: { input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens) },
         costUsd: typeof line.total_cost_usd === 'number' ? line.total_cost_usd : null,
         durationMs: num(line.duration_ms), isError: line.is_error === true });
     }

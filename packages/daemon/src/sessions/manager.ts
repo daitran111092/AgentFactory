@@ -2,19 +2,35 @@ import { randomUUID } from 'node:crypto';
 import {
   isPermissionMode,
   type AgentRef, type AppEventBody, type EffortLevel, type McpServerStatus, type PermissionMode, type RateLimitInfo, type RunnerEvent,
-  type SessionDTO, type SessionSettingsPatch, type SessionSettingsResult, type UserInput,
+  type SessionDTO, type SessionSettingsPatch, type SessionSettingsResult, type UserInput, type Vendor,
 } from '@af/shared';
 import type { Repo, SessionPatch } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
+import { findMcpRemoteServers } from '../runner/mcpRemote.ts';
 import { RunnerGoneError, type RunHandle, type Runner, type StartOptions } from '../runner/types.ts';
 import { AppError } from '../util/errors.ts';
 import type { AccountPort } from '../accounts/service.ts';
+import type { AgentTracker } from '../agents/tracker.ts';
+import { isBusy } from './idle.ts';
 
 export interface CreateRequest {
-  projectId: string; prompt: UserInput; resumeId?: string | null; title?: string;
-  permissionMode?: PermissionMode; effort?: EffortLevel | null;
+  projectId: string; prompt: UserInput; resumeId?: string | null; title?: string; sliceId?: string | null;
+  permissionMode?: PermissionMode; effort?: EffortLevel | null; vendor?: Vendor;
+  /** Spawned child (spec session-spawn): family link and the parent's account. */
+  parentId?: string | null; following?: boolean; familyColor?: string | null; accountId?: string | null; accountPinned?: boolean;
 }
-interface Deps { repo: Repo; bus: EventBus; runner: Runner; onExit?: (sessionId: string) => void; accounts?: AccountPort }
+interface Deps {
+  repo: Repo; bus: EventBus; runner: Runner; onExit?: (sessionId: string) => void; accounts?: AccountPort;
+  /** Subagents, for isBusy (a background subagent keeps an idle session busy). */
+  agents?: Pick<AgentTracker, 'list'>; now?: () => number;
+  /** After Mark Done has parked the session as `done` (ChildNotifier tells a following parent). */
+  onMarkedDone?: (sessionId: string) => void;
+}
+
+/** Why the session's latest turn ended, when it matters to ChildNotifier: an auth failure or another error turn
+ *  (a failure to report) or a user interrupt (stay silent). A limit error turn is not marked: the auto-switch keeps
+ *  the session busy and the resumed turn reports. Cleared when the session starts a new turn. */
+export type TurnEnd = 'auth' | 'error' | 'interrupted';
 
 export function titleFrom(text: string): string {
   const first = text.trim().split('\n')[0]?.trim() ?? '';
@@ -33,12 +49,25 @@ const MAX_MODE_LEN = 64;
 
 /** lastError of a session whose turn was cut off by the daemon stopping; the UI offers to resend the prompt. */
 export const INTERRUPTED_BY_RESTART = 'Lượt trả lời bị ngắt vì daemon khởi động lại (vd. release:local) — câu trả lời đã mất, hãy gửi lại tin nhắn.';
+/** INTERRUPTED_BY_RESTART once ChildNotifier has told the parent: later restarts must not tell it again. */
+export const INTERRUPTED_BY_RESTART_REPORTED = `${INTERRUPTED_BY_RESTART} (đã báo session cha)`;
 
 /** A turn is in flight: claude may still be answering. */
 const midTurn = (state: string | undefined) => state === 'new' || state === 'running' || state === 'waiting';
 
 export const CONTINUE_TEXT ='Tiếp tục công việc đang dở (đã chuyển account do hết limit).';
 const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '?');
+
+/** clear / updateSettings on a Codex session: the CLI knobs have no Codex counterpart yet (spec §5). */
+const CODEX_UNSUPPORTED = 'Codex chưa hỗ trợ';
+const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : 'Claude');
+
+/** setAccount refused: mid-turn or background work that stopProcess would kill (same copy as the UI chip). */
+const BUSY_ACCOUNT = 'Đang chạy — đổi account sau';
+/** clear refused: same rule as BUSY_ACCOUNT (copy from spec §8). */
+const BUSY_CLEAR = 'Đang chạy — chờ xong rồi /clear';
+/** A live `/clear` that never reports its result stops holding the session after this long. */
+export const CLEAR_TIMEOUT_MS = 30_000;
 
 const RUNNER_ACTIVITY = new Set<AppEventBody['t']>(['message.assistant', 'tool.called', 'tool.result', 'agent.spawned', 'files.touched']);
 
@@ -68,8 +97,158 @@ export class SessionManager {
   private userClosed = new Set<string>();
   /** Session → MCP servers its live process reported (in-memory: the connections die with the process). */
   private mcp = new Map<string, McpServerStatus[]>();
+  /** Live session → ms epoch of its latest user send / runner event (idle auto-suspend). */
+  private activity = new Map<string, number>();
+  /** Live session → its `/clear` turn in flight (stdin write → that turn's result / exit / timeout); see clear(). */
+  private clearing = new Map<string, { done: Promise<void>; release: () => void; reset: boolean }>();
+  /** Sessions being stopped by an idle suspend: their exit is housekeeping, not activity (keeps updated_at). */
+  private suspending = new Set<string>();
+  /** Sessions whose current turn reported an auth failure: its turn.finished must not clear the expired flag. */
+  private authFailedTurn = new Set<string>();
+  /** Sessions busy when their account was re-logged in: suspended at their next idle turn end (refreshAccount). */
+  private refreshOnIdle = new Set<string>();
+  /** Sessions the user interrupted during their current turn (its turn.finished becomes TurnEnd 'interrupted'). */
+  private interrupting = new Set<string>();
+  /** Session → why its latest turn ended (see TurnEnd); dropped when a new turn starts. */
+  private turnEnds = new Map<string, TurnEnd>();
 
   constructor(private d: Deps) {}
+
+  private now(): number { return (this.d.now ?? Date.now)(); }
+
+  /** Latest user send / runner event / turn end of a live session; null when it has no process. */
+  lastTurnEnd(id: string): TurnEnd | null { return this.turnEnds.get(id) ?? null; }
+
+  /** The parent has been told this restart interruption: persisted, so the next daemon start stays quiet. */
+  markInterruptReported(id: string): void {
+    if (this.d.repo.getSession(id)?.lastError === INTERRUPTED_BY_RESTART) this.update(id, { lastError: INTERRUPTED_BY_RESTART_REPORTED }, { touch: false });
+  }
+
+  lastActivity(id: string): number | null { return this.live.has(id) ? this.activity.get(id) ?? null : null; }
+
+  /** Work still in flight (turn, pending interaction, background subagent, /clear, account switch) — see idle.ts. */
+  isBusy(id: string): boolean {
+    const s = this.d.repo.getSession(id);
+    if (s && (this.clearing.has(id) || this.switching.has(id))) return true;
+    return !!s && isBusy(s, this.d.agents?.list() ?? [], this.d.repo.listInteractions('pending'), this.now());
+  }
+
+  /** Idle auto-suspend: stops the process like close() but not as a user close, with no error; needsReview
+   *  is left as it was (the session is idle, so update() does not touch it). Resumes on the next message.
+   *  A pending rejection is consumed (recorded, no switch): its exit must not relaunch the session. */
+  async suspend(id: string): Promise<void> {
+    if (!this.d.repo.getSession(id)) throw new AppError(404, 'Session not found');
+    this.dropLimit(id);
+    this.suspending.add(id);
+    try { await this.stopProcess(id); } finally { this.suspending.delete(id); }
+    // onExit has normally done this already (an expected stop). A send() racing the stop may already have
+    // relaunched it: that new process wins.
+    if (!this.live.has(id) && this.d.repo.getSession(id)?.state !== 'suspended') this.update(id, { state: 'suspended' }, { touch: false });
+  }
+
+  /** After a re-login (relogin spec §5): idle-suspends the account's live, not-busy sessions so the next message
+   *  relaunches with fresh credentials. Busy sessions are left alone until their turn ends idle. Returns the suspended ids. */
+  async refreshAccount(accountId: string): Promise<string[]> {
+    return this.refreshSessions([...this.live.keys()].filter((id) => this.d.repo.getSession(id)?.accountId === accountId));
+  }
+
+  /** After an MCP login (`mcp-remote` tokens are shared via ~/.mcp-auth): same idle-suspend as refreshAccount for the
+   *  live Claude sessions whose MCP servers (any scope) use `url`; Codex never loads them, so its sessions are left alone.
+   *  Returns the suspended ids. */
+  async refreshMcp(url: string): Promise<string[]> {
+    return this.refreshSessions([...this.live.keys()].filter((id) => {
+      const s = this.d.repo.getSession(id);
+      return s?.vendor === 'claude' && !!s.cwd && findMcpRemoteServers(s.cwd).some((m) => m.url === url);
+    }));
+  }
+
+  /** "Kết nối lại" from the MCP list: restart this session's claude (and so its MCP servers) at its next message. */
+  async reconnect(sessionId: string): Promise<string[]> {
+    return this.live.has(sessionId) ? this.refreshSessions([sessionId]) : [];
+  }
+
+  /** Idle ones are suspended now; busy ones at their next idle turn end (refreshOnIdle). */
+  private async refreshSessions(mine: string[]): Promise<string[]> {
+    const ids = mine.filter((id) => !this.isBusy(id));
+    for (const id of mine) if (!ids.includes(id)) this.refreshOnIdle.add(id);
+    const done = await Promise.all(ids.map((id) => this.suspend(id).then(() => id, (err) => {
+      console.error('[sessions] refresh: suspend failed', id, err);
+      return null;
+    })));
+    return done.filter((id): id is string => id !== null);
+  }
+
+  /** Per-session account (spec §5): pins the session to `accountId` and stops its process (not a user close,
+   *  no relaunch) — the next message resumes it on that account with --resume. The global default is untouched. */
+  async setAccount(id: string, accountId: string): Promise<SessionDTO> {
+    const cur = this.d.repo.getSession(id);
+    if (!cur) throw new AppError(404, 'Session not found');
+    const acc = this.d.accounts;
+    if (!acc) throw new AppError(400, 'Accounts not available');
+    const st = acc.usability(accountId);
+    if (st === null) throw new AppError(400, 'Account not found');
+    if (acc.vendorOf(accountId) !== cur.vendor) throw new AppError(400, `Session này chạy bằng ${vendorName(cur.vendor)}`);
+    if (st === 'logged-out') throw new AppError(400, 'Account chưa đăng nhập');
+    if (st === 'limited') throw new AppError(409, 'Account đang hết limit');
+    // Already on that account: pinning is all there is to do — no process to stop, busy or not (an auto-switch in
+    // flight is about to move it, though: that one stays a 409).
+    if (cur.accountId === accountId && !this.switching.has(id)) return cur.accountPinned ? cur : this.update(id, { accountPinned: true }, { touch: false });
+    if (this.isBusy(id)) throw new AppError(409, BUSY_ACCOUNT);
+    this.dropLimit(id);
+    await this.stopProcess(id);
+    if (this.live.has(id)) throw new AppError(409, BUSY_ACCOUNT); // a racing send() already relaunched it
+    return this.update(id, { accountId, accountPinned: true }, { touch: false });
+  }
+
+  /** `/clear` (spec §8): resets the Claude conversation, the transcript stays. Live ⇒ `/clear` goes to the process
+   *  as a user message with no bubble; the CLI answers conversation_reset (→ session.cleared), a new system/init
+   *  (→ the new claude id) and an empty result. Until that result the session is `clearing`: busy, send() waits, and
+   *  the result changes neither state nor needsReview. The old claude id is forgotten as soon as /clear is written,
+   *  so a process dying before the reset can never resume the cleared conversation. No process ⇒ forget the claude
+   *  id: the next message starts a fresh conversation. */
+  async clear(id: string): Promise<SessionDTO> {
+    const cur = this.d.repo.getSession(id);
+    if (!cur) throw new AppError(404, 'Session not found');
+    if (cur.vendor === 'codex') throw new AppError(400, CODEX_UNSUPPORTED);
+    if (this.isBusy(id)) throw new AppError(409, BUSY_CLEAR);
+    const h = this.live.get(id);
+    if (h) {
+      const dyingPump = this.pumps.get(id);
+      this.startClearing(id);
+      // Before the write: a fast conversation_reset + system/init during send() must keep its new id.
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      try {
+        await h.send({ text: '/clear' });
+        this.activity.set(id, this.now());
+        return this.d.repo.getSession(id)!;
+      } catch {
+        this.endClearing(id, false);
+        await dyingPump; // process gone: clear the stored conversation instead
+        if (this.live.has(id)) throw new AppError(409, BUSY_CLEAR); // a racing send() already relaunched it
+      }
+    }
+    this.d.bus.publish({ t: 'session.cleared', sessionId: id });
+    return this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+  }
+
+  private startClearing(id: string): void {
+    let release!: () => void;
+    const done = new Promise<void>((r) => { release = r; });
+    const timer = setTimeout(() => this.endClearing(id), CLEAR_TIMEOUT_MS);
+    timer.unref?.();
+    this.clearing.set(id, { done, release: () => { clearTimeout(timer); release(); }, reset: false });
+  }
+
+  /** The `/clear` turn is over (its result, the process exiting, or the timeout): release send()s waiting on it.
+   *  The claude id is already gone, so a turn that never reported conversation_reset still gets its divider. */
+  private endClearing(id: string, announce = true): boolean {
+    const c = this.clearing.get(id);
+    if (!c) return false;
+    this.clearing.delete(id);
+    if (announce && !c.reset) this.d.bus.publish({ t: 'session.cleared', sessionId: id });
+    c.release();
+    return true;
+  }
 
   /** Live MCP status of every running session that reported servers (for the /api/state snapshot). */
   mcpStatus(): Record<string, McpServerStatus[]> { return Object.fromEntries(this.mcp); }
@@ -78,7 +257,7 @@ export class SessionManager {
     for (const s of this.d.repo.listSessions()) {
       // A turn still in flight means the previous daemon died mid-answer: that answer is lost.
       if (midTurn(s.state)) this.update(s.id, { state: 'suspended', lastError: INTERRUPTED_BY_RESTART });
-      else if (s.state === 'idle') this.update(s.id, { state: 'suspended' });
+      else if (s.state === 'idle') this.update(s.id, { state: 'suspended' }, { touch: false });
     }
   }
 
@@ -86,15 +265,23 @@ export class SessionManager {
     const p = this.d.repo.getProject(r.projectId);
     if (!p) throw new AppError(404, 'Project not found');
     if (!r.prompt.text.trim() && !r.prompt.images?.length) throw new AppError(400, 'Empty message');
+    // A resume id is a Claude conversation (history): it can only continue on Claude.
+    const vendor = r.resumeId ? 'claude' : this.resolveVendor(r.vendor, p.accountId);
+    const codex = vendor === 'codex';
+    if (codex && !this.d.accounts?.hasUsable('codex')) throw new AppError(400, 'Chưa có account Codex đăng nhập');
     const now = new Date().toISOString();
     const s: SessionDTO = {
-      id: randomUUID(), projectId: p.id, cwd: p.root, claudeSessionId: r.resumeId ?? null,
+      id: randomUUID(), projectId: p.id, sliceId: r.sliceId ?? null, cwd: p.root, claudeSessionId: r.resumeId ?? null,
       runner: this.d.runner.kind, state: 'new', title: r.title?.trim() || titleFrom(r.prompt.text),
       tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null,
-      permissionMode: r.permissionMode ?? 'default', effort: r.effort ?? null,
+      // Codex has neither knob (spec §5): whatever the UI still sends is dropped, the defaults are stored.
+      permissionMode: (!codex && r.permissionMode) || 'default', effort: codex ? null : r.effort ?? null,
       favorite: false,
       needsReview: false,
-      accountId: null,
+      vendor,
+      accountId: r.accountId ?? null,
+      accountPinned: r.accountPinned ?? false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null,
+      parentId: r.parentId ?? null, following: r.following ?? false, familyColor: r.familyColor ?? null, inReview: false,
       createdAt: now, updatedAt: now,
     };
     this.d.repo.insertSession(s);
@@ -103,16 +290,30 @@ export class SessionManager {
     return this.launch(s, r.prompt);
   }
 
+  /** Spec §4: the request's vendor → the vendor of the project's default account → `defaultVendor`. An implicit
+   *  Codex with no usable Codex account falls back to Claude (only an explicit pick gets the "no Codex" 400). */
+  private resolveVendor(explicit: Vendor | undefined, projectAccountId: string | null | undefined): Vendor {
+    if (explicit) return explicit;
+    const port = this.d.accounts;
+    const v = (projectAccountId ? port?.vendorOf(projectAccountId) : null) ?? port?.defaultVendor() ?? 'claude';
+    return v === 'codex' && !port?.hasUsable('codex') ? 'claude' : v;
+  }
+
   async send(id: string, input: UserInput): Promise<SessionDTO> {
     if (!this.d.repo.getSession(id)) throw new AppError(404, 'Session not found');
     if (!input.text.trim() && !input.images?.length) throw new AppError(400, 'Empty message');
+    this.activity.set(id, this.now());
     // Wait out an in-flight account switch (fix round 1 #1): otherwise this races handleLimit's own
     // close()/relaunch — h.send() below would fail on the dying handle, and our own catch would relaunch
     // a second time on top of the switch's relaunch. By the time this resolves the new process is live,
     // so the normal path below just sends to it.
     await this.switching.get(id);
+    // A `/clear` still being processed: this message belongs after the reset (and its divider).
+    await this.clearing.get(id)?.done;
     const s = this.d.repo.getSession(id);
     if (!s) throw new AppError(404, 'Session not found');
+    // Writing to an archived session brings it back (to its group); runner housekeeping never does.
+    if (s.archivedAt !== null) this.update(id, { archivedAt: null });
     this.d.bus.publish({ t: 'message.user', sessionId: id, text: input.text, imageCount: input.images?.length ?? 0 });
     const h = this.live.get(id);
     if (h) {
@@ -144,6 +345,7 @@ export class SessionManager {
   async updateSettings(id: string, patch: SessionSettingsPatch): Promise<SessionSettingsResult> {
     const s = this.d.repo.getSession(id);
     if (!s) throw new AppError(404, 'Session not found');
+    if (s.vendor === 'codex') throw new AppError(400, CODEX_UNSUPPORTED);
     const next: SessionPatch = {};
     if (patch.permissionMode !== undefined) next.permissionMode = patch.permissionMode;
     if (patch.effort !== undefined) next.effort = patch.effort;
@@ -207,6 +409,8 @@ export class SessionManager {
   async interrupt(id: string): Promise<void> {
     const h = this.live.get(id);
     if (!h) throw new AppError(409, 'Session is not running');
+    // Only a turn in flight can be interrupted: a stale Stop (UI/relay) must not silence a later settle.
+    if (midTurn(this.d.repo.getSession(id)?.state)) this.interrupting.add(id);
     await h.interrupt();
   }
 
@@ -215,7 +419,8 @@ export class SessionManager {
     const s = this.d.repo.getSession(id);
     if (!s) throw new AppError(404, 'Session not found');
     if (this.live.has(id)) throw new AppError(409, 'Đóng session trước khi xoá');
-    this.limitHit.delete(id); this.autoResumes.delete(id); this.userClosed.delete(id);
+    this.limitHit.delete(id); this.autoResumes.delete(id); this.userClosed.delete(id); this.activity.delete(id); this.refreshOnIdle.delete(id);
+    this.turnEnds.delete(id);
     this.d.repo.deleteSession(id);
     this.d.bus.publish({ t: 'session.removed', sessionId: id, projectId: s.projectId });
   }
@@ -227,6 +432,19 @@ export class SessionManager {
     this.userClosed.add(id);
     this.dropLimit(id);
     await this.stopProcess(id);
+  }
+
+  /** "Mark Done": stops the process like close() (its open questions go stale via onExit), then parks the
+   *  session as `done` with no review dot (and out of In Review). Refused while a turn is running; waiting/idle/suspended/error/new all may. */
+  async markDone(id: string): Promise<SessionDTO> {
+    const s = this.d.repo.getSession(id);
+    if (!s) throw new AppError(404, 'Session not found');
+    if (s.state === 'running') throw new AppError(409, 'Session đang chạy — đợi xong hoặc Dừng trước khi Mark Done');
+    await this.close(id);
+    const done = this.update(id, { state: 'done', needsReview: false, inReview: false });
+    this.d.bus.publish({ t: 'session.reviewed', sessionId: id }); // the line drops its 👋
+    this.d.onMarkedDone?.(id);
+    return done;
   }
 
   /** Stops the live process (if any) and waits for its exit to be processed. Used by close() and by the
@@ -280,18 +498,41 @@ export class SessionManager {
 
   private isWaiting(id: string) { return (this.waiting.get(id) ?? 0) > 0; }
 
+  /** The account to launch on, all of the session's vendor (codex spec §4): the pinned one while usable, else the
+   *  project's default while usable, else that vendor's active() — an unusable pin falls back, is cleared and
+   *  announced (accounts spec §5, user decision (a): never block or wait). A pin or project default of the other
+   *  vendor is not a candidate: such a pin is dropped silently. */
+  private pickAccount(s: SessionDTO): { acc: { id: string; configDir: string | null } | null; fallback: AppEventBody | null; unpin: boolean } {
+    const port = this.d.accounts;
+    if (!port) return { acc: null, fallback: null, unpin: false };
+    const same = (id: string | null | undefined): id is string => !!id && port.vendorOf(id) === s.vendor;
+    const projAcc = this.d.repo.getProject(s.projectId)?.accountId;
+    const to = same(projAcc) && port.usability(projAcc) === 'ok' ? { id: projAcc, configDir: port.configDirOf(projAcc) } : port.active(s.vendor);
+    if (!s.accountPinned || !s.accountId) return { acc: to, fallback: null, unpin: false };
+    if (!same(s.accountId)) return { acc: to, fallback: null, unpin: true };
+    const st = port.usability(s.accountId);
+    // Falling back to the very same account is no fallback: launch on it, keep the pin.
+    if (st === 'ok' || to.id === s.accountId) return { acc: { id: s.accountId, configDir: port.configDirOf(s.accountId) }, fallback: null, unpin: false };
+    return { acc: to, fallback: { t: 'account.fallback', sessionId: s.id, fromLabel: port.label(s.accountId), toLabel: port.label(to.id),
+      reason: st === 'limited' ? 'limited' : 'logged-out' }, unpin: true };
+  }
+
   private launch(s: SessionDTO, prompt: UserInput): SessionDTO {
-    const acc = this.d.accounts?.active() ?? null;
-    const h = this.d.runner.start({ sessionId: s.id, cwd: s.cwd, resumeId: s.claudeSessionId, prompt, ...startFlags(s), configDir: acc?.configDir ?? null });
+    const { acc, fallback, unpin } = this.pickAccount(this.d.repo.getSession(s.id) ?? s);
+    const h = this.d.runner.start({ sessionId: s.id, cwd: s.cwd, resumeId: s.claudeSessionId, prompt, ...startFlags(s),
+      configDir: acc?.configDir ?? null, vendor: s.vendor });
     this.live.set(s.id, h);
+    this.activity.set(s.id, this.now());
     this.userClosed.delete(s.id);
-    const updated = this.update(s.id, { state: 'running', lastError: null, ...(acc ? { accountId: acc.id } : {}) });
+    const updated = this.update(s.id, { state: 'running', lastError: null, ...(acc ? { accountId: acc.id } : {}), ...(unpin ? { accountPinned: false } : {}) });
+    if (fallback) this.d.bus.publish(fallback);
     this.pumps.set(s.id, this.pump(s.id, h));
     return updated;
   }
 
   private async pump(id: string, h: RunHandle): Promise<void> {
     for await (const ev of h.events) {
+      if (this.live.get(id) === h) this.activity.set(id, this.now()); // every event, even ones dropped below
       try {
         if (ev.kind === 'event') this.onEvent(id, ev.body);
         else if (ev.kind === 'permissionMode') this.onPermissionMode(id, ev.mode);
@@ -305,6 +546,36 @@ export class SessionManager {
 
   private onEvent(id: string, b: AppEventBody): void {
     if (b.t === 'session.claudeId') { this.update(id, { claudeSessionId: b.claudeSessionId }); return; }
+    // Runner-only: updates the row (only the fields present), never lands in the event log or the bus.
+    if (b.t === 'session.context') {
+      const cur = this.d.repo.getSession(id);
+      const patch: { ctxUsed?: number; ctxWindow?: number } = {};
+      if (typeof b.used === 'number' && b.used !== cur?.ctxUsed) patch.ctxUsed = b.used;
+      if (typeof b.window === 'number' && b.window !== cur?.ctxWindow) patch.ctxWindow = b.window;
+      if (Object.keys(patch).length) this.update(id, patch, { touch: false });
+      return;
+    }
+    // Runner-only: the account's login expired — flag it, one notice; no state change, nothing is resent.
+    if (b.t === 'session.authFailed') {
+      const aid = this.d.repo.getSession(id)?.accountId;
+      const port = this.d.accounts;
+      this.authFailedTurn.add(id);
+      if (aid && port && port.markExpired(aid)) this.d.bus.publish({ t: 'account.expired', sessionId: id, accountId: aid, label: port.label(aid) });
+      return;
+    }
+    if (b.t === 'session.compacted') {
+      this.d.bus.publish(b);
+      this.update(id, { ctxUsed: null });
+      return;
+    }
+    if (b.t === 'session.cleared') {
+      const c = this.clearing.get(id);
+      if (c) c.reset = true;
+      this.d.bus.publish(b);
+      // Until the new system/init lands, a resume must not bring the old conversation back.
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      return;
+    }
     if (b.t === 'session.mcp') { if (b.servers.length) this.mcp.set(id, b.servers); else this.mcp.delete(id); }
     // A turn the CLI starts itself (a background task reporting back) arrives while we think it's idle.
     // Only the main agent's activity counts: a background subagent working after the turn ended is not a new turn.
@@ -312,6 +583,17 @@ export class SessionManager {
     this.d.bus.publish(b);
     if (b.t === 'turn.finished') {
       const s = this.d.repo.getSession(id)!;
+      const authFailed = this.authFailedTurn.delete(id);
+      const interrupted = this.interrupting.delete(id);
+      // The `/clear` turn's own (empty) result: not a turn to review, and the state stays as it is.
+      if (this.endClearing(id)) {
+        this.update(id, { tokensIn: s.tokensIn + b.usage.input, tokensOut: s.tokensOut + b.usage.output, costUsd: s.costUsd + (b.costUsd ?? 0) });
+        return;
+      }
+      // Recorded before the state update: its session.updated is what ChildNotifier reacts to.
+      if (authFailed) this.turnEnds.set(id, 'auth');
+      else if (interrupted) this.turnEnds.set(id, 'interrupted');
+      else if (b.isError && !this.limitHit.has(id)) this.turnEnds.set(id, 'error');
       this.update(id, {
         state: this.isWaiting(id) ? 'waiting' : 'idle',
         tokensIn: s.tokensIn + b.usage.input, tokensOut: s.tokensOut + b.usage.output, costUsd: s.costUsd + (b.costUsd ?? 0),
@@ -320,6 +602,14 @@ export class SessionManager {
       // successful turn (e.g. for a window the app does not model) records the limit but never switches.
       if (this.limitHit.has(id) && b.isError) void this.handleLimit(id);
       else if (!b.isError) { this.dropLimit(id); this.autoResumes.delete(id); }
+      // A good turn proves the account's login works again (terminal re-login without a credentials signal),
+      // unless this very turn was the auth failure.
+      if (!b.isError && !authFailed && s.accountId) this.d.accounts?.clearExpired(s.accountId);
+      // Re-logged in mid-turn: now idle, pick up the fresh credentials like refreshAccount does.
+      if (this.refreshOnIdle.has(id) && this.d.repo.getSession(id)?.state === 'idle' && !this.isBusy(id) && !this.switching.has(id)) {
+        this.refreshOnIdle.delete(id);
+        void this.suspend(id).catch((err) => console.error('[sessions] refresh after re-login: suspend failed', id, err));
+      }
     }
   }
 
@@ -334,13 +624,19 @@ export class SessionManager {
 
   private onExit(id: string, ev: Extract<RunnerEvent, { kind: 'exit' }>): void {
     this.live.delete(id);
+    this.activity.delete(id);
     this.waiting.delete(id);
+    this.endClearing(id);
+    this.authFailedTurn.delete(id);
+    this.interrupting.delete(id);
+    this.refreshOnIdle.delete(id);
     if (this.mcp.delete(id)) this.d.bus.publish({ t: 'session.mcp', sessionId: id, servers: [] });
     this.d.onExit?.(id);
     const expected = this.stopping.delete(id) || ev.code === 0 || ev.code === 130 || ev.signal === 'SIGINT';
     this.update(id, expected
       ? { state: 'suspended' }
-      : { state: 'error', lastError: ev.stderrTail.join('\n') || `claude exited with ${ev.code ?? ev.signal}` });
+      : { state: 'error', lastError: ev.stderrTail.join('\n') || `claude exited with ${ev.code ?? ev.signal}` },
+    { touch: !(expected && this.suspending.has(id)) });
     if (this.limitHit.has(id)) void this.handleLimit(id);
   }
 
@@ -381,7 +677,9 @@ export class SessionManager {
   private async doHandleLimit(id: string): Promise<void> {
     const info = this.limitHit.get(id);
     const acc = this.d.accounts;
-    const from = this.d.repo.getSession(id)?.accountId;
+    const cur = this.d.repo.getSession(id);
+    const from = cur?.accountId;
+    const vendor = cur?.vendor ?? 'claude';
     this.limitHit.delete(id);
     if (!info || !acc || !from) return;
     const until = acc.markLimited(from, info);
@@ -392,10 +690,13 @@ export class SessionManager {
     };
     if (!acc.autoSwitch()) return fail(`Account ${acc.label(from)} hết limit, reset lúc ${hhmm(until)}`);
     const n = (this.autoResumes.get(id) ?? 0) + 1;
-    const target = n > acc.count() ? null : acc.pickTarget(from);
-    if (!target) return fail(`Tất cả account đã hết limit — sớm nhất reset lúc ${hhmm(acc.earliestReset())}`);
+    // pickTarget stays within the vendor, so do the hops (accounts of the other vendor are never tried).
+    const target = n > acc.count(vendor) ? null : acc.pickTarget(from);
+    if (!target) return fail(`Tất cả account đã hết limit — sớm nhất reset lúc ${hhmm(acc.earliestReset(vendor))}`);
     this.autoResumes.set(id, n);
     acc.setActive(target.id);
+    // The pinned account is exhausted: the session moves with the switch (account.switched tells the user).
+    if (this.d.repo.getSession(id)?.accountPinned) this.update(id, { accountPinned: false });
     this.d.bus.publish({ t: 'account.switched', sessionId: id, fromLabel: acc.label(from), toLabel: target.label, window: info.window });
     await this.stopProcess(id);
     if (this.shuttingDown || this.userClosed.has(id)) return; // daemon going down / user closed it: no relaunch
@@ -406,14 +707,22 @@ export class SessionManager {
     this.launch(fresh, { text: CONTINUE_TEXT });
   }
 
-  private update(id: string, patch: SessionPatch): SessionDTO {
+  private update(id: string, patch: SessionPatch, opts?: { touch?: boolean }): SessionDTO {
     // needsReview follows the turn: a new turn clears it, a turn that ends (mid-turn → idle/error/suspended) sets it.
     if (patch.state !== undefined && patch.needsReview === undefined) {
       const prev = this.d.repo.getSession(id)?.state;
-      if (midTurn(patch.state)) patch = { ...patch, needsReview: false };
+      if (midTurn(patch.state)) {
+        patch = { ...patch, needsReview: false };
+        if (!midTurn(prev)) { this.turnEnds.delete(id); this.interrupting.delete(id); } // a new turn: forget the last one's end
+      }
       else if (midTurn(prev)) patch = { ...patch, needsReview: true };
     }
-    const s = this.d.repo.updateSession(id, patch);
+    // A running session never stays in Archived: a turn that starts (or was already under way when it got archived) brings it back.
+    if (patch.archivedAt === undefined) {
+      const cur = this.d.repo.getSession(id);
+      if (cur && cur.archivedAt !== null && (midTurn(cur.state) || midTurn(patch.state))) patch = { ...patch, archivedAt: null };
+    }
+    const s = this.d.repo.updateSession(id, patch, opts);
     this.d.bus.publish({ t: 'session.updated', session: s });
     return s;
   }

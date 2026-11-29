@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import readline from 'node:readline';
-import type { RateLimitInfo } from '@af/shared';
+import type { RateLimitInfo, Vendor } from '@af/shared';
 import { claudeEnv } from './env.ts';
 import { parseRateLimit } from './rateLimit.ts';
 import type { AccountService } from './service.ts';
@@ -29,8 +29,9 @@ export function probeUsage(claude: { command: string; args: string[] }, configDi
 }
 
 export interface UsagePollerDeps {
-  accounts: AccountService; probe: (configDir: string | null) => Promise<RateLimitInfo | null>;
-  staleMs?: number; tickMs?: number; now?: () => number;
+  accounts: AccountService; probe: (configDir: string | null, vendor: Vendor) => Promise<RateLimitInfo | null>;
+  /** Freshness of the active account's usage. Other logged-in accounts use the (sparser) `idleStaleMs`. */
+  staleMs?: number; idleStaleMs?: number; tickMs?: number; now?: () => number;
 }
 
 export class UsagePoller {
@@ -43,14 +44,21 @@ export class UsagePoller {
   start(): void { if (!this.timer) this.timer = setInterval(() => void this.tick(), this.d.tickMs ?? 60_000); }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
 
+  /** At most one probe per tick: the active account first, then the stalest other logged-in account, so N accounts
+   *  cost N tiny haiku calls spread over time instead of a burst. Expired or still-limited accounts are skipped. */
   async tick(): Promise<void> {
-    const stale = this.d.staleMs ?? 600_000;
-    const a = this.d.accounts.get(this.d.accounts.settings().activeAccountId);
-    if (!a?.loggedIn) return;
     const t = this.now();
-    if (a.usageAt && t - Date.parse(a.usageAt) < stale) return;
-    if (t - (this.lastTry.get(a.id) ?? -Infinity) < stale) return;
-    await this.refresh(a.id);
+    const activeId = this.d.accounts.settings().activeAccountId;
+    const due = this.d.accounts.list().filter((a) => {
+      if (!a.loggedIn || a.authExpired) return false;
+      if (a.limitedUntil && Date.parse(a.limitedUntil) > t) return false;
+      const stale = a.id === activeId ? (this.d.staleMs ?? 600_000) : (this.d.idleStaleMs ?? 1_800_000);
+      if (a.usageAt && t - Date.parse(a.usageAt) < stale) return false;
+      return t - (this.lastTry.get(a.id) ?? -Infinity) >= stale;
+    });
+    const age = (a: { usageAt: string | null }) => (a.usageAt ? Date.parse(a.usageAt) : -Infinity);
+    const next = due.find((a) => a.id === activeId) ?? due.sort((x, y) => age(x) - age(y))[0];
+    if (next) await this.refresh(next.id);
   }
 
   async refresh(id: string): Promise<void> {
@@ -58,7 +66,7 @@ export class UsagePoller {
     this.busy = true;
     this.lastTry.set(id, this.now());
     try {
-      const info = await this.d.probe(this.d.accounts.configDirOf(id));
+      const info = await this.d.probe(this.d.accounts.configDirOf(id), this.d.accounts.vendorOf(id) ?? 'claude');
       if (!info) return;
       if (info.status === 'rejected') this.d.accounts.markLimited(id, info);
       else this.d.accounts.recordUsage(id, info);

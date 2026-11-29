@@ -19,6 +19,26 @@ describe('StreamTranslator', () => {
       .toContainEqual({ t: 'session.mcp', sessionId: 's', servers: [{ name: 'jira', status: 'needs-auth' }] });
   });
 
+  it('flags the CLI synthetic auth-failure line on the main thread only', () => {
+    const syn = (text: string, extra: object = {}, parent: string | null = null) => ({ type: 'assistant', parent_tool_use_id: parent, isApiErrorMessage: true, error: 'authentication_failed',
+      message: { model: '<synthetic>', content: [{ type: 'text', text }], usage: { input_tokens: 0, output_tokens: 0 } }, ...extra } as any);
+    const failed = (l: any) => new StreamTranslator('s').translate(l).filter((e) => e.t === 'session.authFailed');
+    expect(failed(syn('Not logged in · Please run /login'))).toEqual([{ t: 'session.authFailed', sessionId: 's' }]);
+    expect(failed(syn('Not logged in · Please run /login', { error: undefined }))).toHaveLength(1);       // phrase alone is enough
+    expect(failed(syn('whatever', { error: 'authentication_failed' }))).toHaveLength(1);                 // error code alone is enough
+    expect(failed(syn('API Error: 401 {"type":"authentication_error"}', { error: undefined }))).toHaveLength(1);
+    expect(failed(syn('Not logged in · Please run /login', {}, 'tu1'))).toHaveLength(0);                 // subagent
+    expect(failed(syn('5-hour limit reached · resets 3am', { error: 'rate_limit' }))).toHaveLength(0);   // unrelated synthetic error
+  });
+
+  it('does not flag a real-model reply that merely mentions auth errors', () => {
+    const real = (text: string) => ({ type: 'assistant', parent_tool_use_id: null, message: { model: 'claude-sonnet-5-5', content: [{ type: 'text', text }] } } as any);
+    const failed = (t: string) => new StreamTranslator('s').translate(real(t)).filter((e) => e.t === 'session.authFailed');
+    expect(failed('Not logged in · Please run /login')).toHaveLength(0);
+    expect(failed('Your app returns API Error: 401 when the token is stale. ' + 'x'.repeat(400))).toHaveLength(0);
+    expect(failed('The server throws an authentication_error if the key is wrong.')).toHaveLength(0);
+  });
+
   it('maps assistant text and tool_use, including touched files', () => {
     const tr = new StreamTranslator('s');
     const out = tr.translate({ type: 'assistant', parent_tool_use_id: null, message: { content: [
@@ -91,7 +111,7 @@ describe('StreamTranslator', () => {
   it('a background subagent finishes on the CLI\'s system/task_notification line (no notification text in the stream)', () => {
     const tr = new StreamTranslator('s');
     tr.translate({ type: 'assistant', message: { content: [
-      { type: 'tool_use', id: 'toolu_bg', name: 'Agent', input: { description: 'PMT-107 search new item', run_in_background: true } },
+      { type: 'tool_use', id: 'toolu_bg', name: 'Agent', input: { description: 'TASK-107 search new item', run_in_background: true } },
     ] } });
     tr.translate({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_bg', content: 'Async agent launched successfully.\nagentId: a1ac058e6af27bebf' }] } });
     expect(tr.translate({ type: 'system', subtype: 'task_notification', tool_use_id: 'toolu_bash', status: 'completed' })).toEqual([]); // a background Bash
@@ -195,7 +215,7 @@ describe('StreamTranslator', () => {
     const tr = new StreamTranslator('s');
     expect(tr.translate({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', is_error: true, content: 'denied' }] } })[0]).toMatchObject({ ok: false, summary: 'denied' });
     expect(tr.translate({ type: 'result', subtype: 'success', is_error: false, duration_ms: 1200, total_cost_usd: 0.02, usage: { input_tokens: 10, output_tokens: 4, cache_read_input_tokens: 7 } }))
-      .toEqual([{ t: 'turn.finished', sessionId: 's', usage: { input: 10, output: 4, cacheRead: 7 }, costUsd: 0.02, durationMs: 1200, isError: false }]);
+      .toEqual([{ t: 'turn.finished', sessionId: 's', usage: { input: 10, output: 4, cacheRead: 7, cacheWrite: 0 }, costUsd: 0.02, durationMs: 1200, isError: false }]);
   });
 
   it('emits user text only when asked, skipping meta and command wrappers', () => {
@@ -224,5 +244,38 @@ describe('helpers', () => {
     expect(isNoiseText('<local-command-stdout>')).toBe(true);
     expect(isNoiseText('<task-notification>\n<task-id>x</task-id>')).toBe(true);
     expect(isNoiseText('Fix the bug')).toBe(false);
+  });
+
+  describe('context / compact / clear', () => {
+    it('main assistant usage -> session.context used = input + cache_creation + cache_read', () => {
+      const tr = new StreamTranslator('s');
+      const out = tr.translate({ type: 'assistant', message: { content: [], usage: { input_tokens: 2, cache_creation_input_tokens: 18134, cache_read_input_tokens: 11854 } } });
+      expect(out).toContainEqual({ t: 'session.context', sessionId: 's', used: 29990 });
+    });
+    it('assistant usage without any token field emits no session.context', () => {
+      const tr = new StreamTranslator('s');
+      expect(tr.translate({ type: 'assistant', message: { content: [], usage: {} } }).map((e) => e.t)).not.toContain('session.context');
+      expect(tr.translate({ type: 'assistant', message: { content: [], usage: { input_tokens: 3 } } })).toContainEqual({ t: 'session.context', sessionId: 's', used: 3 });
+    });
+    it('subagent assistant usage emits no session.context', () => {
+      const tr = new StreamTranslator('s');
+      const out = tr.translate({ type: 'assistant', parent_tool_use_id: 't1', message: { content: [], usage: { input_tokens: 2, cache_creation_input_tokens: 5, cache_read_input_tokens: 5 } } });
+      expect(out.map((e) => e.t)).not.toContain('session.context');
+    });
+    it('result modelUsage contextWindow -> session.context window (max of models)', () => {
+      const tr = new StreamTranslator('s');
+      expect(tr.translate({ type: 'result', modelUsage: { 'claude-haiku-5-5': { contextWindow: 1000000 } } })).toContainEqual({ t: 'session.context', sessionId: 's', window: 1000000 });
+      expect(tr.translate({ type: 'result', modelUsage: { a: { contextWindow: 200000 }, b: { contextWindow: 1000000 } } })).toContainEqual({ t: 'session.context', sessionId: 's', window: 1000000 });
+    });
+    it('compact_boundary -> session.compacted; conversation_reset -> session.cleared', () => {
+      const tr = new StreamTranslator('s');
+      expect(tr.translate({ type: 'system', subtype: 'compact_boundary' })).toEqual([{ t: 'session.compacted', sessionId: 's' }]);
+      expect(tr.translate({ type: 'conversation_reset' })).toEqual([{ t: 'session.cleared', sessionId: 's' }]);
+    });
+    it('result usage cache_creation_input_tokens -> turn.finished usage.cacheWrite', () => {
+      const tr = new StreamTranslator('s');
+      const out = tr.translate({ type: 'result', usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } });
+      expect(out.find((e) => e.t === 'turn.finished')).toMatchObject({ usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } });
+    });
   });
 });

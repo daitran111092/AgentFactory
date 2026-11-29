@@ -15,29 +15,32 @@ function saveOpen(m: OpenMap): void {
   try { localStorage.setItem(OPEN_STORE_KEY, JSON.stringify(m)); } catch { /* storage full/denied: keep in memory only */ }
 }
 
-/** Never-touched node: projects start open (the list is flat), "Cũ hơn" closed. */
-export const defaultOpen = (key: string): boolean => !key.startsWith('older:');
+/** Never-touched node: open only when it needs attention (running / waiting on you). */
+export function defaultOpen(_key: string, hot: boolean): boolean {
+  return hot;
+}
 
 export interface Collapse {
-  isOpen(key: string): boolean;
-  toggle(key: string): void;
+  isOpen(key: string, hot?: boolean): boolean;
+  toggle(key: string, hot?: boolean): void;
   openAll(keys: string[]): void;
 }
 
 export function useCollapse(): Collapse {
   const [map, setMap] = useState<OpenMap>(loadOpen);
-  const isOpen = useCallback((key: string) => map[key] ?? defaultOpen(key), [map]);
+  const isOpen = useCallback((key: string, hot = false) => map[key] ?? defaultOpen(key, hot), [map]);
   const update = useCallback((fn: (m: OpenMap) => OpenMap) => setMap((m) => { const n = fn(m); if (n !== m) saveOpen(n); return n; }), []);
-  const toggle = useCallback((key: string) => update((m) => ({ ...m, [key]: !(m[key] ?? defaultOpen(key)) })), [update]);
+  const toggle = useCallback((key: string, hot = false) => update((m) => ({ ...m, [key]: !(m[key] ?? defaultOpen(key, hot)) })), [update]);
   const openAll = useCallback((keys: string[]) => update((m) => (keys.every((k) => m[k] === true) ? m : { ...m, ...Object.fromEntries(keys.map((k) => [k, true])) })), [update]);
   return { isOpen, toggle, openAll };
 }
 
 export function ancestorsOf(tree: ProjectItem[], sessionId: string): string[] | null {
   const has = (list: { id: string }[]) => list.some((s) => s.id === sessionId);
-  for (const p of tree) {
-    if (has(p.sessions.direct)) return [p.key];
-    if (has(p.sessions.older)) return [p.key, `older:${p.project.id}`];
+  for (const top of tree) {
+    if (has(top.sessions.direct)) return [top.key];
+    for (const g of top.sessions.groups) if (has(g.sessions)) return [top.key, g.key];
+    if (has(top.sessions.archived)) return [top.key, `archived:${top.project.id}`];
   }
   return null;
 }

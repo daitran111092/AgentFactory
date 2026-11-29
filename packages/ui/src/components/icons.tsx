@@ -9,3 +9,11 @@ export const ResendIcon = () => <svg {...base}><path d="M13.5 8a5.5 5.5 0 1 1-1.
 
 /** Push pin: "keep this message at hand". */
 export const PinIcon = () => <svg {...base}><path d="M10 2 14 6l-2.5.8-2.2 2.2.4 3L8 13.5 2.5 8 4 6.3l3 .4 2.2-2.2z" /><path d="M5.2 10.8 2 14" /></svg>;
+/** Cross: "close this session". */
+export const CloseIcon = () => <svg {...base}><path d="M4 4l8 8M12 4l-8 8" /></svg>;
+
+/** Rounded square: "stop the running turn". */
+export const StopIcon = () => <svg {...base}><rect x="4" y="4" width="8" height="8" rx="1.5" /></svg>;
+
+/** Check mark: "mark this session done". */
+export const CheckIcon = () => <svg {...base}><path d="M3 8.5 6.5 12 13 4.5" /></svg>;

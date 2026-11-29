@@ -63,7 +63,7 @@
   & .chat-head h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; text-shadow: var(--text-glow); }
   & .side-item.sel { border-color: var(--line-2); background: var(--accent-soft); }
   & .btn.primary { box-shadow: var(--glow); }
-  & .dialog, & .account-menu, & .fs-qo { background: var(--surface); }
+  & .dialog, & .fs-qo { background: var(--surface); }
   & .msg.assistant { padding: 6px 10px; border-left: 2px solid var(--line-2); background: linear-gradient(90deg, var(--panel), transparent 85%); }
   & .sidebar { position: relative; }
   & .sidebar > :not(.theme-badge) { position: relative; z-index: 1; }
@@ -196,8 +196,10 @@
   radial-gradient(ellipse 70% 70% at 50% 45%, #1b2230, #0b0e14 70%); }
 .sp-bg { left: 50%; top: 0; height: 100vh; transform: translateX(-46%); opacity: .62;
   -webkit-mask-image: radial-gradient(ellipse 60% 72% at 50% 42%, #000 58%, transparent 92%); mask-image: radial-gradient(ellipse 60% 72% at 50% 42%, #000 58%, transparent 92%); }
-.badge-spidey { position: relative; height: 240px; aspect-ratio: 3 / 5; }
-.badge-spidey img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .42; filter: drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+/* Mockup .sp-mark: the spider sits dead centre of the sidebar panel, 62% of its height, over the web, under the list. */
+:root[data-theme="spidey"] .theme-badge { top: 0; bottom: 0; }
+.badge-spidey { position: absolute; inset: 0; }
+.badge-spidey img { position: absolute; left: 50%; top: 50%; height: 62%; transform: translate(-50%, -50%); opacity: .7; filter: drop-shadow(0 6px 8px rgba(0,0,0,.6)); } /* .42 in the mockup reads flat over our darker list; .7 keeps the metal sheen */
 .badge-spidey .back { opacity: .85; filter: brightness(0) drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
 :root[data-theme="spidey"] {
   --fabric: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2IiBoZWlnaHQ9IjYiPjxjaXJjbGUgY3g9IjEuNSIgY3k9IjEuNSIgcj0iLjkiIGZpbGw9InJnYmEoMCwwLDAsLjM1KSIvPjxjaXJjbGUgY3g9IjQuNSIgY3k9IjQuNSIgcj0iLjkiIGZpbGw9InJnYmEoMCwwLDAsLjM1KSIvPjxjaXJjbGUgY3g9IjEuMiIgY3k9IjEuMiIgcj0iLjQiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsLjA4KSIvPjwvc3ZnPg==");
@@ -221,9 +223,18 @@
   & .msg.user .bubble { background: url("./assets/web-bar.svg") center top/100% 100%, var(--fabric), linear-gradient(135deg, #c4161f, #8a0c13); border-color: #05070a; color: #fff; }
   & .msg.assistant { border-left: 3px solid #fff; background: linear-gradient(90deg, rgba(5,7,10,.78), rgba(5,7,10,.4) 85%); }
   & .tool { background-color: rgba(5,7,10,.7); border-color: rgba(255,255,255,.15); }
+  /* Mockup panels: the poster behind chat is seen through translucent navy fabric, never raw. */
+  & .main { background: var(--fabric), linear-gradient(180deg, rgba(24,40,78,.38), rgba(10,16,34,.45)); }
+  & .right-col { background: var(--fabric), linear-gradient(180deg, rgba(24,40,78,.62), rgba(10,16,34,.7)); border-left: 1px solid rgba(227,38,47,.4); }
+  & .rc-title { margin: 0 -12px 8px; padding: 6px 14px; border-bottom: 2px solid #05070a; background: url("./assets/web-bar.svg") 0 0/100% 100%, var(--fabric), linear-gradient(180deg, #c4161f, #7e0b12);
+    font: 400 18px "Bebas Neue", sans-serif; letter-spacing: .12em; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+  & .right-col > .rc-tabs { margin-top: -12px; }
+  & .rc-pop > .rc-title { margin: -10px -10px 8px; border-radius: 11px 11px 0 0; }
+  & .acct.active { background: var(--fabric), rgba(196,22,31,.22); border-color: rgba(227,38,47,.7); }
+  /* Mockup navigator: project blocks are see-through so the web and the spider show behind the list. */
+  & .sidebar .sz-panel { background: transparent; border-color: rgba(58,209,176,.15); box-shadow: none; }
 }
 
-.theme-picker { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--font-body); color: var(--muted); white-space: nowrap; }
 .theme-select { max-width: 150px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--font-body); padding: 3px 6px; }
 
 @media (prefers-reduced-motion: reduce) {

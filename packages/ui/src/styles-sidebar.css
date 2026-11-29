@@ -6,9 +6,12 @@
 .project-header:hover { border-color: var(--line-2); }
 .project-header .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 700 12.5px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+.top-node.project > .project-header .name { color: #c3cce0; }
 .project-header .branch { flex: 0 1000 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-header .badge, .project-header .sz-count { flex-shrink: 0; }
 .project-header .badge { margin-left: auto; }
+.project-header .sz-count { margin-left: auto; }
+.project-header .sz-count + .badge { margin-left: 0; }
 .chev { flex-shrink: 0; color: var(--muted); transition: transform .15s ease, color .12s; }
 .chev.open { transform: rotate(90deg); }
 :is(.project-header, .side-older):hover .chev { color: var(--text); }
@@ -16,20 +19,33 @@
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .project-body { display: grid; gap: 2px; margin: 6px 0 0 6px; }
 
-
 .side-item { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 8px; align-items: center;
   text-align: left; background: none; border: var(--sz-border) solid transparent; border-radius: 8px; padding: 4px 8px; }
 .side-item:hover { background: var(--panel-2); }
-.side-item.sel { border-color: var(--accent); background: var(--panel); }
+.side-item.sel { border-color: var(--hub); background: var(--panel); }
 .side-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-item small { color: var(--muted); font-size: 11px; }
 /* State "item": a small rounded square like a shapez item on a belt. */
-.dot { width: 9px; height: 9px; border-radius: 3px; background: var(--line); box-shadow: 0 0 0 1.5px var(--ink); }
-.dot.running { background: var(--blue); animation: sz-blink 1.6s ease-in-out infinite; }
-.dot.waiting { background: var(--amber); } .dot.error { background: var(--red); } .dot.idle { background: var(--idle); }
-.dot.review, .side-item .dot.review { background: var(--review); box-shadow: 0 0 0 2px var(--review-ring); } /* finished, not looked at yet */
-.ask { background: var(--amber); color: var(--on-accent); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+.dot { --dot-color: var(--green); width: 9px; height: 9px; border-radius: 3px; background: var(--line); box-shadow: 0 0 0 1.5px var(--ink); }
+.dot.running { background: var(--dot-color); animation: dot-pulse 1.4s ease-out infinite; }  /* running: lit, halo pulses out */
+.dot.waiting { background: var(--amber); } .dot.error { background: var(--red); } .dot.idle { background: var(--idle); } .dot.done { background: var(--muted); }
+.dot.review, .side-item .dot.review { background: var(--dot-color); } /* finished, not Mark Done yet; Mark Done → grey (idle) */
+/* In Review: a green magnifier in the dot's place (same box, no tile). */
+.dot.in-review, .side-item .dot.in-review, .child-chip .dot.in-review { display: inline-flex; align-items: center; justify-content: center; background: none; box-shadow: none; border-radius: 0; }
+.dot.in-review svg { width: 11px; height: 11px; overflow: visible; }
+.dot.in-review svg path { stroke: var(--dot-color); stroke-width: 2; }
+.ask { background: var(--ask-bg, #6ccbf7); color: #0b1424; border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+/* "?" / 👋 flag in a session row or project header; hover shows its Clear button to the left. */
+.flag { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+.project-header .flag { margin-left: auto; }
+.project-header .flag + .badge { margin-left: 0; }
+.flag-clear { display: none; position: absolute; right: calc(100% + 4px); top: 50%; transform: translateY(-50%); z-index: 2; white-space: nowrap;
+  padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--ink); color: var(--text); font: 600 11px var(--font-body); cursor: pointer; }
+.flag-clear:hover { border-color: var(--red); color: var(--red); }
+.flag:hover .flag-clear { display: inline-block; }
 /* 👋 the session waits for your reply: a hand that waves from the wrist (sidebar row, workflow HUD, work tree). */
+.wave { display: inline-block; transform-origin: 70% 70%; animation: wave 1.8s ease-in-out infinite; }
+.side-item .flag > .wave { font-size: 14px; line-height: 1; cursor: default; }
 @keyframes wave { 0% { transform: rotate(0); } 8% { transform: rotate(14deg); } 16% { transform: rotate(-8deg); } 24% { transform: rotate(14deg); }
   32% { transform: rotate(-4deg); } 40% { transform: rotate(10deg); } 48%, 100% { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { .wave { animation: none; } }
@@ -47,7 +63,22 @@
   color: var(--muted); font-size: 12px; text-align: left; }
 .add-session:hover { color: var(--text); border-color: var(--line-2); }
 .add-session.small { font-size: 11.5px; }
-@media (prefers-reduced-motion: reduce) { .dot.running { animation: none; } }
+@keyframes dot-pulse {
+  0% { filter: brightness(1.35); box-shadow: 0 0 0 1.5px var(--ink), 0 0 2px 1px color-mix(in srgb, var(--dot-color) 90%, transparent); }
+  100% { filter: brightness(1); box-shadow: 0 0 0 1.5px var(--ink), 0 0 8px 6px transparent; }
+}
+/* Project with a running session: two sparks orbit its header border (inventory-item style). */
+@property --orbit { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.project-header.orbit { position: relative; }
+.project-header.orbit::after { content: ""; position: absolute; inset: calc(-1 * var(--sz-border, 1px)); border-radius: inherit; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--orbit),
+    transparent 0deg, color-mix(in srgb, var(--green) 40%, transparent) 22deg, #fff 30deg, var(--green) 33deg, transparent 40deg,
+    transparent 180deg, color-mix(in srgb, var(--green) 40%, transparent) 202deg, #fff 210deg, var(--green) 213deg, transparent 220deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+  filter: drop-shadow(0 0 3px var(--green)); animation: orbit 2.6s linear infinite; }
+@keyframes orbit { to { --orbit: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .dot.running, .project-header.orbit::after { animation: none; } }
 
 /* Overflow containment: grid tracks and flex/grid items must be allowed to shrink. */
 .side-tree, .project-body { grid-template-columns: minmax(0, 1fr); }
@@ -66,3 +97,40 @@
 .sidebar-peek.open { transform: none; }
 .sidebar-peek > .sidebar { flex: 1; min-height: 0; height: 100%; }
 @media (prefers-reduced-motion: reduce) { .sidebar-peek { transition: none; } }
+
+.side-inactive { margin: 8px 0 2px; padding: 0 8px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Session groups (spec 2026-11-28-session-groups): a folder row inside a project, Archived tag, right-click menu. */
+.side-group { display: grid; gap: 2px; }
+.side-group-head { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: var(--sz-border) solid transparent;
+  border-radius: 6px; padding: 3px 8px; color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.side-group-head .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-group-head:hover { color: var(--text); background: var(--panel-2); }
+.side-group-head:hover .chev { color: var(--text); }
+.side-group-head .dot { margin-left: auto; }
+.side-count { color: var(--muted); font-weight: 400; font-size: 11px; }
+.side-group-body { display: grid; gap: 2px; margin-left: 10px; padding-left: 4px; border-left: 1px dashed var(--line); }
+:is(.side-group-head, .project-header).drop { border-color: var(--hub); background: var(--panel-2); }
+.side-item[draggable="true"] { cursor: default; }
+.side-tag { font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted);
+  max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-row { display: flex; gap: 4px; }
+.side-menu { position: fixed; z-index: 50; min-width: 180px; max-width: 240px; display: grid; padding: 4px; border-radius: 8px;
+  /* Solid, never the skin's see-through --panel: the menu floats over the list. */
+  background: var(--surface, var(--panel)); border: 1px solid var(--line-2); box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
+.side-menu button { background: none; border: 0; border-radius: 5px; padding: 5px 8px; text-align: left; color: var(--text); font-size: 12px;
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-menu button:hover:not(:disabled) { background: var(--panel-2); }
+.side-menu button:disabled { color: var(--muted); cursor: default; }
+.side-menu button.danger { color: var(--red); }
+.side-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; width: auto; }
+.side-menu-label { padding: 4px 8px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+/* Second-level menu (SubMenu): the row shows ▸, the menu opens beside it. */
+.side-sub { display: grid; }
+.side-sub > button { display: flex; align-items: center; gap: 8px; }
+.side-sub-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-sub-arrow { flex: none; color: var(--muted); font-size: 10px; }
+.side-menu.sub { width: 240px; max-width: 240px; z-index: 51; }
+.side-menu .vendor-mark { margin-right: 6px; vertical-align: 1px; }
+.side-menu button.acct-row { display: flex; align-items: center; }
+.side-menu button.acct-row .acct-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

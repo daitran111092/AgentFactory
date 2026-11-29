@@ -10,14 +10,17 @@
     "test": "pnpm -r test && node --test \"scripts/*.test.mjs\"",
     "typecheck": "pnpm -r typecheck",
     "dev": "pnpm -r --parallel dev",
-    "e2e": "pnpm --filter @af/ui build && playwright test",
+    "e2e": "pnpm --filter @af/ui build && pnpm --filter @af/relay-ui build && playwright test",
     "release:local": "node scripts/release-local.mjs",
     "start:stable": "node scripts/start-stable.mjs",
+    "service:install": "node scripts/service-install.mjs",
+    "service:uninstall": "node scripts/service-uninstall.mjs",
     "desktop": "pnpm --filter @af/desktop start",
     "desktop:dist": "pnpm --filter @af/desktop dist",
     "desktop:smoke": "pnpm --filter @af/desktop smoke"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@playwright/test": "^1.55.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"

@@ -1,19 +1,183 @@
-import { useEffect, useRef, useState } from 'react';
-import type { AccountDTO, AppSettingsDTO, UsageWindow } from '@af/shared';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { awaitsReloginConfirm, type AccountDTO, type AppSettingsDTO, type UsageWindow, type Vendor } from '@af/shared';
 import { Api } from '../api.ts';
-import { BatteryIcon } from './BatteryIcon.tsx';
-import { fmtCountdown, fmtPct, fmtReset, glowLevel, isLimited, remaining } from './usageLevel.ts';
+import { fmtCountdown, fmtPct, fmtReset, isLimited, level, remaining } from './usageLevel.ts';
 
-interface Props { accounts: Record<string, AccountDTO>; settings: AppSettingsDTO | null; onManage: () => void; now?: number }
+interface Props { accounts: Record<string, AccountDTO>; settings: AppSettingsDTO | null; now?: number }
 
-function WindowRow({ name, w, now }: { name: string; w: UsageWindow | null; now: number }) {
-  if (!w) return null;
-  const left = fmtCountdown(w.resetsAt, now);
-  return <div className="account-row"><span className="k">{name}</span><span className="v"><span>Remain {fmtPct(remaining(w)!)}</span>{' '}<span>· reset {fmtReset(w.resetsAt, now)}</span>{left && <>{' '}<span>{left}</span></>}</span></div>;
+/** Account name; double-click or ✎ turns it into an input (Enter saves, Esc / blur-unchanged cancels). */
+function AccountName({ a }: { a: AccountDTO }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = () => {
+    const v = draft?.trim();
+    setDraft(null);
+    if (v && v !== a.label) Api.patchAccount(a.id, { label: v }).catch(() => {});
+  };
+  if (draft !== null) {
+    return (
+      <input className="account-name acct-rename" data-testid="account-rename-input" aria-label="Tên account" autoFocus
+        value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+        onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') setDraft(null); }} />
+    );
+  }
+  // A renamed account still shows its email in the tooltip.
+  const title = a.email && a.email !== a.label ? `${a.label} (${a.email})` : a.label;
+  return (
+    <>
+      <b className="account-name" title={title} onDoubleClick={() => setDraft(a.label)}>{a.label}</b>
+      <button type="button" className="icon-btn sm acct-rename-btn" data-testid="account-rename" aria-label="Đổi tên account" title="Đổi tên account"
+        onClick={() => setDraft(a.label)}>✎</button>
+    </>
+  );
 }
 
-/** Sidebar footer (spec accounts §5.1): active account, 5h/week usage, switcher. Border + glow follow the 5h level. */
-export function AccountCard({ accounts, settings, onManage, now: nowProp }: Props) {
+/** "(2h 09m)": the countdown with zero-padded minutes; '' once the reset has passed. */
+const fmtLeft = (iso: string, now: number) => fmtCountdown(iso, now).replace(/ (\d)m\)$/, ' 0$1m)');
+
+/** "15:40 (2h 09m)": reset clock time plus the countdown. */
+export function fmtResetFull(iso: string, now: number): string {
+  const left = fmtLeft(iso, now);
+  return `${fmtReset(iso, now)}${left ? ` ${left}` : ''}`;
+}
+
+const VENDOR: Record<Vendor, { glyph: string; name: string }> = {
+  claude: { glyph: '✳', name: 'Claude' },
+  codex: { glyph: '>_', name: 'Codex' },
+};
+
+/** Corner mark telling Claude and Codex accounts apart (card corner, dock ring, dialog row). */
+export function VendorMark({ vendor, compact = false }: { vendor: Vendor; compact?: boolean }) {
+  const v = VENDOR[vendor];
+  return (
+    <span className={`vendor-mark vendor-${vendor}${compact ? ' compact' : ''}`} data-testid={`vendor-${vendor}`} title={v.name} aria-label={v.name}>
+      <i aria-hidden>{v.glyph}</i>{!compact && <span>{v.name}</span>}
+    </span>
+  );
+}
+
+const R = 24, C = 2 * Math.PI * R;
+function Ring({ name, w, now }: { name: string; w: UsageWindow | null; now: number }) {
+  const rem = w ? remaining(w)! : null;
+  return (
+    <div className="gauge" data-testid={`ring-${name}`}>
+      <svg className={`ring lvl-${level(rem)}`} width={60} height={60} viewBox="0 0 60 60" role="img" aria-label={`${name} còn ${rem === null ? '—' : fmtPct(rem)}`}>
+        <circle className="ring-bg" cx={30} cy={30} r={R} fill="none" strokeWidth={5} />
+        {rem !== null && <circle className="ring-fg" cx={30} cy={30} r={R} fill="none" strokeWidth={5} strokeLinecap="round"
+          strokeDasharray={`${C * rem} ${C}`} transform="rotate(-90 30 30)" />}
+        <text x={30} y={34} textAnchor="middle" className="ring-pct">{rem === null ? '—' : fmtPct(rem)}</text>
+      </svg>
+      <span className="ring-name">{name}</span>
+      {/* Always two lines (clock, then countdown) so both rings line up. */}
+      <em className="ring-reset">
+        {w
+          ? <><span>reset {fmtReset(w.resetsAt, now)}</span><span>{fmtLeft(w.resetsAt, now) || ' '}</span></>
+          : <><span>chưa có</span><span>dữ liệu</span></>}
+      </em>
+    </div>
+  );
+}
+
+const limitedText = (a: AccountDTO, now: number) => `⛔ Hết limit · mở lại ${fmtResetFull(a.limitedUntil!, now)}`;
+/** Expired and not awaiting the turn that confirms a re-login (daemon: usability). */
+const blocked = (a: AccountDTO) => a.authExpired && !awaitsReloginConfirm(a);
+
+/** One account card; the active one differs only by its ACTIVE tag, accent border and ↻. */
+function Acct({ a, active, now, onSwitch }: { a: AccountDTO; active: boolean; now: number; onSwitch: () => void }) {
+  const limited = isLimited(a, now);
+  return (
+    <div className={`acct vendor-${a.vendor}${active ? ' active' : ''}${limited ? ' limited' : ''}${a.authExpired ? ' expired' : ''}`}
+      data-testid={active ? (a.vendor === 'codex' ? 'codex-account-card' : 'account-card') : 'acct-other'} data-expired={a.authExpired || undefined}>
+      <VendorMark vendor={a.vendor} />
+      <div className="ah">
+        <AccountName a={a} />
+        {limited && <span className="acct-tag bad">LIMITED</span>}
+        {active
+          ? <>
+              <span className="acct-tag">ACTIVE</span>
+              <button type="button" className="icon-btn sm" aria-label="Cập nhật usage" title="Cập nhật usage"
+                onClick={() => Api.refreshUsage(a.id).catch(() => {})}>↻</button>
+            </>
+          : blocked(a)
+            ? <span className="acct-tag bad">HẾT HẠN</span>
+            : <button type="button" className="btn xs" title={`Chuyển sang ${a.label}`} onClick={onSwitch}>Switch</button>}
+      </div>
+      {a.authExpired && <div className="acct-msg">Hết hạn đăng nhập{a.loginPending
+        ? <> · <span data-testid="account-card-pending">Đang chờ…</span></>
+        : <> · <button type="button" className="account-relogin acct-relogin" onClick={() => Api.loginAccount(a.id).catch(() => {})}>Đăng nhập lại</button></>}</div>}
+      {a.loginError && !a.loginPending && <div className="acct-msg" data-testid="account-card-login-error" title={a.loginError}>⚠ {a.loginError}</div>}
+      {limited
+        ? <div className="lim">{limitedText(a, now)}</div>
+        : <div className="arings"><Ring name="5h" w={a.fiveHour} now={now} /><Ring name="Week" w={a.week} now={now} /></div>}
+    </div>
+  );
+}
+
+/** Active account first, then the other logged-in (or expired) Claude ones by priority, then the Codex ones. */
+function ordered(accounts: Record<string, AccountDTO>, settings: AppSettingsDTO | null): { claude: AccountDTO[]; codex: AccountDTO[] } {
+  const active = settings ? accounts[settings.activeAccountId] : undefined;
+  if (!active) return { claude: [], codex: [] };
+  const shown = Object.values(accounts)
+    .filter((a) => a.id !== active.id && (a.loggedIn || a.authExpired))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  // The active Codex account leads its group (it may be logged out, in which case it is simply absent).
+  const codex = shown.filter((a) => a.vendor === 'codex');
+  const activeCodex = settings?.activeCodexAccountId ? codex.find((a) => a.id === settings.activeCodexAccountId) : undefined;
+  return { claude: [active, ...shown.filter((a) => a.vendor !== 'codex')], codex: activeCodex ? [activeCodex, ...codex.filter((a) => a !== activeCodex)] : codex };
+}
+
+const r = 12, c = 2 * Math.PI * r;
+/** Compact dock: one small 5h ring per account; the full cards open on hover (RightColumn).
+ *  `currentId` (the open session's account) gets a name box above the rings, its caret on that account's ring;
+ *  `current` (RightColumn: the session's account switcher) fills that box instead of the plain name. */
+export function AccountDock({ accounts, settings, now: nowProp, currentId, current }: Props & { currentId?: string | null; current?: ReactNode }) {
+  const now = nowProp ?? Date.now();
+  const { claude, codex } = ordered(accounts, settings);
+  const all = [...claude, ...codex];
+  const cur = currentId ? accounts[currentId] : undefined;
+  const items = useRef(new Map<string, HTMLSpanElement>());
+  const [caretX, setCaretX] = useState<number | null>(null);
+  const order = all.map((a) => a.id).join(',');
+  useLayoutEffect(() => {
+    const el = cur ? items.current.get(cur.id) : undefined;
+    setCaretX(el ? el.offsetLeft + el.offsetWidth / 2 : null);
+  }, [cur?.id, order]);
+  if (!claude.length) return null;
+  return (
+    <div className="adock-wrap">
+      {cur && (
+        <div className={`adock-cur${current ? ' has-chip' : ''}`} data-testid="dock-current" title={current ? undefined : `Session đang dùng ${VENDOR[cur.vendor].name} · ${cur.label}`}>
+          {current ?? <><VendorMark vendor={cur.vendor} compact /><span className="account-name">{cur.label}</span></>}
+          {caretX !== null && <i className="adock-caret" data-testid="dock-caret" aria-hidden style={{ left: caretX }} />}
+        </div>
+      )}
+    <div className="adock" data-testid="account-dock">
+      {all.map((a, i) => {
+        const limited = isLimited(a, now);
+        const rem = limited ? 0 : a.fiveHour ? remaining(a.fiveHour)! : null;
+        const pct = rem === null ? '—' : fmtPct(rem);
+        return (
+          <span key={a.id} className={`adock-item vendor-${a.vendor}${i === claude.length ? ' first-codex' : ''}`}
+            data-current={a.id === cur?.id || undefined}
+            ref={(el) => { if (el) items.current.set(a.id, el); else items.current.delete(a.id); }}>
+          <svg className={`ring mini lvl-${level(rem)}${i === 0 ? ' active' : ''}${a.authExpired ? ' expired' : ''}`}
+            width={32} height={32} viewBox="0 0 32 32" role="img" aria-label={`${a.label} 5h còn ${pct}`}>
+            <title>{`${VENDOR[a.vendor].name} · ${a.label}${i === 0 ? ' (active)' : ''} · 5h còn ${pct}`}</title>
+            <circle className="ring-bg" cx={16} cy={16} r={r} fill="none" strokeWidth={3} />
+            {rem !== null && <circle className="ring-fg" cx={16} cy={16} r={r} fill="none" strokeWidth={3} strokeLinecap="round"
+              strokeDasharray={`${c * rem} ${c}`} transform="rotate(-90 16 16)" />}
+            <text x={16} y={19} textAnchor="middle" className="ring-pct">{rem === null ? '—' : Math.round(rem * 100)}</text>
+          </svg>
+          <VendorMark vendor={a.vendor} compact />
+          </span>
+        );
+      })}
+    </div>
+    </div>
+  );
+}
+
+/** Right-column account list: the active account first, then the other logged-in ones by priority. */
+export function AccountCard({ accounts, settings, now: nowProp }: Props) {
   // Re-render every 30s so the reset countdown moves on its own; an explicit `now` (tests) pins the clock.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -22,132 +186,22 @@ export function AccountCard({ accounts, settings, onManage, now: nowProp }: Prop
     return () => clearInterval(t);
   }, [nowProp]);
   const now = nowProp ?? Date.now();
-  const [open, setOpen] = useState(false);
-  const [focusedIndex, setFocusedIndex] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const optionRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
-  const active = settings ? accounts[settings.activeAccountId] : undefined;
-  const loggedIn = Object.values(accounts).filter((a) => a.loggedIn).sort((a, b) => a.sortOrder - b.sortOrder);
-
-  // WAI-ARIA listbox roving focus: opening the menu focuses the active option. This intentionally
-  // depends only on `open` (not `active`/`loggedIn`) — it should fire once per open, not whenever
-  // props change while the menu happens to be open.
-  useEffect(() => {
-    if (!open || !active) return;
-    const idx = Math.max(0, loggedIn.findIndex((a) => a.id === active.id));
-    setFocusedIndex(idx);
-    optionRefs.current[idx]?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  if (!settings || !active) return null;
-  const glow = glowLevel(active, now);
-
-  /** Closes the menu. `refocusToggle` is false only for the outside-click path, where focus
-   *  should stay wherever the user clicked rather than jump back to the switcher button. */
-  const closeMenu = (refocusToggle: boolean) => {
-    setOpen(false);
-    if (refocusToggle) toggleRef.current?.focus();
+  const { claude: [active, ...others], codex } = ordered(accounts, settings);
+  if (!active) return null;
+  const choose = (a: AccountDTO) => {
+    if (!blocked(a)) Api.patchAppSettings({ activeAccountId: a.id }).catch(() => {});
   };
-  const choose = (id: string) => {
-    closeMenu(true);
-    if (id !== active.id) Api.patchAppSettings({ activeAccountId: id }).catch(() => {});
-  };
-
-  // Arrow keys clamp at the first/last option (no wrap-around); Home/End jump to the ends;
-  // Enter/Space activate the focused option; Escape closes and returns focus to the toggle.
-  const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const last = loggedIn.length - 1;
-    switch (e.key) {
-      case 'Escape':
-        e.preventDefault();
-        closeMenu(true);
-        break;
-      case 'ArrowDown': {
-        e.preventDefault();
-        const i = Math.min(focusedIndex + 1, last);
-        setFocusedIndex(i);
-        optionRefs.current[i]?.focus();
-        break;
-      }
-      case 'ArrowUp': {
-        e.preventDefault();
-        const i = Math.max(focusedIndex - 1, 0);
-        setFocusedIndex(i);
-        optionRefs.current[i]?.focus();
-        break;
-      }
-      case 'Home': {
-        e.preventDefault();
-        setFocusedIndex(0);
-        optionRefs.current[0]?.focus();
-        break;
-      }
-      case 'End': {
-        e.preventDefault();
-        setFocusedIndex(last);
-        optionRefs.current[last]?.focus();
-        break;
-      }
-      case 'Enter':
-      case ' ': {
-        e.preventDefault();
-        const a = loggedIn[focusedIndex];
-        if (a) choose(a.id);
-        break;
-      }
-      default:
-        break;
-    }
+  const chooseCodex = (a: AccountDTO) => {
+    if (!blocked(a)) Api.patchAppSettings({ activeCodexAccountId: a.id }).catch(() => {});
   };
 
   return (
-    <div ref={ref} className={`account-card glow-${glow}`} data-testid="account-card">
-      <div className="account-head">
-        <button ref={toggleRef} type="button" className="account-switch" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <BatteryIcon account={active} now={now} />
-          <span className="account-name" title={active.label}>{active.label}</span>
-          <span className="caret" aria-hidden>▾</span>
-        </button>
-        <button type="button" className="icon-btn" aria-label="Cập nhật usage" title="Cập nhật usage"
-          onClick={() => Api.refreshUsage(active.id).catch(() => {})}>↻</button>
-      </div>
-      <div className="account-usage">
-        {isLimited(active, now) && <div className="account-row limited">Hết limit · reset {fmtReset(active.limitedUntil!, now)}</div>}
-        {!active.fiveHour && !active.week
-          ? <div className="account-row muted">Chưa có dữ liệu usage</div>
-          : <><WindowRow name="5h" w={active.fiveHour} now={now} /><WindowRow name="Tuần" w={active.week} now={now} /></>}
-      </div>
-      {open && (
-        <div className="account-menu" role="listbox" aria-label="Chọn account" tabIndex={-1} onKeyDown={onMenuKeyDown}>
-          {loggedIn.map((a, i) => (
-            <div key={a.id} ref={(el) => { optionRefs.current[i] = el; }} role="option" aria-selected={a.id === active.id}
-              tabIndex={i === focusedIndex ? 0 : -1}
-              className={`account-option ${isLimited(a, now) ? 'dim' : ''}`}
-              onClick={() => choose(a.id)}>
-              <BatteryIcon account={a} size="sm" now={now} />
-              <span className="account-name" title={a.label}>{a.label}</span>
-              {a.plan && <small className="muted">{a.plan}</small>}
-              {a.id === active.id && <span className="check" aria-hidden>✓</span>}
-            </div>
-          ))}
-          <label className="account-auto">
-            <input type="checkbox" checked={settings.autoSwitch}
-              onChange={(e) => Api.patchAppSettings({ autoSwitch: e.target.checked }).catch(() => {})} />
-            Tự chuyển account khi hết limit
-          </label>
-          <button type="button" className="account-manage" onClick={() => { closeMenu(true); onManage(); }}>Quản lý account…</button>
-        </div>
-      )}
+    <div className="accounts">
+      <Acct a={active} active now={now} onSwitch={() => {}} />
+      {others.map((a) => <Acct key={a.id} a={a} active={false} now={now} onSwitch={() => choose(a)} />)}
+      {codex.length > 0 && <div className="acct-group" data-testid="codex-group">Codex</div>}
+      {codex.map((a) => <Acct key={a.id} a={a} active={a.id === settings?.activeCodexAccountId} now={now} onSwitch={() => chooseCodex(a)} />)}
     </div>
   );
 }

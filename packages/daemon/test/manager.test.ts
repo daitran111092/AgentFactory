@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openDb } from '../src/store/db.ts';
 import { Repo } from '../src/store/repo.ts';
 import { EventBus } from '../src/events/bus.ts';
-import { INTERRUPTED_BY_RESTART, SessionManager, titleFrom } from '../src/sessions/manager.ts';
+import { CLEAR_TIMEOUT_MS, INTERRUPTED_BY_RESTART, SessionManager, titleFrom } from '../src/sessions/manager.ts';
 import { FakeRunner, tick } from './fake-runner.ts';
 import type { AppEvent } from '@af/shared';
 
@@ -11,22 +11,51 @@ beforeEach(() => {
   repo = new Repo(openDb(':memory:')); bus = new EventBus(repo); runner = new FakeRunner(); exited = [];
   mgr = new SessionManager({ repo, bus, runner, onExit: (id) => exited.push(id) });
   events = []; bus.subscribe((e) => events.push(e));
-  projectId = repo.upsertProject('/work/app').id;
+  projectId = repo.upsertProject('/work/web').id;
 });
 const finish = (sid: string, input = 10, output = 5, cost = 0.01) =>
-  runner.last.emit({ t: 'turn.finished', sessionId: sid, usage: { input, output, cacheRead: 0 }, costUsd: cost, durationMs: 1, isError: false });
+  runner.last.emit({ t: 'turn.finished', sessionId: sid, usage: { input, output, cacheRead: 0, cacheWrite: 0 }, costUsd: cost, durationMs: 1, isError: false });
 
 describe('SessionManager', () => {
   it('creates a session, starts the runner in the project root and tracks the claude id and usage', async () => {
     const s = mgr.create({ projectId, prompt: { text: 'Fix the login bug\nmore details' } });
-    expect(s).toMatchObject({ state: 'running', cwd: '/work/app', title: 'Fix the login bug', runner: 'cli' });
-    expect(runner.starts[0].opts).toMatchObject({ sessionId: s.id, cwd: '/work/app', resumeId: null });
+    expect(s).toMatchObject({ state: 'running', cwd: '/work/web', title: 'Fix the login bug', runner: 'cli' });
+    expect(runner.starts[0].opts).toMatchObject({ sessionId: s.id, cwd: '/work/web', resumeId: null });
     expect(events.map((e) => e.t)).toEqual(['session.created', 'message.user', 'session.updated']);
     runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-1' });
     finish(s.id); finish(s.id, 1, 1, 0.005);
     await tick();
     expect(repo.getSession(s.id)).toMatchObject({ claudeSessionId: 'c-1', state: 'idle', tokensIn: 11, tokensOut: 6 });
     expect(repo.getSession(s.id)!.costUsd).toBeCloseTo(0.015);
+  });
+
+  it('session.context updates ctxUsed/ctxWindow (only present fields) without publishing, persisting or touching state/needsReview', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'hi' } });
+    finish(s.id);
+    await tick();
+    repo.updateSession(s.id, { needsReview: false }); // user looked at it
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 100, window: 200000 });
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 100, ctxWindow: 200000, state: 'idle', needsReview: false });
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 250 });
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 250, ctxWindow: 200000 });
+    runner.last.emit({ t: 'session.context', sessionId: s.id, window: 1000000 });
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 250, ctxWindow: 1000000, state: 'idle', needsReview: false });
+    expect(events.map((e) => e.t)).not.toContain('session.context');
+    expect(repo.eventsOfTypes(s.id, ['session.context'])).toEqual([]);
+  });
+
+  it('session.compacted is persisted and published, and nulls ctxUsed (window unchanged)', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'hi' } });
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 150000, window: 200000 });
+    await tick();
+    runner.last.emit({ t: 'session.compacted', sessionId: s.id });
+    await tick();
+    expect(events.map((e) => e.t)).toContain('session.compacted');
+    expect(repo.eventsOfTypes(s.id, ['session.compacted'])).toHaveLength(1);
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: null, ctxWindow: 200000 });
   });
 
   it('needsReview: set when a turn ends, cleared by a new message, kept while running', async () => {
@@ -97,6 +126,61 @@ describe('SessionManager', () => {
     await mgr.send(s.id, { text: 'b' });
     expect(runner.starts).toHaveLength(2);
     expect(runner.starts[1].opts.resumeId).toBe('c-3');
+  });
+
+  it('markDone(): stops the process, state done + needsReview off + session.reviewed; next send resumes', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-9' });
+    finish(s.id); await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'idle', needsReview: true });
+    events = [];
+    await mgr.markDone(s.id);
+    expect(runner.last.closed).toBe(true);
+    expect(mgr.isLive(s.id)).toBe(false);
+    expect(exited).toEqual([s.id]); // onExit → pending questions go stale
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'done', needsReview: false });
+    expect(events.map((e) => e.t)).toContain('session.reviewed');
+    await mgr.send(s.id, { text: 'b' });
+    expect(runner.starts[1].opts.resumeId).toBe('c-9');
+    expect(repo.getSession(s.id)!.state).toBe('running');
+  });
+
+  it('markDone(): allowed while waiting / suspended / error, refused (409) while running, 404 when unknown', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    await expect(mgr.markDone(s.id)).rejects.toMatchObject({ status: 409 });
+    expect(repo.getSession(s.id)!.state).toBe('running');
+    mgr.setWaiting(s.id, true);
+    await mgr.markDone(s.id);
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'done', needsReview: false });
+
+    const e = mgr.create({ projectId, prompt: { text: 'x' } });
+    runner.last.exit(3, ['boom']); await tick();
+    await mgr.markDone(e.id);
+    expect(repo.getSession(e.id)).toMatchObject({ state: 'done', lastError: 'boom' });
+
+    const p = mgr.create({ projectId, prompt: { text: 'y' } });
+    finish(p.id); await tick(); await mgr.close(p.id);
+    await mgr.markDone(p.id);
+    expect(repo.getSession(p.id)!.state).toBe('done');
+    await expect(mgr.markDone('nope')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('markDone(): takes the session out of In Review; In Review survives a new turn', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    finish(s.id); await tick();
+    repo.updateSession(s.id, { inReview: true });
+    await mgr.send(s.id, { text: 'b' });
+    finish(s.id); await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'idle', inReview: true });
+    await mgr.markDone(s.id);
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'done', inReview: false });
+  });
+
+  it('boot leaves done sessions done', () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    repo.updateSession(s.id, { state: 'done' });
+    new SessionManager({ repo, bus, runner: new FakeRunner() }).boot();
+    expect(repo.getSession(s.id)!.state).toBe('done');
   });
 
   it('stays waiting while a prompt is pending', async () => {
@@ -400,5 +484,178 @@ describe('titleFrom', () => {
     expect(titleFrom('  hello\nworld')).toBe('hello');
     expect(titleFrom('x'.repeat(80))).toBe('x'.repeat(59) + '…');
     expect(titleFrom('   ')).toBe('Session mới');
+  });
+});
+
+describe('SessionManager.clear', () => {
+  it('live idle session: sends /clear to the process, no bubble, stores the new claude id, nulls ctx, no review dot', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-old' });
+    finish(s.id);
+    await tick();
+    repo.updateSession(s.id, { ctxUsed: 5000, ctxWindow: 200000, needsReview: false }); // user looked at it
+    events.length = 0;
+    const out = await mgr.clear(s.id);
+    expect(out.state).toBe('idle');
+    expect(runner.last.sent.map((i) => i.text)).toEqual(['a', '/clear']);
+    expect(runner.starts).toHaveLength(1);
+    expect(events.some((e) => e.t === 'message.user')).toBe(false);
+    expect(out).toMatchObject({ claudeSessionId: null, ctxUsed: null, ctxWindow: null }); // forgotten at the stdin write
+    // what the CLI does for /clear: conversation_reset, a new system/init, an empty result
+    runner.last.emit({ t: 'session.cleared', sessionId: s.id });
+    await tick();
+    expect(repo.getSession(s.id)!.claudeSessionId).toBeNull();
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-new' });
+    finish(s.id, 0, 0, 0);
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ claudeSessionId: 'c-new', ctxUsed: null, ctxWindow: null, state: 'idle', needsReview: false });
+    expect(repo.eventsOfTypes(s.id, ['session.cleared'])).toHaveLength(1);
+    expect(events.some((e) => e.t === 'message.user')).toBe(false);
+  });
+
+  it('live clear: the process dying before conversation_reset never resumes the old conversation', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-old' });
+    finish(s.id);
+    await tick();
+    await mgr.clear(s.id);
+    runner.last.exit(0); // no session.cleared
+    await tick();
+    expect(mgr.isBusy(s.id)).toBe(false); // the exit released the clearing marker
+    await mgr.send(s.id, { text: 'b' });
+    expect(runner.starts[1].opts).toMatchObject({ resumeId: null });
+  });
+
+  it('a send racing the /clear waits for its result: bubble after the divider, no review dot, running', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-old' });
+    finish(s.id);
+    await tick();
+    repo.updateSession(s.id, { needsReview: false });
+    await mgr.clear(s.id);
+    expect(mgr.isBusy(s.id)).toBe(true);
+    await expect(mgr.clear(s.id)).rejects.toMatchObject({ status: 409 });
+    events.length = 0;
+    const sent = mgr.send(s.id, { text: 'b' });
+    await tick();
+    expect(events.some((e) => e.t === 'message.user')).toBe(false);
+    expect(runner.last.sent.map((i) => i.text)).toEqual(['a', '/clear']);
+    runner.last.emit({ t: 'session.cleared', sessionId: s.id });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-new' });
+    finish(s.id, 0, 0, 0);
+    await sent;
+    const order = events.map((e) => e.t).filter((t) => t === 'session.cleared' || t === 'message.user');
+    expect(order).toEqual(['session.cleared', 'message.user']);
+    expect(runner.last.sent.map((i) => i.text)).toEqual(['a', '/clear', 'b']);
+    expect(repo.getSession(s.id)).toMatchObject({ state: 'running', needsReview: false, claudeSessionId: 'c-new' });
+    expect(events.some((e) => e.t === 'session.updated' && e.session.needsReview)).toBe(false);
+  });
+
+  it('a /clear that never reports a result stops holding the session after the timeout', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    finish(s.id);
+    await tick();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await mgr.clear(s.id);
+      expect(mgr.isBusy(s.id)).toBe(true);
+      vi.advanceTimersByTime(CLEAR_TIMEOUT_MS);
+      expect(mgr.isBusy(s.id)).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('suspended session: forgets the claude id, publishes session.cleared, next send starts fresh', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-old' });
+    finish(s.id);
+    await tick();
+    await mgr.suspend(s.id);
+    repo.updateSession(s.id, { ctxUsed: 5000, ctxWindow: 200000 });
+    const out = await mgr.clear(s.id);
+    expect(out).toMatchObject({ state: 'suspended', claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+    expect(repo.eventsOfTypes(s.id, ['session.cleared'])).toHaveLength(1);
+    expect(runner.starts).toHaveLength(1); // no process started for the clear itself
+    await mgr.send(s.id, { text: 'b' });
+    expect(runner.starts[1].opts).toMatchObject({ resumeId: null });
+  });
+
+  it('refuses while running / busy (409) and 404 for an unknown session', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    await expect(mgr.clear(s.id)).rejects.toMatchObject({ status: 409, message: 'Đang chạy — chờ xong rồi /clear' });
+    finish(s.id);
+    await tick();
+    const busy = vi.spyOn(mgr, 'isBusy').mockReturnValue(true); // e.g. a background subagent
+    await expect(mgr.clear(s.id)).rejects.toMatchObject({ status: 409 });
+    busy.mockRestore();
+    expect(runner.last.sent.map((i) => i.text)).toEqual(['a']);
+    await expect(mgr.clear('nope')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('SessionManager · housekeeping writes (final review)', () => {
+  let clock: number;
+  beforeEach(() => {
+    clock = Date.parse('2026-11-17T08:00:00Z');
+    repo = new Repo(openDb(':memory:'), () => new Date(clock).toISOString()); bus = new EventBus(repo); runner = new FakeRunner();
+    mgr = new SessionManager({ repo, bus, runner });
+    events = []; bus.subscribe((e) => events.push(e));
+    projectId = repo.upsertProject('/work/web').id;
+  });
+
+  it('session.context keeps updatedAt, and an unchanged value publishes nothing', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'hi' } });
+    finish(s.id);
+    await tick();
+    const before = repo.getSession(s.id)!.updatedAt;
+    clock += 60_000;
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 100, window: 200000 });
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 100, ctxWindow: 200000, updatedAt: before });
+    events.length = 0;
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 100, window: 200000 });
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 100 });
+    await tick();
+    expect(events.filter((e) => e.t === 'session.updated')).toHaveLength(0);
+  });
+
+  it('clear: a new claude id reported while /clear is still being written is kept', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-old' });
+    finish(s.id);
+    await tick();
+    const h = runner.last;
+    h.send = async (i) => {
+      h.sent.push(i);
+      h.emit({ t: 'session.cleared', sessionId: s.id });
+      h.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-new' });
+      await tick();
+    };
+    await mgr.clear(s.id);
+    expect(repo.getSession(s.id)!.claudeSessionId).toBe('c-new');
+  });
+
+  it('clear: the process exiting before conversation_reset still draws the divider (once)', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    finish(s.id);
+    await tick();
+    await mgr.clear(s.id);
+    runner.last.exit(0);
+    await tick();
+    expect(events.filter((e) => e.t === 'session.cleared')).toHaveLength(1);
+  });
+
+  it('clear: the 30 s timeout without conversation_reset still draws the divider (once)', async () => {
+    const s = mgr.create({ projectId, prompt: { text: 'a' } });
+    finish(s.id);
+    await tick();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await mgr.clear(s.id);
+      vi.advanceTimersByTime(CLEAR_TIMEOUT_MS);
+    } finally { vi.useRealTimers(); }
+    expect(events.filter((e) => e.t === 'session.cleared')).toHaveLength(1);
+    runner.last.exit(0);
+    await tick();
+    expect(events.filter((e) => e.t === 'session.cleared')).toHaveLength(1);
   });
 });

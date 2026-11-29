@@ -68,6 +68,18 @@ describe('FileTree', () => {
     expect(filesStore.get().byRoot['/r'].expanded).toContain('src');
   });
 
+  it('shows catppuccin icons, folder icon opens on expand', async () => {
+    render(<FileTree root="/r" height={300} onOpen={() => {}} />);
+    const icon = (id: string) => screen.getByTestId(`fs-row-${id}`).querySelector('svg')?.getAttribute('data-icon');
+    await screen.findByTestId('fs-row-package.json');
+    expect(icon('package.json')).toBe('package-json');
+    expect(icon('src')).toBe('folder-src');
+    fireEvent.click(screen.getByTestId('fs-row-src'));
+    await screen.findByTestId('fs-row-src/a.ts');
+    expect(icon('src')).toBe('folder-src-open');
+    expect(icon('src/a.ts')).toBe('typescript');
+  });
+
   it('click opens preview, double-click pins', async () => {
     const onOpen = vi.fn();
     render(<FileTree root="/r" height={300} onOpen={onOpen} />);

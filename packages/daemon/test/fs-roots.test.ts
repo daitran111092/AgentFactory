@@ -35,11 +35,6 @@ describe('sessionRoots', () => {
     const paths = r.roots.map((x) => x.path);
     expect(new Set(paths).size).toBe(paths.length);
   });
-  it('a file written from Bash counts as an edit', async () => {
-    const r = await sessionRoots(parent, [call('Bash', { command: `cd ${wt} && echo b > b.ts` })]);
-    expect(r.recent).toBe(wt);
-    expect(r.recentFile).toBe(join(wt, 'b.ts'));
-  });
   it('no events gives just cwd', async () => {
     expect(await sessionRoots(parent, [])).toEqual({ roots: [{ path: parent, label: expect.any(String), kind: 'cwd', exists: true }], recent: parent, recentFile: null });
   });

@@ -7,6 +7,8 @@ import { store, useStore } from '../state/store.ts';
 import { pushNotice } from '../state/reduce.ts';
 import { applySettings, isSettingsBusy, useSettingsBusy } from '../state/settings.ts';
 import { primaryArg } from './format.ts';
+import { SpawnBatchCard } from './SpawnBatchCard.tsx';
+import { SpawnModeSelect, SpawnPromptField } from './SpawnFields.tsx';
 
 /** Sent to Claude when "Chưa, tiếp tục lập kế hoạch" is pressed without a note (the model reads English). */
 const KEEP_PLANNING = 'Not approved yet: keep planning and present a revised plan.';
@@ -29,6 +31,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
   // flight, letting the three buttons re-enable mid-switch (carried from Task 4 review).
   const settingsBusy = useSettingsBusy(i.sessionId ?? '');
   const projects = useStore((s) => s.projects);
+  const slice = useStore((s) => (i.sliceId ? s.slices.byId[i.sliceId] : undefined));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
@@ -36,13 +39,19 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
+  const [spawnPrompt, setSpawnPrompt] = useState<string | null>(null); // null = unedited
+  const [spawnMode, setSpawnMode] = useState<string | null>(null);
   // Quick cards (chat + map panel) start expanded so they are actionable immediately.
   const [collapsed, setCollapsed] = useState(!quick);
 
   async function send(answer: InteractionAnswer): Promise<boolean> {
     setBusy(true); setError(null);
     try {
-      await Api.answer(i.id, answer);
+      const result = await Api.answer(i.id, answer);
+      // The daemon resolves the interaction (removing this card from the inbox) before we
+      // learn whether routing failed, so a routing failure can't be shown as local card
+      // state — it needs a place that outlives the card. See Notices/pushNotice.
+      if (result.routeError) store.set((s) => pushNotice(s, `Không gửi được cho session: ${result.routeError}`));
       return true;
     }
     catch (e) { if (!(e instanceof ApiError && e.status === 409)) setError((e as Error).message); return false; }
@@ -71,8 +80,11 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
   // list reads as identical rows and forces a click just to identify which is which.
   const permArg = p.kind === 'permission' && p.toolName !== 'ExitPlanMode' ? primaryArg(p.toolName, p.input) : '';
   const headline =
-    p.kind === 'permission' && p.toolName === 'ExitPlanMode' ? 'Claude xin duyệt kế hoạch'
+    p.kind === 'gate' ? p.text
+    : p.kind === 'permission' && p.toolName === 'ExitPlanMode' ? 'Claude xin duyệt kế hoạch'
     : p.kind === 'permission' ? `Xin quyền dùng ${p.toolName}${permArg ? `: ${permArg}` : ''}`
+    : p.kind === 'spawn' ? `Tạo session mới: ${p.title}`
+    : p.kind === 'spawn_batch' ? `Chia thành ${p.rows.length} session`
     : p.questions.map((q) => q.question).join(' · ');
 
   return (
@@ -84,10 +96,22 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
         aria-expanded={!collapsed}
         onClick={() => setCollapsed((c) => !c)}
       >
-        <div className="card-meta">
-          <b>{session?.title ?? 'Session'}</b>
-          <small>{session ? projects[session.projectId]?.name : ''} · {who} · {new Date(i.createdAt).toLocaleTimeString('vi-VN')}</small>
-        </div>
+        {p.kind === 'gate' ? (
+          // A gate has no session: say which project + slice it is for, or "approve" is ambiguous
+          // across projects and gets routed to the wrong agents (I6).
+          <div className="card-meta">
+            <b>{projects[i.projectId]?.name ?? i.projectId}</b>
+            <small>
+              <span className="chip" data-testid="gate-slice">{slice?.localId ?? i.sliceId?.slice(i.sliceId.indexOf(':') + 1) ?? '—'}</span>
+              {' · AI-DLC gate · '}{new Date(i.createdAt).toLocaleTimeString('vi-VN')}
+            </small>
+          </div>
+        ) : (
+          <div className="card-meta">
+            <b>{session?.title ?? 'Session'}</b>
+            <small>{session ? projects[session.projectId]?.name : ''} · {who} · {new Date(i.createdAt).toLocaleTimeString('vi-VN')}</small>
+          </div>
+        )}
         {collapsed && <p className="card-q card-q-head">{headline}</p>}
         <svg className="card-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points={collapsed ? '9 6 15 12 9 18' : '6 9 12 15 18 9'} />
@@ -157,6 +181,36 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
           </div>
         </>
       )}
+
+      {!collapsed && p.kind === 'gate' && (
+        <>
+          <p className="card-q">{p.text}</p>
+          {/* A browser page can't open a local file; show the path so it can be copied. */}
+          <code className="card-arg" data-testid="gate-source" title="File gốc">{p.source}</code>
+          <textarea data-testid="gate-note" aria-label="Ghi chú (tuỳ chọn)" placeholder="Ghi chú (tuỳ chọn)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="card-actions">{p.options.map((o) => <button type="button" key={o} className="btn" disabled={busy} onClick={() => send({ kind: 'gate', choice: o, note: note.trim() || undefined })}>{o}</button>)}</div>
+        </>
+      )}
+
+      {!collapsed && p.kind === 'spawn' && (
+        <>
+          <p className="card-q" data-testid="spawn-project">{p.projectName}</p>
+          <p data-testid="spawn-title"><b>{p.title}</b></p>
+          <SpawnPromptField testId="spawn-prompt" value={spawnPrompt ?? p.prompt} onChange={setSpawnPrompt} />
+          <SpawnModeSelect testId="spawn-mode" original={p.permissionMode} value={spawnMode ?? p.permissionMode} onChange={setSpawnMode} />
+          <div className="card-actions">
+            <button type="button" className="btn primary" data-testid="spawn-create" disabled={busy || (spawnPrompt ?? p.prompt).trim() === ''}
+              onClick={() => send({
+                kind: 'spawn', decision: 'create',
+                ...(spawnPrompt !== null && spawnPrompt !== p.prompt ? { prompt: spawnPrompt } : {}),
+                ...(spawnMode !== null && spawnMode !== p.permissionMode ? { permissionMode: spawnMode } : {}),
+              })}>Tạo &amp; chạy</button>
+            <button type="button" className="btn" data-testid="spawn-deny" disabled={busy} onClick={() => send({ kind: 'spawn', decision: 'deny' })}>Từ chối</button>
+          </div>
+        </>
+      )}
+
+      {!collapsed && p.kind === 'spawn_batch' && <SpawnBatchCard rows={p.rows} busy={busy} onSend={(a) => void send(a)} />}
 
       {error && <p className="error">{error}</p>}
       {!collapsed && !inChat && i.sessionId && <button type="button" className="link" data-testid="open-session" onClick={() => onOpenSession(i.sessionId!)}>Mở session →</button>}

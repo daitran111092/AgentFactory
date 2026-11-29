@@ -2,9 +2,10 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within, act, waitFor } from '@testing-library/react';
-import type { ProjectDTO, SessionDTO } from '@af/shared';
+import type { ProjectDTO, Slice, SessionDTO, Interaction } from '@af/shared';
 import { Sidebar } from '../src/components/Sidebar.tsx';
 import { SessionRow } from '../src/components/SessionRow.tsx';
+import { FAMILY_COLORS } from '../src/familyColors.ts';
 import { initialState, type UiState } from '../src/state/reduce.ts';
 
 vi.mock('../src/api.ts', async (importOriginal) => {
@@ -14,19 +15,28 @@ vi.mock('../src/api.ts', async (importOriginal) => {
     Api: {
       ...actual.Api,
       patchSession: vi.fn().mockResolvedValue({}),
+      dismissSession: vi.fn().mockResolvedValue(undefined),
     },
   };
 });
 
 function project(over: Partial<ProjectDTO> = {}): ProjectDTO {
-  return { id: 'P', root: '/p', name: 'my-app', visible: true, createdAt: '', ...over };
+  return { id: 'P', root: '/p', name: 'Playground', aidlc: 'v0.8', visible: true, createdAt: '', ...over };
+}
+
+function slice(id: string, projectId: string, over: Partial<Slice> = {}): Slice {
+  return {
+    id, localId: id.split(':')[1] ?? id, projectId, title: id.split(':')[1] ?? id,
+    lifecycle: 'in-progress', lifecycleRaw: 'in-progress', currentStage: 'S3', nextHumanGate: null,
+    components: [], branch: null, source: '', hasPendingGate: false, ...over,
+  };
 }
 
 function session(over: Partial<SessionDTO> = {}): SessionDTO {
   return {
-    id: 's1', projectId: 'P', cwd: '/p', claudeSessionId: null, runner: 'cli',
+    id: 's1', projectId: 'P', sliceId: null, cwd: '/p', claudeSessionId: null, runner: 'cli',
     state: 'idle', title: 'a session', tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false,
-    accountId: null,
+    accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false,
     createdAt: 'x', updatedAt: 'x', ...over,
   };
 }
@@ -52,33 +62,80 @@ describe('Sidebar tree', () => {
     expect(screen.queryByTestId('history-open')).toBeNull();
   });
 
+  it('the skin crest sits outside the scrolling list, so it stays put while the list scrolls', async () => {
+    const { applyTheme } = await import('../src/themes/index.ts');
+    act(() => applyTheme('spidey'));
+    const { container } = render(<div className="sidebar-wrap"><Sidebar state={state({})} dispatch={() => {}} /></div>);
+    const badge = container.querySelector('.theme-badge');
+    expect(badge).not.toBeNull();
+    expect(badge!.closest('nav.sidebar')).toBeNull();
+    expect(badge!.parentElement).toBe(container.querySelector('.sidebar-wrap'));
+    act(() => applyTheme('shapez'));
+  });
+
   it('empty tree hint points at the Folder button', () => {
     render(<Sidebar state={state({})} dispatch={() => {}} />);
     expect(screen.getByText(/Chưa có session\. Bấm '\+ Thư mục'/)).toBeInTheDocument();
   });
 
-  it('a project with no sessions shows "+ Session" and toggles closed', () => {
+  it('renders projects; an aidlc project with slices shows no Zone/SLICE chrome', () => {
+    const s = state({
+      projects: { P: project({ aidlc: 'v1' }) },
+      slices: {
+        byId: { 'P:SLICE-M2': slice('P:SLICE-M2', 'P', { title: 'SLICE-M2', hasPendingGate: true }) },
+        byProject: { P: ['P:SLICE-M2'] },
+      },
+      sessions: { s1: session({ id: 's1', title: 'in slice', sliceId: 'P:SLICE-M2' }) },
+    });
+    const { container } = render(<Sidebar state={s} dispatch={() => {}} />);
+    openTop('Playground');
+    expect(screen.getByText('in slice')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/SLICE|Zone|v1/);
+    expect(screen.queryByTestId('sidebar-slice')).toBeNull();
+    expect(screen.queryByTestId('sidebar-hub')).toBeNull();
+    expect(screen.queryByTestId('sidebar-zone')).toBeNull();
+  });
+
+  it('a project with no sessions or slices still toggles open to show "+ Session"', () => {
     render(<Sidebar state={state({ projects: { P: project() } })} dispatch={() => {}} />);
-    const header = screen.getByRole('button', { name: /my-app/ });
-    expect(header).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('+ Session')).toBeInTheDocument();
-    fireEvent.click(header);
+    const header = screen.getByRole('button', { name: /Playground/ });
     expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('+ Session')).toBeNull();
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('+ Session')).toBeInTheDocument();
   });
 
   it('does not render a project with visible=false', () => {
     const s = state({ projects: { P: project({ visible: false }) } });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    expect(screen.queryByText('my-app')).toBeNull();
+    expect(screen.queryByText('Playground')).toBeNull();
   });
 
-  it('right-click on a project confirms and dispatches hideProject', () => {
+  it('sessions with or without sliceId are all listed directly under the project; "+ Session" has no slice', () => {
+    const dispatch = vi.fn();
+    const s = state({
+      projects: { P: project() },
+      sessions: {
+        unassigned: session({ id: 'unassigned', title: 'root session', sliceId: null }),
+        nested: session({ id: 'nested', title: 'slice session', sliceId: 'P:A' }),
+      },
+    });
+    render(<Sidebar state={s} dispatch={dispatch} />);
+    openTop('Playground');
+    expect(screen.getByText('root session')).toBeInTheDocument();
+    expect(screen.getByText('slice session')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('+ Session'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'newSession', projectId: 'P' });
+  });
+
+  it('right-click on a project → Ẩn project confirms and dispatches hideProject', () => {
     const dispatch = vi.fn();
     vi.stubGlobal('confirm', vi.fn(() => true));
     const s = state({ projects: { P: project() } });
     render(<Sidebar state={s} dispatch={dispatch} />);
-    fireEvent.contextMenu(screen.getByText('my-app'));
+    fireEvent.contextMenu(screen.getByText('Playground'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ẩn project' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'hideProject', id: 'P' });
   });
 
@@ -87,7 +144,7 @@ describe('Sidebar tree', () => {
     vi.stubGlobal('confirm', vi.fn(() => false));
     const s = state({ projects: { P: project() } });
     render(<Sidebar state={s} dispatch={dispatch} />);
-    fireEvent.contextMenu(screen.getByText('my-app'));
+    fireEvent.contextMenu(screen.getByText('Playground'));
     expect(dispatch).not.toHaveBeenCalled();
   });
 
@@ -103,7 +160,7 @@ describe('Sidebar tree', () => {
       },
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const rows = screen.getAllByTestId('session-item');
     const titles = rows.map((r) => within(r).getByText(/starred|idle/).textContent);
     vi.useRealTimers();
@@ -119,21 +176,15 @@ describe('Sidebar tree', () => {
       sessions: { s1: session({ id: 's1', title: 'kill me' }) },
     });
     render(<Sidebar state={s} dispatch={dispatch} />);
-    openTop('my-app');
+    openTop('Playground');
     fireEvent.contextMenu(screen.getByText('kill me'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'deleteSession', id: 's1' });
   });
 
-  it('renders the account card in the footer and forwards "manage accounts"', () => {
-    const onManage = vi.fn();
-    const s: UiState = { ...initialState,
-      accounts: { default: { id: 'default', label: 'me@x', email: 'me@x', plan: 'pro', isDefault: true, loggedIn: true, loginPending: false,
-        sortOrder: 0, fiveHour: null, week: null, usageAt: null, limitedUntil: null, loginError: null } },
-      settings: { activeAccountId: 'default', autoSwitch: true } };
-    render(<Sidebar state={s} dispatch={() => {}} onManageAccounts={onManage} />);
-    fireEvent.click(screen.getByRole('button', { name: /me@x/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Quản lý account/ }));
-    expect(onManage).toHaveBeenCalled();
+  it('no longer renders the account card (moved to the right column)', () => {
+    render(<Sidebar state={{ ...initialState, hydrated: true }} dispatch={() => {}} />);
+    expect(screen.queryByTestId('account-card')).toBeNull();
   });
 });
 
@@ -151,6 +202,103 @@ describe('Sidebar · git branch', () => {
   });
 });
 
+describe('Sidebar — final-review fixes', () => {
+  it('I4: a session bound to a slice that no longer exists still shows under its project', () => {
+    const s = state({
+      projects: { P: project() },
+      sessions: { s1: session({ id: 's1', sliceId: 'P:SLICE-GONE', title: 'orphan session' }) },
+      slices: { byId: { 'P:A': slice('P:A', 'P', { title: 'A' }) }, byProject: { P: ['P:A'] } },
+    });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    openTop('Playground');
+    expect(screen.getByText('orphan session')).toBeInTheDocument();
+  });
+
+  it('I4: also when the project has no slices at all', () => {
+    const s = state({
+      projects: { P: project() },
+      sessions: { s1: session({ id: 's1', sliceId: 'P:SLICE-GONE', title: 'orphan session' }) },
+    });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    openTop('Playground');
+    expect(screen.getByText('orphan session')).toBeInTheDocument();
+  });
+
+  it('a collapsed project header shows ❓ when one of its sessions waits on you; others stay clear', () => {
+    const s = state({
+      projects: { P: project(), Q: project({ id: 'Q', name: 'Other', root: '/q' }) },
+      sessions: { s1: session({ id: 's1', state: 'waiting' }) },
+    });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    const header = screen.getByText('Playground').closest('.project-header')!;
+    expect(header.querySelector('[data-testid="project-attention"]')).not.toBeNull();
+    const other = screen.getByText('Other').closest('.project-header')!;
+    expect(other.querySelector('[data-testid="project-attention"]')).toBeNull();
+  });
+
+  it('❓ also follows an open question of a session', () => {
+    const ask = {
+      id: 'i1', projectId: 'P', sessionId: 's1', sliceId: null, agentRef: null,
+      kind: 'question', payload: { kind: 'question', text: 'ok?', options: ['yes'] },
+      status: 'pending', answer: null, createdAt: 'x', answeredAt: null,
+    } as unknown as Interaction;
+    const s = state({ projects: { P: project() }, sessions: { s1: session({ id: 's1' }) }, interactions: { i1: ask } });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    expect(screen.getByText('Playground').closest('.project-header')!.querySelector('[data-testid="project-attention"]')).not.toBeNull();
+  });
+
+  it('a session only awaiting your reply (👋) shows 👋 on the project, not ❓', () => {
+    const lines = { s1: { awaiting: { station: 'plan', since: 'x', text: 'ok?' } } } as unknown as UiState['lines'];
+    const s = state({ projects: { P: project() }, sessions: { s1: session({ id: 's1' }) }, lines });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    const header = screen.getByText('Playground').closest('.project-header')!;
+    expect(header.querySelector('[data-testid="project-attention"]')).toBeNull();
+    expect(header.querySelector('[data-testid="project-wave"]')).not.toBeNull();
+  });
+
+  it('project ❓ is the round "?" badge; its Clear all dismisses every flagged session of the project only', async () => {
+    const api = await import('../src/api.ts');
+    const dismiss = api.Api.dismissSession as ReturnType<typeof vi.fn>;
+    dismiss.mockClear();
+    const ask = {
+      id: 'i1', projectId: 'P', sessionId: 's1', sliceId: null, agentRef: null,
+      kind: 'question', payload: { kind: 'question', text: 'ok?', options: ['yes'] },
+      status: 'pending', answer: null, createdAt: 'x', answeredAt: null,
+    } as unknown as Interaction;
+    const lines = { s2: { awaiting: { station: 'plan', since: 'x', text: 'ok?' } } } as unknown as UiState['lines'];
+    const s = state({
+      projects: { P: project() },
+      sessions: { s1: session({ id: 's1' }), s2: session({ id: 's2', title: 'two' }), s3: session({ id: 's3', title: 'three' }) },
+      interactions: { i1: ask }, lines,
+    });
+    const onDispatch = vi.fn();
+    render(<Sidebar state={s} dispatch={onDispatch} />);
+    const header = screen.getByText('Playground').closest('.project-header')!;
+    const badge = header.querySelector('[data-testid="project-attention"]')!;
+    expect(badge.textContent).toBe('?');
+    expect(badge.className).toContain('ask');
+    fireEvent.click(header.querySelector('[data-testid="project-attention-clear"]')!);
+    expect(dismiss.mock.calls.map((c) => c[0]).sort()).toEqual(['s1', 's2']);
+    expect(onDispatch).not.toHaveBeenCalled(); // clearing doesn't toggle the project
+  });
+
+  it('session Clear dismisses only that session and does not open it', async () => {
+    const api = await import('../src/api.ts');
+    const dismiss = api.Api.dismissSession as ReturnType<typeof vi.fn>;
+    dismiss.mockClear();
+    const lines = { s1: { awaiting: { station: 'plan', since: 'x', text: 'ok?' } } } as unknown as UiState['lines'];
+    const onOpen = vi.fn();
+    render(<SessionRow session={session({ id: 's1' })} selected={false} asking={false} onOpen={onOpen} line={lines.s1} />);
+    fireEvent.click(screen.getByTestId('session-wave-clear'));
+    expect(dismiss).toHaveBeenCalledWith('s1');
+    expect(onOpen).not.toHaveBeenCalled();
+    cleanup();
+    render(<SessionRow session={session({ id: 's2' })} selected={false} asking onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId('session-ask-clear'));
+    expect(dismiss).toHaveBeenLastCalledWith('s2');
+  });
+});
+
 describe('Sidebar · permission mode icon', () => {
   it('shows icon for known modes; no icon for default or unknown/unset CLI mode', () => {
     const s = state({
@@ -164,7 +312,7 @@ describe('Sidebar · permission mode icon', () => {
       },
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const icon = (title: string) =>
       within(screen.getByText(title).closest('[data-testid="session-item"]') as HTMLElement).queryByTestId('session-mode');
     // default → no icon
@@ -177,9 +325,8 @@ describe('Sidebar · permission mode icon', () => {
     expect(icon('planning')?.getAttribute('title')).toBe('kế hoạch');
     // auto is not mapped → no icon
     expect(icon('autopilot')).toBeNull();
-    // bypassPermissions → 🚀
-    expect(icon('raw')?.textContent).toBe('🚀');
-    expect(icon('raw')?.getAttribute('title')).toBe('tự động');
+    // bypassPermissions → no icon
+    expect(icon('raw')).toBeNull();
   });
 
   it('session row does NOT render STATE_LABEL text', () => {
@@ -198,7 +345,7 @@ describe('Sidebar · permission mode icon', () => {
     expect(dot?.getAttribute('aria-label')).toBe('Đang chạy');
   });
 
-  it('session row renders .mode-icon with correct char and title for bypassPermissions', () => {
+  it('bypassPermissions session renders no .mode-icon', () => {
     const s = state({
       projects: { P: project() },
       sessions: {
@@ -206,12 +353,9 @@ describe('Sidebar · permission mode icon', () => {
       },
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const row = screen.getByText('bypass-session').closest('[data-testid="session-item"]') as HTMLElement;
-    const modeIconEl = row.querySelector('.mode-icon');
-    expect(modeIconEl).not.toBeNull();
-    expect(modeIconEl?.textContent).toBe('🚀');
-    expect(modeIconEl?.getAttribute('title')).toBe('tự động');
+    expect(row.querySelector('.mode-icon')).toBeNull();
   });
 
   it('session with no permissionMode (default) renders no .mode-icon', () => {
@@ -222,7 +366,7 @@ describe('Sidebar · permission mode icon', () => {
       },
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const row = screen.getByText('default-session').closest('[data-testid="session-item"]') as HTMLElement;
     expect(row.querySelector('.mode-icon')).toBeNull();
   });
@@ -336,11 +480,52 @@ describe('SessionRow · right-click delete', () => {
   });
 });
 
+describe('Sidebar · hubs and members are plain projects', () => {
+  const hub = () => project({ id: 'H', root: '/h', name: 'ALPHA-Hub', aidlc: 'v1', hubName: 'ALPHA' });
+  it('mixes hub, member and plain projects at level 1 sorted by name, with no aidlc badge', () => {
+    const s = state({ projects: {
+      H: hub(), P: project({ name: 'agent-factory' }),
+      O: project({ id: 'O', root: '/web', name: 'Web Portal', memberOf: { hubId: 'H', mount: 'web-portal' } }),
+    } });
+    const { container } = render(<Sidebar state={s} dispatch={() => {}} />);
+    expect(screen.getAllByTestId('sidebar-project').map((t) => t.querySelector('.name')!.textContent)).toEqual(['agent-factory', 'ALPHA-Hub', 'Web Portal']);
+    expect(container.textContent).not.toMatch(/v0\.8|v1/);
+  });
+
+  it('open state survives a remount (localStorage)', () => {
+    const s = state({ projects: { P: project() } });
+    const { unmount } = render(<Sidebar state={s} dispatch={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Playground/ }));
+    unmount();
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    expect(screen.getByRole('button', { name: /Playground/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('a member project has its own sessions, branch, hide and "+ Session"', () => {
+    const dispatch = vi.fn();
+    vi.stubGlobal('confirm', () => true);
+    const s = state({
+      projects: { H: hub(), O: project({ id: 'O', root: '/web', name: 'Web Portal', branch: 'release/staging', memberOf: { hubId: 'H', mount: 'web-portal' } }) },
+      sessions: { s1: session({ id: 's1', projectId: 'O', title: 'web work' }) },
+    });
+    render(<Sidebar state={s} dispatch={dispatch} />);
+    const el = screen.getAllByTestId('sidebar-project')[1]!; // ALPHA-Hub < Web Portal
+    expect(within(el).getByTestId('project-branch')).toHaveTextContent('release/staging');
+    fireEvent.click(within(el).getByRole('button', { name: /Web Portal/ }));
+    expect(within(el).getByTestId('session-item')).toHaveTextContent('web work');
+    fireEvent.click(within(el).getByText('+ Session'));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'newSession', projectId: 'O' });
+    fireEvent.contextMenu(within(el).getByRole('button', { name: /Web Portal/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ẩn project' }));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'hideProject', id: 'O' });
+  });
+});
+
 describe('Sidebar · session row state class', () => {
   it('an error-state row has st-error and not the global .error class', () => {
     const s = state({ projects: { P: project() }, sessions: { s1: session({ id: 's1', title: 'broken', state: 'error' }) } });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const row = screen.getByTestId('session-item');
     expect(row).toHaveClass('st-error');
     expect(row).not.toHaveClass('error');
@@ -357,7 +542,7 @@ describe('Sidebar · reveal current session', () => {
     projects: { P: project() },
     sessions: {
       a: session({ id: 'a', title: 'in slice' }),
-      old: session({ id: 'old', title: 'ancient', state: 'suspended', updatedAt: '2020-01-01T00:00:00Z' }),
+      old: session({ id: 'old', title: 'ancient', state: 'suspended', updatedAt: '2020-01-01T00:00:00Z', archivedAt: '2020-01-02T00:00:00Z' }),
     },
   });
 
@@ -369,14 +554,14 @@ describe('Sidebar · reveal current session', () => {
     await waitFor(() => expect(scroll).toHaveBeenCalled());
   });
 
-  it('opens "Cũ hơn" when the current session is an old one', () => {
+  it('opens Archived when the current session is archived', () => {
     render(<Sidebar state={s()} dispatch={() => {}} current="old" />);
     expect(screen.getByText('ancient')).toBeInTheDocument();
   });
 
   it('does not reopen a node the user closes while the same session stays current', () => {
     const { rerender } = render(<Sidebar state={s()} dispatch={() => {}} current="a" />);
-    fireEvent.click(screen.getByRole('button', { name: /my-app/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Playground/ }));
     expect(screen.queryByText('in slice')).toBeNull();
     rerender(<Sidebar state={{ ...s(), sessions: { ...s().sessions, a: session({ id: 'a', title: 'in slice', tokensIn: 5 }) } }} dispatch={() => {}} current="a" />);
     expect(screen.queryByText('in slice')).toBeNull();
@@ -390,13 +575,15 @@ describe('Sidebar · reveal current session', () => {
 
 describe('Sidebar · chevron', () => {
   it('every expandable header uses an SVG chevron that rotates when open', () => {
-    render(<Sidebar state={state({ projects: { P: project() } })} dispatch={() => {}} />);
-    const header = screen.getByRole('button', { name: /my-app/ });
+    const s = state({ projects: { P: project() } });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    const header = screen.getByRole('button', { name: /Playground/ });
     const chev = header.querySelector('svg.chev');
-    expect(chev).toHaveClass('open');
+    expect(chev).not.toBeNull();
+    expect(chev).not.toHaveClass('open');
     expect(header.textContent).not.toMatch(/[▸▾]/);
     fireEvent.click(header);
-    expect(header.querySelector('svg.chev')).not.toHaveClass('open');
+    expect(header.querySelector('svg.chev')).toHaveClass('open');
   });
 });
 
@@ -416,8 +603,72 @@ describe('SessionRow dot with background subagents', () => {
     const s = state({ projects: { P: project() }, sessions: { s: session({ id: 's', projectId: 'P', state: 'idle', needsReview: true }) },
       agents: { 's|sub:x': { sessionId: 's', ref: 'sub:x', parentRef: 'main', kind: 'general-purpose', description: 'x', status: 'running', lastTool: null, files: [], updatedAt: '2026-10-01T00:00:00Z' } } as UiState['agents'] });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    openTop('my-app');
+    openTop('Playground');
     const row = screen.getAllByTestId('session-item')[0]!;
     expect(row.querySelector('i.dot')?.className).toContain('running');
+  });
+});
+
+describe('Sidebar · inactive header', () => {
+  const recent = new Date().toISOString();
+  it('renders "Hoạt động" first, "Không hoạt động" before the first inactive project, only when there is one', () => {
+    const s = state({
+      projects: { P: project(), Q: project({ id: 'Q', name: 'Old', root: '/q' }) },
+      sessions: { s1: session({ id: 's1', updatedAt: recent }) },
+    });
+    const { container, rerender } = render(<Sidebar state={s} dispatch={() => {}} />);
+    const names = [...container.querySelectorAll('.side-tree > *')].map((e) => e.textContent);
+    expect(names[0]).toBe('Hoạt động');
+    expect(names[1]).toContain('Playground');
+    expect(names[2]).toBe('Không hoạt động');
+    expect(names[3]).toContain('Old');
+    rerender(<Sidebar state={state({ projects: { P: project() }, sessions: { s1: session({ id: 's1', updatedAt: recent }) } })} dispatch={() => {}} />);
+    expect(screen.queryByText('Không hoạt động')).toBeNull();
+  });
+});
+
+describe('Sidebar · time tick', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it('a project drops to "Không hoạt động" as time passes, with no other change', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-01T12:00:00Z'));
+    const s = state({
+      projects: { P: project() },
+      sessions: { s1: session({ id: 's1', updatedAt: '2026-10-01T11:00:00Z' }) },
+    });
+    render(<Sidebar state={s} dispatch={() => {}} />);
+    expect(screen.queryByText('Không hoạt động')).toBeNull();
+    act(() => { vi.advanceTimersByTime(25 * 3_600_000); });
+    expect(screen.getByText('Không hoạt động')).toBeInTheDocument();
+  });
+});
+
+describe('SessionRow family color + child marker', () => {
+  afterEach(cleanup);
+  const row = (over: Partial<SessionDTO>, background = false) =>
+    render(<SessionRow session={session(over)} selected={false} asking={false} onOpen={() => {}} background={background} />).container;
+  const dotColor = (c: HTMLElement) => (c.querySelector('i.dot') as HTMLElement).style.getPropertyValue('--dot-color');
+  it('sets --dot-color on running and review dots', () => {
+    expect(dotColor(row({ state: 'running', familyColor: 'violet' }))).toBe(FAMILY_COLORS.violet);
+    cleanup();
+    expect(dotColor(row({ state: 'idle', needsReview: true, familyColor: 'blue' }))).toBe(FAMILY_COLORS.blue);
+  });
+  it('sets --dot-color for a background-running subagent dot', () => {
+    expect(dotColor(row({ state: 'idle', familyColor: 'indigo' }, true))).toBe(FAMILY_COLORS.indigo);
+  });
+  it('does not set it for waiting/error/done or without a family', () => {
+    for (const state of ['waiting', 'error', 'done'] as const) {
+      expect(dotColor(row({ state, familyColor: 'sky' }))).toBe('');
+      cleanup();
+    }
+    expect(dotColor(row({ state: 'running', familyColor: null }))).toBe('');
+  });
+  it('FAMILY_COLORS covers all 7 palette keys', () => {
+    expect(Object.keys(FAMILY_COLORS).sort()).toEqual(['blue', 'fuchsia', 'indigo', 'pink', 'purple', 'sky', 'violet']);
+  });
+  it('child rows render ↳ before the title; roots do not', () => {
+    expect(row({ parentId: 'p', title: 'kid' }).querySelector('.side-title')!.textContent).toBe('↳ kid');
+    cleanup();
+    expect(row({ title: 'root' }).querySelector('.side-title')!.textContent).toBe('root');
   });
 });

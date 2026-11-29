@@ -1,0 +1,105 @@
+import { useMemo, useRef, useState } from 'react';
+import type { AccountDTO, AppSettingsDTO, PinnedMessageDTO, SessionLineDTO, Vendor } from '@af/shared';
+import { Api } from '../api.ts';
+import { useStore } from '../state/store.ts';
+import { requestPinJump } from '../state/pinJump.ts';
+import { AccountCard, AccountDock, VendorMark } from './AccountCard.tsx';
+import { AccountChip } from './AccountChip.tsx';
+import { PinnedPanel } from './PinnedPanel.tsx';
+import { TaskList, tasksLabel } from './TaskList.tsx';
+
+type Tab = 'tasks' | 'pins';
+const TAB_LS_KEY = 'af.rightTab';
+const loadTab = (): Tab => { try { return localStorage.getItem(TAB_LS_KEY) === 'pins' ? 'pins' : 'tasks'; } catch { return 'tasks'; } };
+const NO_PINS: PinnedMessageDTO[] = [];
+
+interface Props {
+  accounts: Record<string, AccountDTO>;
+  settings: AppSettingsDTO | null;
+  lines: Record<string, SessionLineDTO>;
+  sessionId: string | null;
+  onManage: () => void;
+}
+
+/** Chat-mode right column: the open session's Tasks / Pinned tabs on top, a compact accounts dock
+ *  (one 5h ring per account) at the bottom; hovering or focusing the dock opens the full panel. */
+export function RightColumn({ accounts, settings, lines, sessionId, onManage }: Props) {
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [chipOpen, setChipOpen] = useState(false);
+  /** Pointer inside the accounts corner: losing focus (e.g. a rename input unmounting) must not close the panel then. */
+  const hover = useRef(false);
+  const [tab, setTabState] = useState<Tab>(loadTab);
+  const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_LS_KEY, t); } catch { /* ignore */ } };
+  const pins = useStore((s) => (sessionId && s.pins[sessionId]) || NO_PINS);
+  const items = useStore((s) => (sessionId ? s.items[sessionId] : undefined));
+  const visibleSeqs = useMemo(() => new Set((items ?? []).map((it) => it.seq)), [items]);
+  const line = sessionId ? lines[sessionId] : undefined;
+  /** The open session's account (its own, else the app's active one for its vendor), boxed over the dock. */
+  const session = useStore((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  const currentId = session ? session.accountId ?? (session.vendor === 'codex' ? settings?.activeCodexAccountId : settings?.activeAccountId) ?? null : null;
+  /** Same as the dialog's "+ Claude / + Codex": create, then open the browser login; the card appears once logged in. */
+  const add = (vendor: Vendor) => {
+    setError(null); setPicking(false);
+    Api.createAccount(vendor).then((a) => Api.loginAccount(a.id)).catch((e: Error) => setError(e.message));
+  };
+  return (
+    <aside className="right-col" data-testid="right-col" aria-label="Tasks và Accounts">
+      <div className="rc-title rc-tabs" role="tablist" aria-label="Tasks / Pinned">
+        <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-tasks" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>{tasksLabel(line)}</button>
+        <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>
+      </div>
+      <div className="rc-body" role="tabpanel">
+        {tab === 'tasks' ? <TaskList line={line} />
+          : sessionId ? <PinnedPanel pins={pins} visibleSeqs={visibleSeqs} onJump={(seq) => requestPinJump(sessionId, seq)}
+            onUnpin={(seq) => { void Api.unpinMessage(sessionId, seq).catch(() => {}); }} />
+          : <p className="rc-empty">Chưa mở session</p>}
+      </div>
+      <section className="rc-accounts" onMouseEnter={() => { hover.current = true; setOpen(true); }}
+        onMouseLeave={(e) => {
+          hover.current = false;
+          // Still typing a new account name: keep the panel until that input loses focus.
+          if (e.currentTarget.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
+          setOpen(false); setPicking(false);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={(e) => { if (!hover.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
+        {open && !chipOpen && (
+          <div className="rc-pop" data-testid="accounts-pop">
+            <h3 className="rc-title">
+              <span>Accounts</span>
+              <span className="rc-actions">
+                <button type="button" className="icon-btn sm" aria-label="Thêm account" title="Thêm account" aria-expanded={picking}
+                  onClick={() => setPicking((v) => !v)}>+</button>
+                <button type="button" className="icon-btn sm" aria-label="Quản lý account" title="Quản lý account" onClick={onManage}>⚙</button>
+              </span>
+            </h3>
+            {picking && (
+              <div className="rc-add" role="menu" aria-label="Thêm account">
+                {(['claude', 'codex'] as const).map((v) => (
+                  <button key={v} type="button" role="menuitem" className="btn xs" onClick={() => add(v)}><VendorMark vendor={v} /></button>
+                ))}
+              </div>
+            )}
+            {settings && (
+              <label className="rc-toggle">
+                <input type="checkbox" checked={settings.autoSwitch}
+                  onChange={(e) => Api.patchAppSettings({ autoSwitch: e.target.checked }).catch(() => {})} />
+                <span>Tự chuyển account khi hết limit</span>
+              </label>
+            )}
+            {error && <p className="error rc-error" role="alert">{error}</p>}
+            <AccountCard accounts={accounts} settings={settings} />
+          </div>
+        )}
+        {/* tabIndex: keyboard users open the panel by focusing the dock. */}
+        <div tabIndex={0} aria-label="Accounts" aria-expanded={open} className="rc-dock-btn">
+          <AccountDock accounts={accounts} settings={settings} currentId={currentId}
+            current={session && <AccountChip session={session} dock onOpenChange={setChipOpen} />} />
+          {error && !open && <span className="rc-dock-err" title={error}>⚠</span>}
+        </div>
+      </section>
+    </aside>
+  );
+}

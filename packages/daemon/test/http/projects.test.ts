@@ -9,11 +9,14 @@ import { EventBus } from '../../src/events/bus.ts';
 import { Broker } from '../../src/interactions/broker.ts';
 import { PermissionService } from '../../src/interactions/permission.ts';
 import { SessionManager } from '../../src/sessions/manager.ts';
+import { WorldModel } from '../../src/world/model.ts';
+import { WatcherPool } from '../../src/watch/watcher.ts';
 import { buildServer } from '../../src/http/server.ts';
 import { loadConfig } from '../../src/config.ts';
 import { FakeRunner } from '../fake-runner.ts';
 
-let app: FastifyInstance, repo: Repo;
+let app: FastifyInstance, repo: Repo, watcherPool: WatcherPool;
+let deps: Parameters<typeof buildServer>[0];
 let root: string;
 let claudeProjectsDir: string;
 // Ad-hoc tmp dirs a test creates beyond `root`/`claudeProjectsDir` — pushed here instead of
@@ -36,17 +39,23 @@ beforeEach(async () => {
   const runner = new FakeRunner();
   const sessions = new SessionManager({ repo, bus, runner, onExit: (id) => broker.cancelForSession(id) });
   const permissions = new PermissionService({ repo, broker, onWaiting: (s, w) => sessions.setWaiting(s, w), agentRefOf: (s, t) => sessions.agentRefOf(s, t) });
+  const world = new WorldModel({ bus, broker, repo });
+  watcherPool = new WatcherPool({ world, repo });
   // Point the "suggested" scan at an isolated temp dir instead of the real ~/.claude/projects,
   // per review-focus: the suggested dir must be injectable so tests never touch the real one.
   claudeProjectsDir = mkdtempSync(join(tmpdir(), 'af-claude-projects-'));
   const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: claudeProjectsDir }), uiDir: null };
-  app = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions });
+  deps = { cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool };
+  app = await buildServer(deps);
 
   root = mkdtempSync(join(tmpdir(), 'af-http-'));
+  mkdirSync(join(root, 'aidlc-docs'), { recursive: true });
+  writeFileSync(join(root, 'aidlc-docs', 'aidlc-state.md'), '- **ID:** SLICE-main\n- **Lifecycle state:** in-progress\n');
   extraRoots = [];
 });
 
 afterEach(async () => {
+  await watcherPool.stopAll();
   await app.close();
   rmSync(root, { recursive: true, force: true });
   rmSync(claudeProjectsDir, { recursive: true, force: true });
@@ -56,12 +65,34 @@ afterEach(async () => {
 const call = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, headers: Record<string, string> = H) =>
   app.inject({ method, url, payload: payload as any, headers });
 
+describe('POST /api/projects/pick-folder', () => {
+  const pickWith = async (pickFolder: () => Promise<string | null>) => {
+    const a = await buildServer({ ...deps, pickFolder });
+    try { return await a.inject({ method: 'POST', url: '/api/projects/pick-folder', headers: H }); } finally { await a.close(); }
+  };
+
+  it('returns the folder chosen in Finder', async () => {
+    const res = await pickWith(async () => '/Users/x/demo');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ root: '/Users/x/demo' });
+  });
+
+  it('returns root null when the chooser is cancelled', async () => {
+    expect((await pickWith(async () => null)).json()).toEqual({ root: null });
+  });
+
+  it('500s when the chooser cannot be opened', async () => {
+    expect((await pickWith(async () => { throw new Error('no GUI'); })).statusCode).toBe(500);
+  });
+});
+
 describe('POST /api/projects', () => {
-  it('adds a new project', async () => {
+  it('adds a new project and starts watching it', async () => {
     const res = await call('POST', '/api/projects', { root });
     expect(res.statusCode).toBe(201);
     const body = res.json();
     expect(body.root).toBe(root);
+    expect(body.aidlc).toBe('v0.8');
     const list = (await call('GET', '/api/projects')).json();
     expect(list).toHaveLength(1);
   });
@@ -81,12 +112,29 @@ describe('POST /api/projects', () => {
     expect(res2.statusCode).toBe(200);
   });
 
+  it('re-detects aidlc for an already-registered project on repeat POST, and starts its watcher', async () => {
+    const bareRoot = mkdtempSync(join(tmpdir(), 'af-bare-'));
+    extraRoots.push(bareRoot);
+    const first = (await call('POST', '/api/projects', { root: bareRoot })).json();
+    expect(first.aidlc).toBe('none');
+    expect(watcherPool.size).toBe(0); // no adapter/watchPaths for aidlc: 'none'
+
+    mkdirSync(join(bareRoot, 'aidlc-docs'), { recursive: true });
+    writeFileSync(join(bareRoot, 'aidlc-docs', 'aidlc-state.md'), '- **ID:** SLICE-main\n- **Lifecycle state:** in-progress\n');
+    const res2 = await call('POST', '/api/projects', { root: bareRoot });
+    expect(res2.statusCode).toBe(200);
+    expect(res2.json().aidlc).toBe('v0.8');
+    expect(watcherPool.size).toBe(1);
+  });
+
   it('re-adding a hidden project via POST makes it visible again', async () => {
     const p = (await call('POST', '/api/projects', { root })).json();
     await call('PATCH', `/api/projects/${p.id}`, { visible: false });
+    expect(watcherPool.size).toBe(0);
     const res = await call('POST', '/api/projects', { root });
     expect(res.statusCode).toBe(200);
     expect(res.json().visible).toBe(true);
+    expect(watcherPool.size).toBe(1);
   });
 });
 
@@ -122,6 +170,17 @@ describe('PATCH /api/projects/:id', () => {
     expect((await call('PATCH', `/api/projects/${p.id}`, { name: 123 })).statusCode).toBe(400);
   });
 
+  it('hiding project stops watcher but keeps sessions', async () => {
+    const p = (await call('POST', '/api/projects', { root })).json();
+    await call('POST', '/api/sessions', { projectId: p.id, text: 'hi' });
+    expect(watcherPool.size).toBe(1);
+    await call('PATCH', `/api/projects/${p.id}`, { visible: false });
+    // No dedicated GET /projects/:id/sessions route exists in M1 — same intent
+    // (sessions survive hiding a project) verified by filtering the repo's session list.
+    const sessions = repo.listSessions().filter((s) => s.projectId === p.id);
+    expect(sessions).toHaveLength(1);
+    expect(watcherPool.size).toBe(0);
+  });
 });
 
 describe('GET /api/projects/suggested', () => {
@@ -147,6 +206,8 @@ describe('GET /api/projects/suggested', () => {
     // transcript's cwd instead.
     const root2 = mkdtempSync(join(tmpdir(), 'afsuggest'));
     extraRoots.push(root2);
+    mkdirSync(join(root2, 'aidlc-docs'), { recursive: true });
+    writeFileSync(join(root2, 'aidlc-docs', 'aidlc-state.md'), '- **ID:** SLICE-main\n- **Lifecycle state:** in-progress\n');
     // Claude Code encodes a project's root path as a folder name, replacing '/' with '-'.
     const encoded = root2.replace(/\//g, '-');
     mkdirSync(join(claudeProjectsDir, encoded)); // no transcript inside -> fallback path
@@ -154,7 +215,7 @@ describe('GET /api/projects/suggested', () => {
     const body = res.json();
     expect(body.length).toBeGreaterThanOrEqual(1);
     const entry = body.find((e: any) => e.root === root2);
-    expect(entry).toMatchObject({ exists: true });
+    expect(entry).toMatchObject({ aidlc: 'v0.8', exists: true });
 
     // Once added, it must be excluded from the suggestions.
     await call('POST', '/api/projects', { root: root2 });
@@ -168,6 +229,8 @@ describe('GET /api/projects/suggested', () => {
     // reproduce it. This is exactly the case IMPORTANT-1 flagged.
     const realRoot = mkdtempSync(join(tmpdir(), 'af-real-project-'));
     extraRoots.push(realRoot);
+    mkdirSync(join(realRoot, 'aidlc-docs'), { recursive: true });
+    writeFileSync(join(realRoot, 'aidlc-docs', 'aidlc-state.md'), '- **ID:** SLICE-main\n- **Lifecycle state:** in-progress\n');
 
     const folderName = realRoot.replace(/\//g, '-'); // Claude Code's own (lossy) folder naming
     writeTranscript(join(claudeProjectsDir, folderName), realRoot);
@@ -178,7 +241,7 @@ describe('GET /api/projects/suggested', () => {
     const res = await call('GET', '/api/projects/suggested');
     const body = res.json();
     const entry = body.find((e: any) => e.root === realRoot);
-    expect(entry).toMatchObject({ exists: true });
+    expect(entry).toMatchObject({ aidlc: 'v0.8', exists: true });
     expect(body.find((e: any) => e.root === naiveDecoded)).toBeUndefined();
   });
 });
@@ -191,7 +254,7 @@ describe('I5: hidden projects stay re-addable from suggestions', () => {
 
     await call('PATCH', `/api/projects/${p.id}`, { visible: false });
     const entry = (await call('GET', '/api/projects/suggested')).json().find((e: any) => e.root === root);
-    expect(entry).toMatchObject({ root, exists: true, hidden: true });
+    expect(entry).toMatchObject({ root, aidlc: 'v0.8', exists: true, hidden: true });
 
     const back = await call('POST', '/api/projects', { root });
     expect(back.json()).toMatchObject({ id: p.id, visible: true });
@@ -206,6 +269,21 @@ describe('I5: hidden projects stay re-addable from suggestions', () => {
   });
 });
 
+describe('GET /api/projects/:id/slices', () => {
+  it('returns slices for a project after the initial parse done synchronously in POST', async () => {
+    const p = (await call('POST', '/api/projects', { root })).json();
+    const res = await call('GET', `/api/projects/${p.id}/slices`);
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toHaveLength(1);
+    expect(body[0].localId).toBe('SLICE-main');
+  });
+
+  it('404 for an unknown project id', async () => {
+    expect((await call('GET', '/api/projects/nope/slices')).statusCode).toBe(404);
+  });
+});
+
 describe('security', () => {
   it('rejects unauthenticated requests to every new route', async () => {
     const noAuth = { host: H.host };
@@ -214,5 +292,6 @@ describe('security', () => {
     expect((await call('GET', '/api/projects/suggested', undefined, noAuth)).statusCode).toBe(401);
     const p = (await call('POST', '/api/projects', { root })).json();
     expect((await call('PATCH', `/api/projects/${p.id}`, { visible: false }, noAuth)).statusCode).toBe(401);
+    expect((await call('GET', `/api/projects/${p.id}/slices`, undefined, noAuth)).statusCode).toBe(401);
   });
 });

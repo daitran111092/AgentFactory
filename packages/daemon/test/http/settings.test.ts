@@ -7,12 +7,14 @@ import { EventBus } from '../../src/events/bus.ts';
 import { Broker } from '../../src/interactions/broker.ts';
 import { PermissionService } from '../../src/interactions/permission.ts';
 import { SessionManager } from '../../src/sessions/manager.ts';
+import { WorldModel } from '../../src/world/model.ts';
+import { WatcherPool } from '../../src/watch/watcher.ts';
 import { buildServer } from '../../src/http/server.ts';
 import { loadConfig } from '../../src/config.ts';
 import { FakeRunner } from '../fake-runner.ts';
 import { tmpDir } from '../helpers.ts';
 
-let app: FastifyInstance, repo: Repo, bus: EventBus, runner: FakeRunner, projectId: string;
+let app: FastifyInstance, repo: Repo, bus: EventBus, runner: FakeRunner, watcherPool: WatcherPool, projectId: string;
 const TOKEN = 'secret';
 const H = { host: '127.0.0.1:4870', authorization: `Bearer ${TOKEN}` };
 
@@ -21,11 +23,13 @@ beforeEach(async () => {
   const broker = new Broker(repo, bus);
   const sessions = new SessionManager({ repo, bus, runner, onExit: (id) => broker.cancelForSession(id) });
   const permissions = new PermissionService({ repo, broker, onWaiting: (s, w) => sessions.setWaiting(s, w), agentRefOf: (s, t) => sessions.agentRefOf(s, t) });
+  const world = new WorldModel({ bus, broker, repo });
+  watcherPool = new WatcherPool({ world, repo });
   const cfg = { ...loadConfig({ FACTORY_CLAUDE_PROJECTS: tmpDir() }), uiDir: null };
-  app = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions });
+  app = await buildServer({ cfg, token: TOKEN, repo, bus, broker, sessions, permissions, world, watcherPool });
   projectId = repo.upsertProject(tmpDir('af-proj-')).id;
 });
-afterEach(async () => { await app.close(); });
+afterEach(async () => { await watcherPool.stopAll(); await app.close(); });
 
 const call = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, headers: Record<string, string> = H) =>
   app.inject({ method, url, payload: payload as any, headers });

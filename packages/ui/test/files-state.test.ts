@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { closeTab, emptyView, filesStore, openTab, pinTab, reveal, setExpanded, tabLabel, updateView } from '../src/files/state.ts';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  anyDirty, bufKey, closeTab, dropBuffer, editBuffer, emptyView, filesStore, hasConflict, keepMine, openTab, pinTab, requestCloseTab,
+  reveal, setExpanded, syncRead, tabLabel, updateView,
+} from '../src/files/state.ts';
 
 describe('files state', () => {
   it('openTab preview/pin semantics', () => {
@@ -79,5 +83,77 @@ describe('files state', () => {
     updateView('/r', (v) => v);
     expect(n).toBe(1);
     off();
+  });
+});
+
+describe('edit buffers', () => {
+  const buf = (root: string, path: string) => filesStore.get().buffers?.[bufKey(root, path)];
+  const reset = () => filesStore.set(() => ({ byRoot: { '/r': { expanded: [], tabs: [{ path: 'a', preview: true }], active: 'a' } }, rootFor: {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('editBuffer marks dirty with the base mtime from the read, pins a preview tab; typing back to the disk text is clean', () => {
+    reset();
+    editBuffer('/r', 'a', 'x2', { content: 'x', mtimeMs: 100 });
+    expect(buf('/r', 'a')).toEqual({ content: 'x2', baseMtimeMs: 100, dirty: true });
+    expect(filesStore.get().byRoot['/r'].tabs[0].preview).toBe(false);
+    expect(anyDirty()).toBe(true);
+    editBuffer('/r', 'a', 'x3', { content: 'x', mtimeMs: 999 });
+    expect(buf('/r', 'a')).toEqual({ content: 'x3', baseMtimeMs: 100, dirty: true });
+    dropBuffer('/r', 'a');
+    expect(buf('/r', 'a')).toBeUndefined();
+    editBuffer('/r', 'a', 'x', { content: 'x', mtimeMs: 100 });
+    expect(buf('/r', 'a')).toBeUndefined();
+    expect(anyDirty()).toBe(false);
+  });
+
+  it('syncRead: clean buffer gives way to disk; dirty buffer records the disk mtime ⇒ conflict; keepMine rebases', () => {
+    reset();
+    filesStore.set((s) => ({ ...s, buffers: { [bufKey('/r', 'a')]: { content: 'saved', baseMtimeMs: 200, dirty: false } } }));
+    syncRead('/r', 'a', { mtimeMs: 300 });
+    expect(buf('/r', 'a')).toBeUndefined();
+    editBuffer('/r', 'a', 'mine', { content: 'x', mtimeMs: 100 });
+    syncRead('/r', 'a', { mtimeMs: 100 });
+    expect(hasConflict(buf('/r', 'a'))).toBe(false);
+    syncRead('/r', 'a', { mtimeMs: 150 });
+    expect(hasConflict(buf('/r', 'a'))).toBe(true);
+    keepMine('/r', 'a');
+    expect(buf('/r', 'a')).toMatchObject({ content: 'mine', baseMtimeMs: 150, dirty: true });
+    expect(hasConflict(buf('/r', 'a'))).toBe(false);
+  });
+
+  it('syncRead ignores a read older than the buffer base (it started before the save)', () => {
+    reset();
+    filesStore.set((s) => ({ ...s, buffers: { [bufKey('/r', 'a')]: { content: 'saved', baseMtimeMs: 200, dirty: false } } }));
+    expect(syncRead('/r', 'a', { mtimeMs: 150 })).toBe(false);
+    expect(buf('/r', 'a')).toEqual({ content: 'saved', baseMtimeMs: 200, dirty: false });
+    editBuffer('/r', 'a', 'more', { content: 'x', mtimeMs: 1 });
+    syncRead('/r', 'a', { mtimeMs: 150 });
+    expect(hasConflict(buf('/r', 'a'))).toBe(false);
+    expect(syncRead('/r', 'a', { mtimeMs: 250 })).toBe(true);
+    expect(hasConflict(buf('/r', 'a'))).toBe(true);
+  });
+
+  it('requestCloseTab asks before dropping a dirty tab; cancel keeps tab and buffer', () => {
+    reset();
+    editBuffer('/r', 'a', 'mine', { content: 'x', mtimeMs: 1 });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    requestCloseTab('/r', 'a');
+    expect(confirm).toHaveBeenCalledWith('Bỏ thay đổi chưa lưu?');
+    expect(filesStore.get().byRoot['/r'].tabs).toHaveLength(1);
+    expect(buf('/r', 'a')?.dirty).toBe(true);
+    confirm.mockReturnValue(true);
+    requestCloseTab('/r', 'a');
+    expect(filesStore.get().byRoot['/r'].tabs).toHaveLength(0);
+    expect(buf('/r', 'a')).toBeUndefined();
+  });
+
+  it('requestCloseTab on a clean tab does not ask', () => {
+    reset();
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    requestCloseTab('/r', 'a');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(filesStore.get().byRoot['/r'].tabs).toHaveLength(0);
   });
 });

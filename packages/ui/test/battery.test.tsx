@@ -9,10 +9,10 @@ import { BatteryIcon } from '../src/components/BatteryIcon.tsx';
 afterEach(cleanup);
 const NOW = new Date(2026, 8, 29, 10, 0).getTime(); // local time, Tue 29 Sep 2026 10:00
 const acc = (five: number | null, week: number | null, over: Partial<AccountDTO> = {}): AccountDTO => ({
-  id: 'a', label: 'a@x', email: 'a@x', plan: 'pro', isDefault: false, loggedIn: true, loginPending: false, sortOrder: 0,
+  id: 'a', vendor: 'claude', label: 'a@x', email: 'a@x', plan: 'pro', isDefault: false, loggedIn: true, loginPending: false, sortOrder: 0,
   fiveHour: five === null ? null : { used: five, resetsAt: new Date(2026, 8, 29, 15, 0).toISOString() },
   week: week === null ? null : { used: week, resetsAt: new Date(NOW + 3 * 86400_000).toISOString() },
-  usageAt: new Date(NOW - 120_000).toISOString(), limitedUntil: null, loginError: null, ...over });
+  usageAt: new Date(NOW - 120_000).toISOString(), limitedUntil: null, loginError: null, authExpired: false, ...over });
 
 describe('level thresholds (remaining = 1 − used)', () => {
   it.each([[1, 'ok'], [0.6, 'ok'], [0.5999, 'warn'], [0.2, 'warn'], [0.1999, 'danger'], [0, 'danger'], [null, 'unknown']] as const)(

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { findClaudeOnWindows, loadConfig, resolveBridge } from '../src/config.ts';
+import { loadConfig, resolveBridge } from '../src/config.ts';
 import { tmpDir } from './helpers.ts';
 
 describe('loadConfig', () => {
@@ -15,6 +15,9 @@ describe('loadConfig', () => {
     expect(c.projectsDir).toBe(join(homedir(), '.claude', 'projects'));
     expect(c.imageMode).toBe('inline');
     expect(c.devOrigins).toEqual([]);
+    // publicOrigins is NOT asserted here: loadConfig({}) reads the real
+    // ~/.agent-factory/public-origins, so this is machine-dependent. The empty
+    // case is covered with tmp-dir isolation by "has empty publicOrigins when the file is absent".
   });
   it('runs a .mjs claude binary through node', () => {
     const c = loadConfig({ FACTORY_CLAUDE_BIN: '/x/fake-claude.mjs', FACTORY_PORT: '4899', FACTORY_DEV_ORIGINS: 'http://localhost:5173, http://localhost:5174' });
@@ -22,19 +25,23 @@ describe('loadConfig', () => {
     expect(c.port).toBe(4899);
     expect(c.devOrigins).toEqual(['http://localhost:5173', 'http://localhost:5174']);
   });
-  it('a packaged bridge runs in Electron node mode, the mode reaching only the bridge', () => {
-    expect(resolveBridge({ FACTORY_BRIDGE_ENTRY: '/app/bridge.mjs' })).toEqual({ command: process.execPath, args: ['/app/bridge.mjs'], env: { ELECTRON_RUN_AS_NODE: '1' } });
-  });
-  it('finds claude on Windows: claude.exe first, else the cli.js of the npm shim', () => {
-    const env = { PATH: '/npm', USERPROFILE: '/home' };
-    expect(findClaudeOnWindows(env, (p) => p === join('/home', '.local', 'bin', 'claude.exe'))).toBe(join('/home', '.local', 'bin', 'claude.exe'));
-    const cli = join('/npm', 'node_modules/@anthropic-ai/claude-code/cli.js');
-    const shim = 'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules/@anthropic-ai/claude-code/cli.js" %*';
-    expect(findClaudeOnWindows(env, (p) => p === join('/npm', 'claude.cmd') || p === cli, () => shim)).toBe(cli);
-    expect(findClaudeOnWindows(env, () => false)).toBeNull();
-  });
   it('rejects a bad port', () => {
     expect(() => loadConfig({ FACTORY_PORT: 'abc' })).toThrow(/FACTORY_PORT/);
+  });
+  it('reads public origins from <dataDir>/public-origins, ignoring blanks, comments and malformed entries', () => {
+    const d = tmpDir();
+    writeFileSync(join(d, 'public-origins'), [
+      'https://remote.example.com',
+      '  https://other.example.com  ', // trimmed
+      '', '   ',                        // blank lines dropped
+      '# a comment',                    // comment dropped
+      'not a url',                      // malformed dropped
+    ].join('\n'));
+    const c = loadConfig({ FACTORY_DATA_DIR: d });
+    expect(c.publicOrigins).toEqual(['https://remote.example.com', 'https://other.example.com']);
+  });
+  it('has empty publicOrigins when the file is absent', () => {
+    expect(loadConfig({ FACTORY_DATA_DIR: tmpDir() }).publicOrigins).toEqual([]);
   });
   it('defaults claudeHome to ~/.claude and loginMode to spawn; both overridable', () => {
     const c = loadConfig({});
@@ -44,6 +51,13 @@ describe('loadConfig', () => {
     expect(o).toMatchObject({ claudeHome: '/h', loginMode: 'terminal' });
   });
 
+  it('gh binary and CI poll override', () => {
+    expect(loadConfig({}).gh).toEqual({ command: 'gh', args: [] });
+    expect(loadConfig({}).ciPollMs).toBeNull();
+    const c = loadConfig({ FACTORY_GH_BIN: '/x/fake-gh.mjs', FACTORY_CI_POLL_MS: '300' });
+    expect(c.gh).toEqual({ command: process.execPath, args: ['/x/fake-gh.mjs'] });
+    expect(c.ciPollMs).toBe(300);
+  });
 });
 
 describe('resolveBridge', () => {

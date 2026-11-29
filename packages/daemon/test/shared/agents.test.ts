@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  MAX_AGENT_FILES, agentKey, applyAgentEvent, mainStatusOf,
+  MAX_AGENT_FILES, STAGE_ORDER, agentKey, applyAgentEvent, mainStatusOf, projectIdOfSlice,
   type AgentMap, type AppEvent, type AppEventBody, type SessionDTO,
 } from '@af/shared';
 
@@ -8,8 +8,8 @@ let seq = 0;
 const ev = (body: AppEventBody): AppEvent => ({ ...body, seq: ++seq, at: `t${seq}` }) as AppEvent;
 const run = (...bodies: AppEventBody[]): AgentMap => bodies.reduce<AgentMap>((m, b) => applyAgentEvent(m, ev(b)), {});
 const session = (over: Partial<SessionDTO> = {}): SessionDTO => ({
-  id: 's1', projectId: 'P', cwd: '/p', claudeSessionId: null, runner: 'cli', state: 'running',
-  title: 'Fix login', tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, createdAt: 'x', updatedAt: 'x', ...over,
+  id: 's1', projectId: 'P', sliceId: null, cwd: '/p', claudeSessionId: null, runner: 'cli', state: 'running',
+  title: 'Fix login', tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false, createdAt: 'x', updatedAt: 'x', ...over,
 });
 const MAIN = agentKey('s1', 'main');
 const SUB = agentKey('s1', 'sub:t1');
@@ -91,5 +91,17 @@ describe('applyAgentEvent', () => {
     expect(applyAgentEvent(m, ev({ t: 'message.user', sessionId: 's1', text: 'hi', imageCount: 0 }))).toBe(m);
     expect(applyAgentEvent(m, ev({ t: 'session.updated', session: session({ tokensIn: 50 }) }))).toBe(m);
     expect(applyAgentEvent(m, ev({ t: 'agent.finished', sessionId: 's1', agentRef: 'sub:nope' }))).toBe(m);
+  });
+});
+
+describe('STAGE_ORDER / projectIdOfSlice', () => {
+  it('orders the 21 AI-DLC stages', () => {
+    expect(STAGE_ORDER).toHaveLength(21);
+    expect(STAGE_ORDER.slice(9, 12)).toEqual(['S10', 'S10b', 'S11']);
+    expect(STAGE_ORDER.slice(14, 18)).toEqual(['S14', 'S14a', 'S14b', 'S14c']);
+    expect(STAGE_ORDER.at(-1)).toBe('S17');
+  });
+  it('splits the project id off a scoped slice id', () => {
+    expect(projectIdOfSlice('abc:SLICE:x')).toBe('abc');
   });
 });

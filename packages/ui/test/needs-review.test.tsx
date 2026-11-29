@@ -36,16 +36,27 @@ describe('needs review (purple dot + Mark Done)', () => {
     expect(dot()).toHaveClass('idle');
   });
 
-  it('Mark Done in the chat header only when needed; it PATCHes needsReview false', () => {
-    const patch = vi.spyOn(Api, 'patchSession').mockResolvedValue({} as never);
-    store.set(() => uiState({ sessions: [session('s1', { state: 'idle', needsReview: true })] }));
-    render(<ChatView sessionId="s1" />);
-    fireEvent.click(screen.getByTestId('mark-done'));
-    expect(patch).toHaveBeenCalledWith('s1', { needsReview: false });
-    cleanup();
-    store.set(() => uiState({ sessions: [session('s1', { state: 'idle', needsReview: false })] }));
-    render(<ChatView sessionId="s1" />);
-    expect(screen.queryByTestId('mark-done')).not.toBeInTheDocument();
+  it('Mark Done in the chat header unless running or already done; it POSTs /done', () => {
+    const done = vi.spyOn(Api, 'markDone').mockResolvedValue({} as never);
+    for (const state of ['idle', 'waiting', 'suspended', 'error'] as const) {
+      store.set(() => uiState({ sessions: [session('s1', { state, needsReview: false })] }));
+      render(<ChatView sessionId="s1" />);
+      fireEvent.click(screen.getByTestId('mark-done'));
+      cleanup();
+    }
+    expect(done).toHaveBeenCalledTimes(4);
+    expect(done).toHaveBeenCalledWith('s1');
+    for (const state of ['running', 'done'] as const) {
+      store.set(() => uiState({ sessions: [session('s1', { state })] }));
+      render(<ChatView sessionId="s1" />);
+      expect(screen.queryByTestId('mark-done')).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
+  it('a done session shows a grey "done" dot and the Xong pill', () => {
+    render(<SessionRow session={session('s1', { state: 'done', needsReview: false })} selected={false} asking={false} onOpen={() => {}} />);
+    expect(dot()).toHaveClass('done');
+    expect(dot()).toHaveAttribute('aria-label', 'Xong');
+  });
 });

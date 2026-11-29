@@ -4,17 +4,12 @@ import type { FsEntry } from '@af/shared';
 import { Api } from '../api.ts';
 import { emptyView, setExpanded, updateView, useFiles } from './state.ts';
 import { useFsWatch } from './useFsWatch.ts';
+import { FileIcon, fileIconName, folderIconName } from './fileIcons.tsx';
 import './styles-files.css';
 
 interface Node { id: string; name: string; entry?: FsEntry; more?: number; children?: Node[] }
 interface Listing { entries: FsEntry[]; truncated?: number }
 
-const ICONS: Record<string, string> = {
-  ts: '🔷', tsx: '🔷', js: '🟨', jsx: '🟨', mjs: '🟨', cjs: '🟨', json: '🧾', md: '📝', css: '🎨', scss: '🎨',
-  html: '🌐', yml: '⚙️', yaml: '⚙️', toml: '⚙️', sh: '🖥️', py: '🐍', go: '🐹', rs: '🦀', png: '🖼️', jpg: '🖼️',
-  svg: '🖼️', lock: '🔒',
-};
-const iconFor = (name: string) => ICONS[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? '📄';
 const isDir = (e?: FsEntry) => !!e && (e.kind === 'dir' || (e.kind === 'symlink' && e.target === 'dir'));
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -51,7 +46,7 @@ function Row({ node, style }: NodeRendererProps<Node>) {
       onDoubleClick={() => { if (!dir && !outside) onOpen(n.id, true); }}
     >
       <span className="fs-chev">{dir && !outside ? (node.isOpen ? '▾' : '▸') : ''}</span>
-      <span className="fs-ico">{dir ? '📁' : iconFor(n.name)}</span>
+      <span className="fs-ico"><FileIcon icon={dir ? folderIconName(n.name, node.isOpen && !outside) : fileIconName(n.name)} /></span>
       <span className="fs-name">{n.name}</span>
       {link && <span className="fs-link" aria-label="symlink">↪</span>}
     </div>

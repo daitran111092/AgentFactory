@@ -4,7 +4,7 @@ import type { Repo } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
 import { AppError } from '../util/errors.ts';
 
-export interface RaiseRequest { projectId: string; sessionId: string | null; agentRef: AgentRef | null; payload: InteractionPayload }
+export interface RaiseRequest { projectId: string; sessionId: string | null; agentRef: AgentRef | null; sliceId?: string | null; payload: InteractionPayload }
 type Waiter = { resolve: (a: InteractionAnswer) => void; reject: (e: Error) => void };
 
 export class Broker {
@@ -13,7 +13,7 @@ export class Broker {
 
   request(r: RaiseRequest): { interaction: Interaction; answer: Promise<InteractionAnswer> } {
     const interaction: Interaction = {
-      id: randomUUID(), projectId: r.projectId, sessionId: r.sessionId, agentRef: r.agentRef,
+      id: randomUUID(), projectId: r.projectId, sessionId: r.sessionId, sliceId: r.sliceId ?? null, agentRef: r.agentRef,
       kind: r.payload.kind, payload: r.payload, status: 'pending', answer: null, createdAt: this.now(), answeredAt: null,
     };
     this.repo.insertInteraction(interaction);
@@ -53,6 +53,22 @@ export class Broker {
   expire(id: string): void {
     const i = this.repo.getInteraction(id);
     if (i?.status === 'pending') this.expireInteraction(i);
+  }
+
+  /**
+   * Returns a map of gateKey → { interaction id, ask text } for all pending gate interactions
+   * belonging to the given project. gateKey = `${sliceId}::${source}`. The text lets the
+   * World Model notice a pending gate whose question changed under the same key.
+   */
+  gateIndexForProject(projectId: string): Map<string, { id: string; text: string }> {
+    const idx = new Map<string, { id: string; text: string }>();
+    for (const it of this.repo.listInteractions('pending')) {
+      if (it.projectId !== projectId) continue;
+      if (it.kind !== 'gate') continue;
+      const { source, text } = it.payload as { source: string; text: string };
+      idx.set(`${it.sliceId}::${source}`, { id: it.id, text });
+    }
+    return idx;
   }
 
   private expireInteraction(i: Interaction): void {

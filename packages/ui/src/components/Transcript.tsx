@@ -25,6 +25,7 @@ function Node({ node, onReuse }: { node: ChatNode; onReuse?: (text: string) => v
   const it = node.item;
   switch (it.kind) {
     case 'user':
+      if (it.text.startsWith('[Agent Factory]')) return <div className="msg-system" data-seq={it.seq}>{it.text}</div>;
       return (
         <div className="msg user" data-seq={it.seq}>
           {onReuse && it.text.trim() && (
@@ -50,6 +51,8 @@ function Node({ node, onReuse }: { node: ChatNode; onReuse?: (text: string) => v
       return <div className={`turn ${it.isError ? 'err' : ''}`}>{it.isError ? 'Lượt bị dừng' : 'Xong lượt'} · {(it.durationMs / 1000).toFixed(1)}s · {fmtTokens(it.usage.input + it.usage.output)} token {fmtCost(it.costUsd)}</div>;
     case 'notice':
       return <div className="turn notice">{it.text}</div>;
+    case 'divider':
+      return <div className="chat-divider" role="separator" data-testid="chat-divider" data-seq={it.seq}><span>{it.text}</span></div>;
   }
 }
 

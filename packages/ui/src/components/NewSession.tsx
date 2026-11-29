@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { EffortLevel, PermissionMode } from '@af/shared';
+import type { EffortLevel, PermissionMode, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
 import { store, useStore } from '../state/store.ts';
 import { loadNewSessionDefaults, saveNewSessionDefaults, type NewSessionDefaults } from '../state/settings.ts';
-import { Composer } from './Composer.tsx';
+import { Composer, COMPOSER_PLACEHOLDER } from './Composer.tsx';
+import { VendorMark } from './AccountCard.tsx';
+import { isLimited } from './usageLevel.ts';
 import { EffortOptions, ModeOptions } from './SessionControls.tsx';
 
 export interface NewSessionPreset { root?: string }
@@ -21,6 +23,13 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
     () => [...new Set([...list.map((p) => p.root), ...suggestions])].filter((r) => !hiddenByRoot.has(r)),
     [list, suggestions, hiddenByRoot],
   );
+  // The vendor choice is offered only when a Codex account could run a session (logged in, not expired, not limited:
+  // the daemon's hasUsable); the request always carries the vendor shown, and the daemon remembers it on create.
+  const accounts = useStore((s) => s.accounts);
+  const defaultVendor = useStore((s) => s.settings?.defaultVendor ?? 'claude');
+  const hasCodex = useMemo(() => Object.values(accounts).some((a) => a.vendor === 'codex' && a.loggedIn && !a.authExpired && !isLimited(a)), [accounts]);
+  const [picked, setPicked] = useState<Vendor | null>(null);
+  const vendor: Vendor = hasCodex ? picked ?? defaultVendor : 'claude';
   const hiddenPick = hiddenByRoot.get(root.trim());
   const [settings, setSettings] = useState<NewSessionDefaults>(loadNewSessionDefaults);
   const pick = (patch: Partial<NewSessionDefaults>) => {
@@ -41,7 +50,17 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
           Project <b>{hiddenPick.name}</b> đang bị ẩn. Bắt đầu session sẽ hiện lại project này trong danh sách.
         </p>
       )}
-      <div className="new-session-settings">
+      {hasCodex && (
+        <div className="vendor-toggle" role="radiogroup" aria-label="Vendor" data-testid="vendor-toggle">
+          {(['claude', 'codex'] as const).map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={vendor === v} aria-label={v === 'codex' ? 'Codex' : 'Claude'}
+              className={`btn xs${vendor === v ? ' on' : ''}`} onClick={() => setPicked(v)}>
+              <VendorMark vendor={v} compact /> {v === 'codex' ? 'Codex' : 'Claude'}
+            </button>
+          ))}
+        </div>
+      )}
+      {vendor === 'claude' && <div className="new-session-settings">
         <label htmlFor="new-mode">Chế độ quyền</label>
         <select id="new-mode" data-testid="new-mode-select" value={settings.permissionMode}
           onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
@@ -52,11 +71,11 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
           onChange={(e) => pick({ effort: e.target.value === '' ? null : (e.target.value as EffortLevel) })}>
           <EffortOptions />
         </select>
-      </div>
-      <Composer autoFocus submitLabel="Bắt đầu" onSubmit={async (input) => {
+      </div>}
+      <Composer autoFocus placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel="Bắt đầu" onSubmit={async (input) => {
         const p = await Api.addProject(root.trim());
         store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
-        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, permissionMode: settings.permissionMode, effort: settings.effort });
+        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, ...(vendor === 'claude' ? { permissionMode: settings.permissionMode, effort: settings.effort } : {}) });
         onCreated(s.id);
       }} />
     </section>

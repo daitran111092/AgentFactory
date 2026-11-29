@@ -1,4 +1,5 @@
-import { agentKey, applyAgentEvent, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type StateSnapshot, type Usage } from '@af/shared';
+import { agentKey, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
+import { loadAllCleared } from '../line/line-clear.ts';
 
 export type ChatItem =
   | { kind: 'user'; seq: number; text: string; imageCount: number }
@@ -6,17 +7,26 @@ export type ChatItem =
   | { kind: 'tool'; seq: number; agentRef: AgentRef; toolUseId: string; name: string; input: Record<string, unknown>; result: { ok: boolean; summary: string } | null }
   | { kind: 'agent'; seq: number; agentRef: AgentRef; parentRef: AgentRef; description: string; agentKind: string; finished: boolean }
   | { kind: 'turn'; seq: number; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean }
-  | { kind: 'notice'; seq: number; text: string };
+  | { kind: 'notice'; seq: number; text: string }
+  /** A full-width rule in the transcript, e.g. after `/clear` (the messages above it stay). */
+  | { kind: 'divider'; seq: number; text: string };
+
+export const CLEARED_DIVIDER = '— context đã xoá —';
+export const COMPACTED_DIVIDER = '— đã compact ngữ cảnh —';
 
 export interface ChatNode { item: ChatItem; children: ChatNode[] }
 
-/** A transient, dismissable banner — e.g. a session that could not be deleted. */
+/** A transient, dismissable banner — e.g. a gate answer that couldn't be routed to a session.
+ *  Lives outside `interactions` on purpose: it must outlive the Interaction it came from (the
+ *  daemon resolves the interaction, and the card for it disappears, before routing is known to
+ *  have failed — see InteractionCard/task 12b). */
 export interface Notice { id: string; text: string }
 
 export interface UiState {
   projects: Record<string, ProjectDTO>;
   sessions: Record<string, SessionDTO>;
   interactions: Record<string, Interaction>;
+  slices: { byId: Record<string, Slice>; byProject: Record<string, string[]> };
   items: Record<string, ChatItem[]>;
   itemsSeq: Record<string, number>;
   lastSeq: number;
@@ -24,38 +34,36 @@ export interface UiState {
   /** The daemon rejected our token (it restarted and rotated it); retrying is pointless until a new one is entered. */
   authFailed: boolean;
   pending: Record<string, AppEvent[]>;
+  /** Session Line per session (spec 2026-09-30). */
+  lines: Record<string, SessionLineDTO>;
   /** Live MCP servers per session (only sessions whose process reported any). */
   mcp: Record<string, McpServerStatus[]>;
+  /** Live `mcp-remote` login attempts by server url. */
+  mcpLogins: Record<string, { state: McpLoginState; error?: string }>;
   /** Pinned messages per session, newest first (only sessions that have any). */
   pins: Record<string, PinnedMessageDTO[]>;
   notices: Notice[];
-  /** Agent projection of every session (not only open chats). */
+  /** M3: agent projection of every session (not only open chats). */
   agents: AgentMap;
-  // /clear support — maps sessionId → seq threshold; Transcript hides nodes with seq <= threshold
-  clearedBySession: Record<string, number>;
+  /** M3: projectId → units. */
+  units: Record<string, Unit[]>;
+  /** map-v1: projectId → zones. */
+  zones: Record<string, ZoneDTO[]>;
+  /** projectId → session groups (only projects that have any). */
+  groups: Record<string, SessionGroupDTO[]>;
+  /** True once the first /api/state snapshot has been applied (map focus validation waits for it). */
+  hydrated: boolean;
+  /** Delivered roots you cleared from a session's Worktree (🧹): sessionId → root unit ids; mirrored to localStorage. */
+  lineCleared: Record<string, string[]>;
   accounts: Record<string, AccountDTO>;
   settings: AppSettingsDTO | null;
 }
 
-const CLEARED_LS_KEY = 'af.clearedBySession';
-
-function loadClearedBySession(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(CLEARED_LS_KEY);
-    if (raw) return JSON.parse(raw) as Record<string, number>;
-  } catch { /* ignore */ }
-  return {};
-}
-
-export function saveClearedBySession(map: Record<string, number>): void {
-  try { localStorage.setItem(CLEARED_LS_KEY, JSON.stringify(map)); } catch { /* ignore */ }
-}
-
 export const initialState: UiState = {
-  projects: {}, sessions: {}, interactions: {},
-  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, mcp: {}, pins: {}, notices: [],
-  agents: {},
-  clearedBySession: loadClearedBySession(),
+  projects: {}, sessions: {}, interactions: {}, slices: { byId: {}, byProject: {} },
+  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, mcpLogins: {}, pins: {}, notices: [],
+  agents: {}, units: {}, zones: {}, groups: {}, hydrated: false,
+  lineCleared: loadAllCleared(),
   accounts: {}, settings: null,
 };
 
@@ -65,6 +73,11 @@ const WINDOW_LABEL: Record<LimitWindow, string> = { five_hour: ' 5h', seven_day:
  *  (5h vs weekly), or with no window suffix when the daemon didn't attribute a specific window. */
 export function switchNoticeText(b: { fromLabel: string; toLabel: string; window: LimitWindow | null }): string {
   return `Đã chuyển sang ${b.toLabel} vì ${b.fromLabel} hết limit${b.window ? WINDOW_LABEL[b.window] : ''}`;
+}
+
+/** A pinned account unusable at launch: the session ran on the default instead (spec session-controls §5). */
+export function fallbackNoticeText(b: { fromLabel: string; toLabel: string; reason: 'limited' | 'logged-out' }): string {
+  return `⚠ Account ${b.fromLabel} ${b.reason === 'limited' ? 'hết limit' : 'đã đăng xuất'} — chạy bằng ${b.toLabel}`;
 }
 
 let noticeSeq = 0;
@@ -80,29 +93,53 @@ export function dismissNotice(s: UiState, id: string): UiState {
 
 const byId = <T extends { id: string }>(xs: T[]) => Object.fromEntries(xs.map((x) => [x.id, x]));
 
+const slicesByProject = (xs: Slice[]): Record<string, string[]> => {
+  const out: Record<string, string[]> = {};
+  for (const sl of xs) (out[sl.projectId] ??= []).push(sl.id);
+  return out;
+};
+
+const unitsByProject = (xs: Unit[]): Record<string, Unit[]> => {
+  const out: Record<string, Unit[]> = {};
+  for (const u of xs) (out[projectIdOfSlice(u.sliceId)] ??= []).push(u);
+  return out;
+};
+
 const pinsBySession = (xs: PinnedMessageDTO[]): Record<string, PinnedMessageDTO[]> => {
   const out: Record<string, PinnedMessageDTO[]> = {};
   for (const p of xs) (out[p.sessionId] ??= []).push(p);
   return out;
 };
 
-/** Reducer action: hide all chat messages up to and including atSeq for the given session.
- *  Persists to localStorage so the filter survives page reload. */
-export function clearChat(s: UiState, sessionId: string, atSeq: number): UiState {
-  const clearedBySession = { ...s.clearedBySession, [sessionId]: atSeq };
-  saveClearedBySession(clearedBySession);
-  return { ...s, clearedBySession };
-}
+const groupsByProject = (xs: SessionGroupDTO[]): Record<string, SessionGroupDTO[]> => {
+  const out: Record<string, SessionGroupDTO[]> = {};
+  for (const g of xs) (out[g.projectId] ??= []).push(g);
+  return out;
+};
+
+const zonesByProject = (xs: ZoneDTO[]): Record<string, ZoneDTO[]> => {
+  const out: Record<string, ZoneDTO[]> = {};
+  for (const z of xs) (out[z.projectId] ??= []).push(z);
+  return out;
+};
 
 export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
+  const slices = snap.slices ?? [];
   return {
     ...s,
     projects: byId(snap.projects),
     sessions: byId(snap.sessions),
     interactions: byId(snap.interactions),
+    slices: { byId: byId(slices), byProject: slicesByProject(slices) },
     agents: Object.fromEntries((snap.agents ?? []).map((a) => [agentKey(a.sessionId, a.ref), a])),
+    units: unitsByProject(snap.units ?? []),
+    zones: zonesByProject(snap.zones ?? []),
+    groups: groupsByProject(snap.groups ?? []),
+    lines: Object.fromEntries((snap.lines ?? []).map((l) => [l.sessionId, l])),
     mcp: snap.mcp ?? {},
+    mcpLogins: {},
     pins: pinsBySession(snap.pins ?? []),
+    hydrated: true,
     lastSeq: snap.lastSeq,
     accounts: byId(snap.accounts ?? []),
     settings: snap.settings ?? s.settings,
@@ -120,8 +157,15 @@ function applyItem(items: ChatItem[], b: AppEventBody, seq: number): ChatItem[] 
       if (items.some((i) => i.kind === 'agent' && i.agentRef === b.agentRef)) return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: false } : i));
       return [...items, { kind: 'agent', seq, agentRef: b.agentRef, parentRef: b.parentRef, description: b.description, agentKind: b.kind, finished: false }];
     case 'agent.finished': return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: true } : i));
-    case 'turn.finished': return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError }];
+    case 'session.compacted': return [...items, { kind: 'divider', seq, text: COMPACTED_DIVIDER }];
+    case 'session.cleared': return [...items, { kind: 'divider', seq, text: CLEARED_DIVIDER }];
+    // The empty result the CLI sends for `/clear` itself: no "Xong lượt" footer under the divider.
+    case 'turn.finished':
+      if (items.at(-1)?.kind === 'divider' && !b.isError && b.usage.input + b.usage.output === 0) return items;
+      return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError }];
     case 'account.switched': return [...items, { kind: 'notice', seq, text: switchNoticeText(b) }];
+    case 'account.expired': return [...items, { kind: 'notice', seq, text: `⚠ Account ${b.label} hết hạn đăng nhập — bấm Đăng nhập lại` }];
+    case 'account.fallback': return [...items, { kind: 'notice', seq, text: fallbackNoticeText(b) }];
     default: return items;
   }
 }
@@ -165,6 +209,7 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.items = restItems;
       next.itemsSeq = restItemsSeq;
       next.pending = restPending;
+      if (s.lines[e.sessionId]) { const { [e.sessionId]: _l, ...restLines } = s.lines; next.lines = restLines; }
       if (s.mcp[e.sessionId]) { const { [e.sessionId]: _m, ...restMcp } = s.mcp; next.mcp = restMcp; }
       if (s.pins[e.sessionId]) { const { [e.sessionId]: _p, ...restPins } = s.pins; next.pins = restPins; }
       const remainingInteractions = Object.entries(s.interactions).filter(([, i]) => i.sessionId !== e.sessionId);
@@ -181,8 +226,36 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.interactions = rest;
       break;
     }
+    case 'slice.added':
+    case 'slice.updated': {
+      const sl = e.slice;
+      const existing = s.slices.byProject[sl.projectId] ?? [];
+      const list = existing.includes(sl.id) ? existing : [...existing, sl.id];
+      next.slices = {
+        byId: { ...s.slices.byId, [sl.id]: sl },
+        byProject: { ...s.slices.byProject, [sl.projectId]: list },
+      };
+      break;
+    }
+    case 'slice.removed': {
+      const { [e.sliceId]: _gone, ...restById } = s.slices.byId;
+      const list = (s.slices.byProject[e.projectId] ?? []).filter((id) => id !== e.sliceId);
+      next.slices = { byId: restById, byProject: { ...s.slices.byProject, [e.projectId]: list } };
+      break;
+    }
     case 'project.updated':
       next.projects = { ...s.projects, [e.project.id]: e.project };
+      break;
+    case 'units.updated':
+      next.units = { ...s.units, [e.projectId]: e.units };
+      break;
+    case 'groups.updated': {
+      const { [e.projectId]: _old, ...rest } = s.groups;
+      next.groups = e.groups.length ? { ...rest, [e.projectId]: e.groups } : rest;
+      break;
+    }
+    case 'zones.updated':
+      next.zones = { ...s.zones, [e.projectId]: e.zones };
       break;
     case 'account.updated':
       next.accounts = { ...s.accounts, [e.account.id]: e.account };
@@ -195,14 +268,25 @@ export function reduce(s: UiState, e: AppEvent): UiState {
     case 'settings.updated':
       next.settings = e.settings;
       break;
+    case 'line.updated':
+      next.lines = { ...s.lines, [e.line.sessionId]: e.line };
+      break;
     case 'session.mcp': {
       const { [e.sessionId]: _old, ...rest } = s.mcp;
       next.mcp = e.servers.length ? { ...rest, [e.sessionId]: e.servers } : rest;
       break;
     }
+    case 'mcp.login':
+      next.mcpLogins = { ...s.mcpLogins, [e.url]: e.error ? { state: e.state, error: e.error } : { state: e.state } };
+      break;
     case 'pins.updated': {
       const { [e.sessionId]: _old, ...rest } = s.pins;
       next.pins = e.pins.length ? { ...rest, [e.sessionId]: e.pins } : rest;
+      break;
+    }
+    case 'line.removed': {
+      const { [e.sessionId]: _gone, ...rest } = s.lines;
+      next.lines = rest;
       break;
     }
     default: {
@@ -228,7 +312,7 @@ export function groupItems(items: ChatItem[]): ChatNode[] {
   for (const item of items) {
     const node: ChatNode = { item, children: [] };
     if (item.kind === 'agent') { containerFor(item.parentRef).push(node); agents.set(item.agentRef, node); }
-    else if (item.kind === 'user' || item.kind === 'turn' || item.kind === 'notice') root.push(node);
+    else if (item.kind === 'user' || item.kind === 'turn' || item.kind === 'notice' || item.kind === 'divider') root.push(node);
     else containerFor(item.agentRef).push(node);
   }
   return root;

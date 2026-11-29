@@ -40,7 +40,4 @@ describe('claudeEnv', () => {
     expect(claudeEnv('/acc', { PATH: '/bin' })).toEqual({ PATH: '/bin', CLAUDE_CONFIG_DIR: '/acc' });
     expect(claudeEnv(null, { PATH: '/bin', CLAUDE_CONFIG_DIR: '/inherited' })).toEqual({ PATH: '/bin' });
   });
-  it('never passes the packaged daemon\'s Electron node mode on to claude', () => {
-    expect(claudeEnv(null, { PATH: '/bin', ELECTRON_RUN_AS_NODE: '1' })).toEqual({ PATH: '/bin' });
-  });
 });

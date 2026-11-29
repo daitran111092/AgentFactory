@@ -21,8 +21,9 @@ describe('EventBus', () => {
   });
 
   it('delivers a nested publish (from inside a subscriber) to every subscriber in seq order, not call order', () => {
-    // Regression: a subscriber publishing from inside its callback must not overtake the outer event.
-    // Subscriber A re-publishing must not let that nested (higher-seq)
+    // Regression for a real bug found by e2e/m2-aidlc-dogfood.spec.ts: WorldModel's
+    // `interaction.resolved` handler publishes a follow-up `slice.updated` from inside its own
+    // subscriber callback. Subscriber A re-publishing must not let that nested (higher-seq)
     // event reach subscriber B before B has seen the original (lower-seq) event — the UI
     // reducer drops any event whose seq <= the last one applied, so out-of-order delivery
     // there doesn't just reorder state, it silently discards the earlier event forever.

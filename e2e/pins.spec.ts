@@ -2,14 +2,14 @@
 // reload, read it in the right panel, jump back to it in a collapsed turn, unpin.
 import { test, expect, type Page } from '@playwright/test';
 import { showSidebar } from './helpers/sidebar.ts';
-import { token } from './helpers/api.ts';
+import { token } from './helpers/m3.ts';
 
 const project = () => process.env.E2E_PROJECT!;
 
 async function openApp(page: Page) {
   await page.goto(`/?token=${token()}`);
   await showSidebar(page);
-  await expect(page.getByText('Đã kết nối')).toBeVisible();
+  await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');
   await page.getByTestId('mode-chat').click();
 }
 
@@ -24,7 +24,7 @@ test('pin an answer, reopen it from the panel after more turns, jump to it, unpi
   await expect(answer).toBeVisible();
   await answer.hover();
   await answer.getByRole('button', { name: 'Pin', exact: true }).click();
-  await expect(page.getByTestId('pins-toggle')).toHaveText('1');
+  await expect(page.getByTestId('rc-tab-pins')).toHaveText('Pinned 1');
 
   await page.getByTestId('composer-input').fill('pins: do task 1');
   await page.getByTestId('composer-input').press('Enter');
@@ -36,7 +36,7 @@ test('pin an answer, reopen it from the panel after more turns, jump to it, unpi
   await page.getByTestId('session-item').filter({ hasText: 'pins: list tasks' }).click();
   await expect(page.getByText('echo: pins: do task 1')).toBeVisible();
   await expect(answer).toHaveCount(0);
-  await page.getByTestId('pins-toggle').click();
+  await page.getByTestId('rc-tab-pins').click();
   const panel = page.getByTestId('pins-panel');
   await expect(panel.getByText('echo: pins: list tasks')).toBeVisible();
 
@@ -45,5 +45,5 @@ test('pin an answer, reopen it from the panel after more turns, jump to it, unpi
 
   await panel.getByRole('button', { name: 'Bỏ pin' }).click();
   await expect(panel).toContainText('Chưa pin');
-  await expect(page.getByTestId('pins-toggle')).toHaveText('');
+  await expect(page.getByTestId('rc-tab-pins')).toHaveText('Pinned');
 });

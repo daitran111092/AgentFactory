@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Repo } from '../store/repo.ts';
 import { AppError } from '../util/errors.ts';
+import { linkedGitDir } from '../workflow/ledger-ref.ts';
 
 const real = (p: string): string | null => {
   try { return realpathSync(p); } catch { return null; }
@@ -27,18 +28,6 @@ function realish(p: string): string {
     rest.push(basename(d));
     d = dirname(d);
   }
-}
-
-/** The `gitdir:` of the linked worktree holding `p` (its nearest `.git` is a file), else null. */
-function linkedGitDir(p: string): string | null {
-  for (let d = p; d !== dirname(d); d = dirname(d)) {
-    const g = join(d, '.git');
-    if (!existsSync(g)) continue;
-    if (!statSync(g).isFile()) return null;
-    const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(g, 'utf8'));
-    return m ? resolve(d, m[1]) : null;
-  }
-  return null;
 }
 
 const linkedGit = (r: string): string | null => {

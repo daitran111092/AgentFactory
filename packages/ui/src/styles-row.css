@@ -3,8 +3,9 @@
 /* Dot: 8px round, colored per state via existing token classes in styles-sidebar.css.
    Dot state variants (.dot.running/.waiting/.error/.idle) are defined in styles-sidebar.css.
    Additional states not covered there: */
-.side-item .dot.new       { background: var(--muted); }
-.side-item .dot.suspended { background: var(--muted); }
+.side-item .dot.new, .child-chip .dot.new { background: var(--muted); }
+.side-item .dot.suspended, .side-item .dot.done,
+.child-chip .dot.suspended, .child-chip .dot.done { background: var(--muted); }
 
 /* Mode icon: compact Unicode glyph, no text badge */
 .side-item .mode-icon {
@@ -18,3 +19,13 @@
 .side-item .mode-icon:hover {
   opacity: 1.0;
 }
+
+/* Session con strip above the composer */
+.children-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; }
+.children-head { color: var(--muted); }
+.child-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.child-chip.dim { opacity: 0.5; }
+.child-chip.static { cursor: default; }
+.child-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.child-proj { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.child-btn, .child-more { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 2px; font: inherit; }

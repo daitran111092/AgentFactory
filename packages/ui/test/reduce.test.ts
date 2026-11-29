@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import type { AppEvent, SessionDTO, Interaction } from '@af/shared';
 import { initialState, applySnapshot, reduce, withItems, groupItems, itemsFromBodies } from '../src/state/reduce.ts';
 
-const session = (over: Partial<SessionDTO> = {}): SessionDTO => ({ id: 's', projectId: 'p', cwd: '/p', claudeSessionId: null, runner: 'cli',
-  state: 'running', title: 't', tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, createdAt: 'x', updatedAt: 'x', ...over });
+const session = (over: Partial<SessionDTO> = {}): SessionDTO => ({ id: 's', projectId: 'p', sliceId: null, cwd: '/p', claudeSessionId: null, runner: 'cli',
+  state: 'running', title: 't', tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false, createdAt: 'x', updatedAt: 'x', ...over });
 let seq = 0;
 const ev = (body: any): AppEvent => ({ ...body, seq: ++seq, at: 'now' });
-const interaction: Interaction = { id: 'i', projectId: 'p', sessionId: 's', agentRef: 'main', kind: 'permission',
+const interaction: Interaction = { id: 'i', projectId: 'p', sessionId: 's', sliceId: null, agentRef: 'main', kind: 'permission',
   payload: { kind: 'permission', toolName: 'Bash', input: {}, toolUseId: null }, status: 'pending', answer: null, createdAt: 'x', answeredAt: null };
 
 describe('reduce', () => {
@@ -28,7 +28,7 @@ describe('reduce', () => {
     s = withItems(s, 's', [ev({ t: 'message.user', sessionId: 's', text: 'hi', imageCount: 1 })]);
     s = reduce(s, ev({ t: 'tool.called', sessionId: 's', agentRef: 'main', toolUseId: 't1', name: 'Bash', input: { command: 'ls' } }));
     s = reduce(s, ev({ t: 'tool.result', sessionId: 's', agentRef: 'main', toolUseId: 't1', ok: true, summary: 'a.ts' }));
-    s = reduce(s, ev({ t: 'turn.finished', sessionId: 's', usage: { input: 1, output: 2, cacheRead: 0 }, costUsd: 0.1, durationMs: 3, isError: false }));
+    s = reduce(s, ev({ t: 'turn.finished', sessionId: 's', usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.1, durationMs: 3, isError: false }));
     expect(s.items.s.map((i) => i.kind)).toEqual(['user', 'tool', 'turn']);
     expect(s.items.s[1]).toMatchObject({ kind: 'tool', result: { ok: true, summary: 'a.ts' } });
   });

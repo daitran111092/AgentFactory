@@ -35,6 +35,19 @@ describe('ClaudeAuthCli (against fake-claude)', () => {
     expect(await auth.status(tmpDir())).toEqual({ loggedIn: false, email: null, plan: null });
   });
 
+  it('login exposes done: true on exit 0, false when the command cannot run or is cancelled', async () => {
+    expect(await cli().login(tmpDir('af-acc-')).done).toBe(true);
+    expect(await new ClaudeAuthCli({ command: '/nonexistent/claude', args: [] }).login(tmpDir()).done).toBe(false);
+    process.env.FAKE_CLAUDE_LOGIN_DELAY = '2000';
+    try {
+      const p = cli().login(tmpDir('af-acc-'));
+      p.cancel();
+      expect(await p.done).toBe(false);
+    } finally {
+      delete process.env.FAKE_CLAUDE_LOGIN_DELAY;
+    }
+  });
+
   it('login is cancellable', async () => {
     const dir = tmpDir('af-acc-');
     process.env.FAKE_CLAUDE_LOGIN_DELAY = '2000';

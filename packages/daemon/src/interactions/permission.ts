@@ -25,10 +25,21 @@ export function parseQuestions(input: Record<string, unknown>): QuestionItem[] {
 export class PermissionService {
   constructor(private d: Deps) {}
 
-  /** `signal` aborts when the caller (the MCP bridge) gives up; the prompt is then expired. */
+  /** Claude CLI path (`--permission-prompt-tool`): `ask()` + `toCliResponse()`. */
   async handle(req: PermissionRequest, signal?: AbortSignal): Promise<CliPermissionResponse> {
     const s = this.d.repo.getSession(req.sessionId);
     if (!s) return { behavior: 'deny', message: 'Unknown Agent Factory session.' };
+    const a = await this.ask(req, signal);
+    return a ? toCliResponse(req, a, s.cwd) : { behavior: 'deny', message: 'The session was stopped before the user answered.' };
+  }
+
+  /** Raises the approval card and waits for the user. null = unknown session, or stopped before an answer.
+   *  `signal` aborts when the caller (MCP bridge / Codex runner) gives up; the prompt is then expired. */
+  async ask(req: PermissionRequest, signal?: AbortSignal): Promise<InteractionAnswer | null> {
+    const s = this.d.repo.getSession(req.sessionId);
+    if (!s) return null;
+    // Reported line: the session's own progress reports never prompt (spec reported-line §5).
+    if (req.toolName.startsWith('mcp__factory__')) return { kind: 'permission', decision: 'allow' };
     const payload: InteractionPayload = req.toolName === 'AskUserQuestion'
       ? { kind: 'question', questions: parseQuestions(req.input), input: req.input, toolUseId: req.toolUseId }
       : { kind: 'permission', toolName: req.toolName, input: req.input, toolUseId: req.toolUseId };
@@ -37,9 +48,9 @@ export class PermissionService {
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
     this.d.onWaiting(s.id, true);
     try {
-      return toCliResponse(req, await answer, s.cwd);
+      return await answer;
     } catch {
-      return { behavior: 'deny', message: 'The session was stopped before the user answered.' };
+      return null;
     } finally {
       signal?.removeEventListener('abort', onAbort);
       this.d.onWaiting(s.id, false);

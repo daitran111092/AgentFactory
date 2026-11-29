@@ -14,7 +14,7 @@ function makeNodes() {
     { t: 'message.user', sessionId: 's', text: 'Câu hỏi 1', imageCount: 0 },
     { t: 'message.assistant', sessionId: 's', agentRef: 'main', text: 'Trả lời 1' },
     { t: 'tool.called', sessionId: 's', agentRef: 'main', toolUseId: 't1', name: 'Bash', input: { command: 'ls' } },
-    { t: 'turn.finished', sessionId: 's', usage: { input: 1, output: 2, cacheRead: 0 }, costUsd: 0.01, durationMs: 1000, isError: false },
+    { t: 'turn.finished', sessionId: 's', usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.01, durationMs: 1000, isError: false },
     { t: 'message.user', sessionId: 's', text: 'Câu hỏi 2', imageCount: 0 },
     { t: 'message.assistant', sessionId: 's', agentRef: 'main', text: 'Trả lời 2' },
   ]);

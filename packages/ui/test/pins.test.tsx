@@ -9,6 +9,7 @@ vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSess
 import { store } from '../src/state/store.ts';
 import { applySnapshot, initialState, reduce, type ChatItem } from '../src/state/reduce.ts';
 import { ChatView } from '../src/components/ChatView.tsx';
+import { RightColumn } from '../src/components/RightColumn.tsx';
 import { session, uiState } from './helpers/world.ts';
 
 const pin = (seq: number, over: Partial<PinnedMessageDTO> = {}): PinnedMessageDTO =>
@@ -30,10 +31,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); store.set(() => initialState); vi.unstubAllGlobals(); });
 
-const mount = (pins: PinnedMessageDTO[] = []) => {
+const mount = (pins: PinnedMessageDTO[] = [], compact = false) => {
   store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items }, pins: (pins.length ? { s1: pins } : {}) as Record<string, PinnedMessageDTO[]> }));
-  return render(<ChatView sessionId="s1" />);
+  return render(<ChatView sessionId="s1" compact={compact} />);
 };
+/** The chat plus the right column, as App lays them out in Chat mode. */
+const mountWithColumn = (pins: PinnedMessageDTO[] = []) => {
+  store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items }, pins: (pins.length ? { s1: pins } : {}) as Record<string, PinnedMessageDTO[]> }));
+  return render(<><ChatView sessionId="s1" /><RightColumn accounts={{}} settings={null} lines={{}} sessionId="s1" onManage={() => {}} /></>);
+};
+const openPinned = () => fireEvent.click(screen.getByTestId('rc-tab-pins'));
 
 describe('reduce · pins', () => {
   it('hydrates pins from the snapshot, applies pins.updated and drops them with the session', () => {
@@ -67,29 +74,32 @@ describe('ChatView · pin messages', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/pins/3', expect.objectContaining({ method: 'DELETE' }));
   });
 
-  it('header toggle shows the count and opens the panel with the pinned text', () => {
-    mount([pin(2, { text: 'Danh sách task' })]);
-    const toggle = screen.getByTestId('pins-toggle');
-    expect(toggle).toHaveTextContent('1');
+  it('the Pinned tab beside Tasks shows the count and the pinned text; the header has no pin toggle', () => {
+    mountWithColumn([pin(2, { text: 'Danh sách task' })]);
+    expect(screen.queryByTestId('pins-toggle')).not.toBeInTheDocument();
+    const tab = screen.getByTestId('rc-tab-pins');
+    expect(tab).toHaveTextContent('Pinned 1');
     expect(screen.queryByTestId('pins-panel')).not.toBeInTheDocument();
-    fireEvent.click(toggle);
+    openPinned();
+    expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(within(screen.getByTestId('pins-panel')).getByText('Danh sách task')).toBeInTheDocument();
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId('rc-tab-tasks'));
     expect(screen.queryByTestId('pins-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('task-list')).toBeInTheDocument();
   });
 
   it('"Đi tới" expands the collapsed turn and scrolls to the message', async () => {
-    mount([pin(2, { text: 'Danh sách task' })]);
+    mountWithColumn([pin(2, { text: 'Danh sách task' })]);
     expect(document.querySelector('[data-seq="2"]')).toBeNull(); // first turn is collapsed
-    fireEvent.click(screen.getByTestId('pins-toggle'));
+    openPinned();
     fireEvent.click(within(screen.getByTestId('pins-panel')).getByRole('button', { name: 'Đi tới' }));
     await waitFor(() => expect(document.querySelector('[data-seq="2"]')).toHaveClass('pin-flash'));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
   it('disables "Đi tới" when the message is no longer in the chat, and unpins from the panel', () => {
-    mount([pin(99, { text: 'Tin cũ đã prune' })]);
-    fireEvent.click(screen.getByTestId('pins-toggle'));
+    mountWithColumn([pin(99, { text: 'Tin cũ đã prune' })]);
+    openPinned();
     const panel = within(screen.getByTestId('pins-panel'));
     expect(panel.getByText('Tin cũ đã prune')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: 'Đi tới' })).toBeDisabled();
@@ -97,9 +107,13 @@ describe('ChatView · pin messages', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/pins/99', expect.objectContaining({ method: 'DELETE' }));
   });
 
-  it('panel shows an empty hint', () => {
-    mount();
-    fireEvent.click(screen.getByTestId('pins-toggle'));
+  it('the Pinned tab shows an empty hint and remembers being picked', () => {
+    const { unmount } = mountWithColumn();
+    expect(screen.getByTestId('rc-tab-pins')).toHaveTextContent(/^Pinned$/);
+    openPinned();
     expect(screen.getByTestId('pins-panel')).toHaveTextContent('Chưa pin');
+    unmount();
+    mountWithColumn();
+    expect(screen.getByTestId('rc-tab-pins')).toHaveAttribute('aria-selected', 'true');
   });
 });

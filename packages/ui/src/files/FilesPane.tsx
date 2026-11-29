@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { FsRootsResult, ProjectDTO } from '@af/shared';
 import { Api } from '../api.ts';
 import { ResizeHandle, loadWidth } from '../components/ResizeHandle.tsx';
@@ -7,6 +7,7 @@ import { FileTree } from './FileTree.tsx';
 import { FileViewer } from './FileViewer.tsx';
 import { QuickOpen } from './QuickOpen.tsx';
 import { clearQuickOpen, useQuickOpenRequest } from './quickOpen.ts';
+import { isSaveKey, saveFile } from './save.ts';
 import './styles-files.css';
 
 const ROOTS_POLL_MS = 10_000;
@@ -16,11 +17,9 @@ const TREE_W = { def: 280, min: 160, max: 640 };
 interface Props { sessionId: string | null; variant: 'full' | 'panel' }
 interface Option { path: string; label: string }
 
-/** Absolute paths come from the daemon, so `C:\\x\\y` on Windows; everything here works on '/'. */
-const slashed = (p: string) => (/^[a-zA-Z]:\\/.test(p) ? p.replace(/\\/g, '/') : p);
-export const inside = (p: string, root: string) => slashed(p) === slashed(root) || slashed(p).startsWith(`${slashed(root)}/`);
-export const rel = (p: string, root: string) => (slashed(p) === slashed(root) ? '' : slashed(p).slice(root.length + 1));
-export const baseName = (p: string) => slashed(p).slice(slashed(p).lastIndexOf('/') + 1) || p;
+const inside = (p: string, root: string) => p === root || p.startsWith(`${root}/`);
+const rel = (p: string, root: string) => (p === root ? '' : p.slice(root.length + 1));
+const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1) || p;
 const setRoot = (key: string, path: string) =>
   filesStore.set((s) => (s.rootFor[key] === path ? s : { ...s, rootFor: { ...s.rootFor, [key]: path } }));
 
@@ -128,8 +127,15 @@ export function FilesPane({ sessionId, variant }: Props) {
   if (root && !options.some((o) => o.path === root)) options.unshift({ path: root, label: baseName(root) });
 
   const full = variant === 'full';
+  // Cmd/Ctrl+S with focus in the tree (the viewer and Monaco handle their own first): save the active tab, never the browser dialog.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!isSaveKey(e) || e.defaultPrevented) return;
+    e.preventDefault();
+    const active = root ? filesStore.get().byRoot[root]?.active : null;
+    if (root && active) void saveFile(root, active);
+  };
   return (
-    <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`}>
+    <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`} onKeyDown={onKeyDown}>
       <div className="fs-side" ref={sideRef} style={full ? { width: treeW } : undefined}>
         <div className="fs-head">
           <select

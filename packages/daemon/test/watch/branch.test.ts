@@ -75,7 +75,7 @@ describe('BranchTracker', () => {
 
   it('reports null for a non-git project and skips hidden ones', () => {
     const plain = repo.upsertProject(tmpDir('af-nogit-'));
-    const hidden = repo.registerProject({ root: gitRepo('ref: refs/heads/main\n'), visible: false });
+    const hidden = repo.registerProject({ root: gitRepo('ref: refs/heads/main\n'), aidlc: 'none', visible: false });
     new BranchTracker({ repo, bus }).tick();
     expect(repo.getProject(plain.id)!.branch).toBeNull();
     expect(repo.getProject(hidden.id)!.branch).toBeUndefined();

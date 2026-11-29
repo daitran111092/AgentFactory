@@ -1,8 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { claudeEnv } from './env.ts';
 
 export interface AuthStatus { loggedIn: boolean; email: string | null; plan: string | null }
-export interface LoginProcess { cancel(): void }
+/** `done`: true when `claude auth login` exits 0, false otherwise (spec §4); absent in terminal mode (no child to watch). */
+export interface LoginProcess { cancel(): void; done?: Promise<boolean> }
 export interface AuthCli {
   status(configDir: string | null): Promise<AuthStatus>;
   login(configDir: string | null): LoginProcess;
@@ -18,6 +19,14 @@ export function parseAuthStatus(stdout: string): AuthStatus {
     return { loggedIn: j.loggedIn === true, email: typeof j.email === 'string' ? j.email : null,
       plan: typeof j.subscriptionType === 'string' ? j.subscriptionType : null };
   } catch { return LOGGED_OUT; }
+}
+
+/** Child exit → login outcome: exit 0 = true; non-zero, killed or failed to spawn = false. */
+export function exitedOk(child: ChildProcess): Promise<boolean> {
+  return new Promise((resolve) => {
+    child.once('exit', (code) => resolve(code === 0));
+    child.once('error', () => resolve(false));
+  });
 }
 
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -53,7 +62,7 @@ export class ClaudeAuthCli implements AuthCli {
     const argv = [this.claude.command, ...this.claude.args, 'auth', 'login', '--claudeai'];
     const child = spawn(argv[0], argv.slice(1), { env: claudeEnv(configDir), stdio: 'ignore' });
     child.on('error', () => {});
-    return { cancel: () => { if (child.exitCode === null) child.kill('SIGTERM'); } };
+    return { cancel: () => { if (child.exitCode === null) child.kill('SIGTERM'); }, done: exitedOk(child) };
   }
 
   async logout(configDir: string | null): Promise<void> {

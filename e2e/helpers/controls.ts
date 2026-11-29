@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
-import { token } from './api.ts';
+import { token } from './m3.ts';
 
 const jsonl = (name: string): any[] => {
   const file = join(process.env.E2E_DATA!, name);

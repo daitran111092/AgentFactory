@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 export type Mode = 'chat' | 'files';
-export interface NavState { mode: Mode }
+const MODES: readonly unknown[] = ['chat', 'files'] satisfies Mode[];
+/** mode null = the user never picked one (⇒ Chat). An unknown saved mode (e.g. the old 'map') also falls back to Chat. */
+export interface NavState { mode: Mode | null }
 
 export const NAV_KEY = 'af.nav.v1';
 
@@ -12,9 +14,11 @@ function storage(): Storage | null {
 export function loadNav(): NavState {
   try {
     const raw = storage()?.getItem(NAV_KEY);
-    return { mode: raw && (JSON.parse(raw) as { mode?: unknown }).mode === 'files' ? 'files' : 'chat' };
+    if (!raw) return { mode: null };
+    const o = JSON.parse(raw) as { mode?: unknown };
+    return { mode: MODES.includes(o.mode) ? (o.mode as Mode) : null };
   } catch {
-    return { mode: 'chat' };
+    return { mode: null };
   }
 }
 
@@ -22,7 +26,13 @@ export function saveNav(n: NavState): void {
   try { storage()?.setItem(NAV_KEY, JSON.stringify({ mode: n.mode })); } catch { /* blocked or full: keep in memory */ }
 }
 
-let current: NavState = loadNav();
+export const initialNav = (): NavState => loadNav();
+
+export function resolveMode(n: NavState): Mode {
+  return n.mode === 'files' ? 'files' : 'chat';
+}
+
+let current: NavState = initialNav();
 const subs = new Set<() => void>();
 
 export const nav = {

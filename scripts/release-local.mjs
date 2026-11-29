@@ -5,7 +5,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { busySessions, fetchStableState, openPrivateLog, stableApp, stableHome, stableTag, startStable, stopStable, waitForIdle } from './stable-lib.mjs';
+import { install, isInstalled } from './service-lib.mjs';
+import { awaitStable, busySessions, fetchStableState, openPrivateLog, stableApp, stableHome, stableTag, startStable, stopStable, waitForIdle } from './stable-lib.mjs';
 
 const repo = resolve(import.meta.dirname, '..');
 const home = stableHome();
@@ -50,7 +51,11 @@ try {
   run('git', ['checkout', '-f', tag], app);
   run('pnpm', ['install', '--frozen-lockfile'], app);
   run('pnpm', ['--filter', '@af/ui', 'build'], app);
-  const url = await startStable(home, app);
+  let url;
+  if (isInstalled()) {                               // re-write the plist each release (new node/PATH); install() loads it
+    await install({ home, app });                    // bootstraps → RunAtLoad starts the new daemon
+    url = await awaitStable(home);
+  } else url = await startStable(home, app);
   console.log(`Stable ${tag} đang chạy: ${url}`);
 } catch (err) {
   console.error(`Release thất bại: ${err.message}`);

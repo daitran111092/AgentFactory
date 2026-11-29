@@ -1,25 +1,28 @@
-import type { UsageWindow } from '@af/shared';
+import type { UsageWindow, Vendor } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
 
 export const DEFAULT_ACCOUNT_ID = 'default';
 export const DEFAULT_ACCOUNT_LABEL = 'Mặc định (~/.claude)';
+/** The Codex CLI's own login (~/.codex); only present when a codex binary was found. */
+export const CODEX_DEFAULT_ID = 'codex-default';
+export const CODEX_DEFAULT_LABEL = 'Mặc định (~/.codex)';
 
 export interface AccountRow {
-  id: string; label: string; configDir: string | null; email: string | null; plan: string | null;
+  id: string; vendor: Vendor; label: string; configDir: string | null; email: string | null; plan: string | null;
   loggedIn: boolean; sortOrder: number; fiveHour: UsageWindow | null; week: UsageWindow | null;
-  usageAt: string | null; limitedUntil: string | null; createdAt: string;
+  usageAt: string | null; limitedUntil: string | null; authExpired: boolean; createdAt: string;
 }
-export type AccountPatch = Partial<Pick<AccountRow, 'label' | 'email' | 'plan' | 'loggedIn' | 'sortOrder' | 'fiveHour' | 'week' | 'usageAt' | 'limitedUntil'>>;
+export type AccountPatch = Partial<Pick<AccountRow, 'label' | 'email' | 'plan' | 'loggedIn' | 'sortOrder' | 'fiveHour' | 'week' | 'usageAt' | 'limitedUntil' | 'authExpired'>>;
 type Row = Record<string, any>;
 
 const win = (used: unknown, at: unknown): UsageWindow | null =>
   typeof used === 'number' && typeof at === 'string' ? { used, resetsAt: at } : null;
 const toRow = (r: Row): AccountRow => ({
-  id: r.id, label: r.label, configDir: r.config_dir ?? null, email: r.email ?? null, plan: r.plan ?? null,
+  id: r.id, vendor: r.vendor === 'codex' ? 'codex' : 'claude', label: r.label, configDir: r.config_dir ?? null, email: r.email ?? null, plan: r.plan ?? null,
   loggedIn: !!r.logged_in, sortOrder: r.sort_order,
   fiveHour: win(r.five_hour_used, r.five_hour_resets_at), week: win(r.week_used, r.week_resets_at),
-  usageAt: r.usage_at ?? null, limitedUntil: r.limited_until ?? null, createdAt: r.created_at,
+  usageAt: r.usage_at ?? null, limitedUntil: r.limited_until ?? null, authExpired: !!r.auth_expired, createdAt: r.created_at,
 });
 
 export class AccountsRepo {
@@ -32,6 +35,11 @@ export class AccountsRepo {
       .run(DEFAULT_ACCOUNT_ID, DEFAULT_ACCOUNT_LABEL, this.now());
     return this.get(DEFAULT_ACCOUNT_ID)!;
   }
+  ensureCodexDefault(): AccountRow {
+    const found = this.get(CODEX_DEFAULT_ID);
+    if (found) return found;
+    return this.insert({ id: CODEX_DEFAULT_ID, label: CODEX_DEFAULT_LABEL, configDir: null, vendor: 'codex' });
+  }
   list(): AccountRow[] {
     return (this.db.prepare('SELECT * FROM accounts ORDER BY sort_order, created_at').all() as Row[]).map(toRow);
   }
@@ -39,10 +47,10 @@ export class AccountsRepo {
     const r = this.db.prepare('SELECT * FROM accounts WHERE id = ?').get(id) as Row | undefined;
     return r ? toRow(r) : undefined;
   }
-  insert(a: { id: string; label: string; configDir: string }): AccountRow {
+  insert(a: { id: string; label: string; configDir: string | null; vendor?: Vendor }): AccountRow {
     const max = (this.db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM accounts').get() as Row).m as number;
-    this.db.prepare('INSERT INTO accounts (id, label, config_dir, sort_order, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(a.id, a.label, a.configDir, max + 1, this.now());
+    this.db.prepare('INSERT INTO accounts (id, vendor, label, config_dir, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(a.id, a.vendor ?? 'claude', a.label, a.configDir, max + 1, this.now());
     return this.get(a.id)!;
   }
   update(id: string, patch: AccountPatch): AccountRow {
@@ -56,6 +64,7 @@ export class AccountsRepo {
     if (patch.week !== undefined) cols.push(['week_used', patch.week?.used ?? null], ['week_resets_at', patch.week?.resetsAt ?? null]);
     if (patch.usageAt !== undefined) cols.push(['usage_at', patch.usageAt]);
     if (patch.limitedUntil !== undefined) cols.push(['limited_until', patch.limitedUntil]);
+    if (patch.authExpired !== undefined) cols.push(['auth_expired', patch.authExpired ? 1 : 0]);
     if (cols.length) {
       const res = this.db.prepare(`UPDATE accounts SET ${cols.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`)
         .run(...(cols.map(([, v]) => v) as any[]), id);

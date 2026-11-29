@@ -1,11 +1,12 @@
 import { sep } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { Repo } from '../store/repo.ts';
-import { AppError, bad } from '../util/errors.ts';
+import { AppError, bad, obj } from '../util/errors.ts';
 import { allowedBases, assertRoot } from '../fs/guard.ts';
 import { listAllFiles } from '../fs/files.ts';
 import { listDir } from '../fs/list.ts';
 import { readFileView } from '../fs/read.ts';
+import { writeFile } from '../fs/write.ts';
 import { ROOT_EVENT_TYPES, sessionRoots } from '../fs/roots.ts';
 import { FsWatchSet } from '../fs/watch.ts';
 import type { FsClientFrame, FsServerFrame } from '@af/shared';
@@ -46,6 +47,13 @@ export function registerFsRoutes(app: FastifyInstance, d: { repo: Repo }): void 
   app.get<Q>('/api/fs/list', async (req) => listDir(rootOf(req.query), optStr(req.query.path, 'path')));
   app.get<Q>('/api/fs/files', async (req) => listAllFiles(rootOf(req.query)));
   app.get<Q>('/api/fs/read', async (req) => readFileView(rootOf(req.query), str(req.query.path, 'path')));
+
+  app.put<{ Body: unknown }>('/api/fs/write', async (req) => {
+    const b = obj(req.body);
+    if (typeof b.content !== 'string') throw bad('content must be a string');
+    if (b.baseMtimeMs !== null && (typeof b.baseMtimeMs !== 'number' || !Number.isFinite(b.baseMtimeMs))) throw bad('baseMtimeMs must be a number or null');
+    return writeFile(rootOf(b), str(b.path, 'path'), b.content, b.baseMtimeMs);
+  });
 
   // Watches what the UI shows; each socket owns one FsWatchSet. Roots are re-validated against fresh bases on every frame.
   app.get('/api/fs/ws', { websocket: true }, (socket) => {

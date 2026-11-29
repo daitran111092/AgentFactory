@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { SessionDTO } from '@af/shared';
-import { STATE_LABEL, modeIcon } from './format.ts';
+import type { SessionDTO, SessionLineDTO } from '@af/shared';
+import { clearedChip } from '../line/line-clear.ts';
+import { modeIcon } from './format.ts';
 import { Api } from '../api.ts';
+import { Flag } from './Flag.tsx';
+import { VendorMark } from './AccountCard.tsx';
+import { StatusDot } from './StatusDot.tsx';
 
 export interface SessionRowProps {
   session: SessionDTO;
@@ -9,22 +13,27 @@ export interface SessionRowProps {
   asking: boolean;
   onOpen: (id: string) => void;
   onDelete?: (id: string) => void;
+  line?: SessionLineDTO;
+  /** Delivered roots cleared from this session's Worktree: the chip doesn't count them. */
+  cleared?: string[];
   /** A subagent of this session is still running (main may already be idle). */
   background?: boolean;
+  /** Right-click opens the session menu at (x, y); without it right-click asks to delete. */
+  onMenu?: (id: string, x: number, y: number) => void;
+  /** Group name shown as a tag (Archived rows remember where they came from). */
+  groupTag?: string;
 }
+
+/** dataTransfer type carrying a session id when a row is dragged onto a group / project header. */
+export const SESSION_DRAG = 'application/x-af-session';
 
 /**
  * One session line in the sidebar. Extracted out of Sidebar.tsx so the
  * visual-refinement and rename features can each own this file cleanly.
  * Every visual change to a session line belongs here.
  */
-export function SessionRow({ session, selected, asking, onOpen, onDelete, background = false }: SessionRowProps) {
+export function SessionRow({ session, selected, asking, onOpen, onDelete, line, cleared, background = false, onMenu, groupTag }: SessionRowProps) {
   const icon = modeIcon(session.permissionMode);
-  // Purple = a turn finished and you haven't looked yet ("Mark Done" / a new message clears it). Errors stay red.
-  const parked = session.state === 'idle' || session.state === 'suspended';
-  // Background subagents still working ⇒ the session is running, whatever main's turn says.
-  const bgRunning = background && parked;
-  const review = !bgRunning && session.needsReview && parked;
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
   const [displayTitle, setDisplayTitle] = useState<string | null>(null);
@@ -50,7 +59,12 @@ export function SessionRow({ session, selected, asking, onOpen, onDelete, backgr
     }
   }
 
+  function dismiss() {
+    Api.dismissSession(session.id).catch((err) => setRowError(err instanceof Error ? err.message : String(err)));
+  }
+
   function handleContextMenu(e: React.MouseEvent) {
+    if (onMenu) { e.preventDefault(); onMenu(session.id, e.clientX, e.clientY); return; }
     if (!onDelete) return;
     e.preventDefault();
     if (window.confirm(`Xoá session "${currentTitle}"?`)) onDelete(session.id);
@@ -112,10 +126,12 @@ export function SessionRow({ session, selected, asking, onOpen, onDelete, backgr
       className={`side-item st-${session.state} ${selected ? 'sel' : ''} ${currentFavorite ? 'fav' : ''}`}
       onClick={() => { if (!editing) onOpen(session.id); }}
       onContextMenu={handleContextMenu}
+      draggable={!editing}
+      onDragStart={(e) => { e.dataTransfer.setData(SESSION_DRAG, session.id); e.dataTransfer.effectAllowed = 'move'; }}
       title={rowError ?? undefined}
       aria-busy={saving || undefined}
     >
-      <i className={`dot ${review ? 'review' : bgRunning ? 'running' : session.state}`} aria-label={review ? 'Xong · cần xem' : bgRunning ? 'Subagent đang chạy' : STATE_LABEL[session.state] ?? session.state} />
+      <StatusDot session={session} background={background} />
       {editing ? (
         <input
           className="side-title-input"
@@ -134,15 +150,26 @@ export function SessionRow({ session, selected, asking, onOpen, onDelete, backgr
           onDoubleClick={startEdit}
           title="Nhấn đúp để đổi tên"
         >
-          {currentTitle}
+          {session.parentId && <span className="side-child" aria-hidden="true">↳ </span>}{session.vendor === 'codex' && <VendorMark vendor="codex" compact />}{currentTitle}
         </span>
       )}
+      {groupTag && <span className="side-tag" data-testid="session-group-tag" title={`Group: ${groupTag}`}>{groupTag}</span>}
+      {asking
+        ? <Flag kind="ask" testId="session-ask" label="Đang chờ bạn" clearLabel="Clear" onClear={dismiss} />
+        : line?.awaiting && <Flag kind="wave" testId="session-wave" title={line.awaiting.text} label="Chờ bạn duyệt" clearLabel="Clear" onClear={dismiss} />}
       {icon && (
         <span className="mode-icon" data-testid="session-mode" title={icon.label}>
           {icon.char}
         </span>
       )}
-      {asking && <span className="ask" aria-label="Đang chờ bạn">?</span>}
+      {line?.mode === 'superpowers' && (() => {
+        const chip = clearedChip(line, cleared ?? []);
+        return chip && (
+          <span data-testid={`wf-chip-${session.id}`} className={`wf-chip ${chip.tone}`} title={line.awaiting ? line.awaiting.text : undefined}>
+            {chip.text}
+          </span>
+        );
+      })()}
       <span
         role="button"
         tabIndex={-1}

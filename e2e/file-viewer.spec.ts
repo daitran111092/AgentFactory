@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test, expect } from '@playwright/test';
-import { addProject, createSession, token } from './helpers/api.ts';
+import { addProject, createSession, token } from './helpers/m3.ts';
 import { expandTop, showSidebar } from './helpers/sidebar.ts';
 
 function makeFilesProject(): string {
@@ -31,12 +31,12 @@ test('browse, dim ignored, live-update, File-mode picker, quick open, Monaco kep
 
   await page.goto(`/?token=${token()}`);
   await showSidebar(page);
-  await expect(page.getByText('Đã kết nối')).toBeVisible();
+  await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');
   await page.getByTestId('mode-chat').click();
   await expandTop(page, root);
   await page.getByTestId('session-item').filter({ hasText: 'files: open viewer' }).click();
 
-  await page.getByTestId('files-toggle').click();
+  await page.getByTestId('mode-files').click();
   await page.getByTestId('fs-row-.claude').click();
   await page.getByTestId('fs-row-.claude/settings.local.json').click();
   const lines = page.locator('.view-lines');
@@ -68,7 +68,7 @@ test('browse, dim ignored, live-update, File-mode picker, quick open, Monaco kep
   await expect(frame.locator('[data-testid="mode-files"]')).toHaveCount(0);
 
   // File mode with no session selected: pick a project.
-  await page.locator('.project-node').filter({ hasText: basename(root) }).getByRole('button', { name: '+ Session' }).click();
+  await page.goto(`/?token=${token()}`); // a fresh load has no session selected
   await page.getByTestId('mode-files').click();
   await expect(page.getByText('Chọn project để xem file')).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: new RegExp(basename(root)) }).click();

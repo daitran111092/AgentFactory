@@ -9,8 +9,8 @@ const NOW = Date.parse('2026-09-28T12:00:00Z');
 let repo: Repo, bus: EventBus, projectId: string;
 
 const session = (id: string, over: Partial<SessionDTO> = {}): SessionDTO => ({
-  id, projectId, cwd: '/p', claudeSessionId: null, runner: 'cli', state: 'suspended', title: `title ${id}`,
-  tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, createdAt: '2026-09-28T11:00:00Z', updatedAt: '2026-09-28T11:00:00Z', ...over,
+  id, projectId, sliceId: null, cwd: '/p', claudeSessionId: null, runner: 'cli', state: 'suspended', title: `title ${id}`,
+  tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false, createdAt: '2026-09-28T11:00:00Z', updatedAt: '2026-09-28T11:00:00Z', ...over,
 });
 const store = (s: SessionDTO, bodies: AppEventBody[]) => {
   repo.insertSession(s);

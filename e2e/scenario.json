@@ -30,6 +30,9 @@
     { "match": "^design the attach", "steps": [
       { "tool": { "id": "aw-bs", "name": "Skill", "input": { "skill": "superpowers:brainstorming", "args": "File attach - comment" } } },
       { "text": "Thiết kế: nút 📎, kéo thả, preview.\n\nBạn thấy thiết kế này ổn chưa? Nếu đồng ý, mình sẽ viết spec để bạn review, sau đó mới lên plan." } ] },
+    { "match": "^child task: count the files", "steps": [
+      { "sleep": 2000 },
+      { "text": "Child result: 2 files." } ] },
     { "match": "^check the release build", "steps": [
       { "text": "Build xong, test xanh.\n\nBạn có muốn mình chạy release không?" } ] },
     { "match": "^report the line demo", "steps": [

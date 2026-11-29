@@ -2,18 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { AppEvent, FsRoot, FsRootsResult } from '@af/shared';
-import { bashWrites } from './bash-writes.ts';
-
-const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-
-/** Paths a tool call writes: Write/Edit file_path, or Bash redirect targets. */
-function writtenPaths(e: AppEvent, cwd: string): string[] {
-  if (e.t !== 'tool.called') return [];
-  const inp = (e.input ?? {}) as Record<string, unknown>;
-  if (EDIT_TOOLS.has(e.name) && typeof inp.file_path === 'string') return [inp.file_path];
-  if (e.name === 'Bash' && typeof inp.command === 'string') return bashWrites(inp.command, cwd);
-  return [];
-}
+import { writtenPaths } from '../workflow/derive-line.ts';
 
 const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 

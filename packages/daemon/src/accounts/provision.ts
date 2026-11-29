@@ -4,6 +4,9 @@ import { join, resolve, sep } from 'node:path';
 /** Entries of ~/.claude every account shares (spec §4.1). `projects` is mandatory: resume + History need one transcript store. */
 export const SHARED_ENTRIES = ['projects', 'settings.json', 'CLAUDE.md', 'RTK.md', 'skills', 'plugins', 'agents', 'commands', 'hooks'] as const;
 
+/** Entries of ~/.codex every Codex account shares. `auth.json` is deliberately absent: each account logs in on its own. */
+export const CODEX_SHARED_ENTRIES = ['sessions', 'archived_sessions', 'config.toml', 'AGENTS.md', 'skills', 'rules'] as const;
+
 const lexists = (p: string) => { try { lstatSync(p); return true; } catch { return false; } };
 
 export function provisionAccountDir(dir: string, claudeHome: string): void {
@@ -11,6 +14,19 @@ export function provisionAccountDir(dir: string, claudeHome: string): void {
   mkdirSync(join(claudeHome, 'projects'), { recursive: true });
   for (const name of SHARED_ENTRIES) {
     const target = join(claudeHome, name);
+    const link = join(dir, name);
+    if (!existsSync(target) || lexists(link)) continue;
+    symlinkSync(target, link);
+  }
+}
+
+export function provisionCodexDir(dir: string, codexHome: string): void {
+  mkdirSync(dir, { recursive: true });
+  // Like `projects` for Claude: without them codex would create real per-account dirs that boot never replaces,
+  // and a session resumed on another account after an auto-switch would not find its rollout.
+  for (const n of ['sessions', 'archived_sessions']) mkdirSync(join(codexHome, n), { recursive: true });
+  for (const name of CODEX_SHARED_ENTRIES) {
+    const target = join(codexHome, name);
     const link = join(dir, name);
     if (!existsSync(target) || lexists(link)) continue;
     symlinkSync(target, link);

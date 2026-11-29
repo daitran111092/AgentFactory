@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import readline from 'node:readline';
 import type { RunnerEvent, UserInput } from '@af/shared';
 import { claudeEnv } from '../accounts/env.ts';
-import type { BridgeCommand } from '../config.ts';
 import { parseRateLimit, limitFromResult } from '../accounts/rateLimit.ts';
 import { AsyncQueue } from '../util/queue.ts';
-import { FACTORY_MCP, loadProjectEnv, loadProjectMcp } from './projectMcp.ts';
+import { FACTORY_MCP, buildMcpServers, listSessionMcp, loadProjectEnv } from './projectMcp.ts';
+import { REPORT_PROMPT, SPAWN_PROMPT, SPLIT_PROMPT } from './report-prompt.ts';
 import { StreamTranslator, type CliLine } from './translate.ts';
 import { RunnerGoneError, type ControlRequest, type RunHandle, type Runner, type StartOptions } from './types.ts';
 
@@ -16,11 +16,15 @@ export interface CliRunnerConfig {
   claude: { command: string; args: string[] };
   daemonUrl: string;
   token: string;
-  bridge: BridgeCommand;
+  bridge: { command: string; args: string[] };
   imageMode: 'inline' | 'file';
   tmpDir: string;
   /** How long a control_request may wait for its control_response. Default CONTROL_TIMEOUT_MS (spec §3.2). */
   controlTimeoutMs?: number;
+  /** `~/.claude.json` (user + local scope MCP servers); default the real home file. */
+  claudeJson?: string;
+  /** Remote MCP urls logged in via mcp-remote; read per start. */
+  oauthUrls?: () => readonly string[];
 }
 
 export const CONTROL_TIMEOUT_MS = 5000;
@@ -34,12 +38,13 @@ export class CliRunner implements Runner {
   constructor(private cfg: CliRunnerConfig) {}
 
   start(opts: StartOptions): RunHandle {
-    const mcp = { mcpServers: { ...loadProjectMcp(opts.cwd), [FACTORY_MCP]: { type: 'stdio', command: this.cfg.bridge.command, args: this.cfg.bridge.args,
-      env: { ...this.cfg.bridge.env, FACTORY_URL: this.cfg.daemonUrl, FACTORY_TOKEN: this.cfg.token, FACTORY_SESSION: opts.sessionId } } } };
+    const mcp = { mcpServers: { ...buildMcpServers(listSessionMcp(opts.cwd, this.cfg.claudeJson), new Set(this.cfg.oauthUrls?.() ?? [])), [FACTORY_MCP]: { type: 'stdio', command: this.cfg.bridge.command, args: this.cfg.bridge.args,
+      env: { FACTORY_URL: this.cfg.daemonUrl, FACTORY_TOKEN: this.cfg.token, FACTORY_SESSION: opts.sessionId } } } };
     const args = [
       ...this.cfg.claude.args,
       '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--permission-prompt-tool', 'mcp__factory__permission', '--strict-mcp-config', '--mcp-config', JSON.stringify(mcp),
+      '--append-system-prompt', `${REPORT_PROMPT}\n\n${SPAWN_PROMPT}\n\n${SPLIT_PROMPT}`,
       ...(opts.resumeId ? ['--resume', opts.resumeId] : []),
       ...(opts.permissionMode ? ['--permission-mode', opts.permissionMode] : []),
       ...(opts.effort ? ['--effort', opts.effort] : []),

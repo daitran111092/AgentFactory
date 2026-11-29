@@ -6,11 +6,12 @@ import { CliRunner, type CliRunnerConfig } from '../src/runner/cli.ts';
 import { RunnerGoneError, type RunHandle } from '../src/runner/types.ts';
 import { resolveBridge } from '../src/config.ts';
 import { FAKE_CLAUDE, writeScenario, tmpDir } from './helpers.ts';
+import { REPORT_PROMPT, SPAWN_PROMPT, SPLIT_PROMPT } from '../src/runner/report-prompt.ts';
 
 function runner(scenario: object, extraEnv: Record<string, string> = {}, imageMode: 'inline' | 'file' = 'inline', extra: Partial<CliRunnerConfig> = {}) {
   Object.assign(process.env, { FAKE_CLAUDE_SCENARIO: writeScenario(scenario), ...extraEnv });
   return new CliRunner({ claude: { command: process.execPath, args: [FAKE_CLAUDE] }, daemonUrl: 'http://127.0.0.1:1', token: 't',
-    bridge: resolveBridge(), imageMode, tmpDir: tmpDir('af-img-'), ...extra });
+    bridge: resolveBridge(), imageMode, tmpDir: tmpDir('af-img-'), claudeJson: join(tmpDir('af-nocj-'), 'none.json'), ...extra });
 }
 
 async function collect(h: RunHandle, until: (e: RunnerEvent, all: RunnerEvent[]) => boolean, ms = 10000): Promise<RunnerEvent[]> {
@@ -39,7 +40,23 @@ describe('CliRunner', () => {
     await h.stop();
     const argv: string[] = JSON.parse(readFileSync(argvFile, 'utf8').trim());
     expect(argv).toEqual(expect.arrayContaining(['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'mcp__factory__permission', '--resume', 'c-9']));
-    expect(argv).not.toContain('--append-system-prompt');
+    expect(argv[argv.indexOf('--append-system-prompt') + 1]).toBe(`${REPORT_PROMPT}\n\n${SPAWN_PROMPT}\n\n${SPLIT_PROMPT}`);
+    expect(SPLIT_PROMPT).not.toContain('mcp__');
+    expect(SPLIT_PROMPT).toContain('spawn_sessions');
+    expect(SPLIT_PROMPT).toMatch(/Never split one plan/);
+    expect(SPLIT_PROMPT).toMatch(/2 or more independent groups/);
+    expect(SPLIT_PROMPT).toMatch(/declines.*Do not retry/s);
+    expect(SPLIT_PROMPT).toMatch(/just read or been given a list of 3 or more.*before starting any of them/s);
+    expect(SPLIT_PROMPT).toMatch(/in one line whether to split first/);
+    expect(SPLIT_PROMPT).toMatch(/Don't split work you can finish here quickly/);
+    expect(SPLIT_PROMPT).toMatch(/handed to you by a parent session.*don't split it again/);
+    expect(SPLIT_PROMPT).toMatch(/your own task breakdown or todo list is not a trigger/);
+    expect(SPLIT_PROMPT.split('\n').length).toBeLessThanOrEqual(15);
+    expect(SPAWN_PROMPT).toContain('mcp__factory__spawn_session');
+    expect(REPORT_PROMPT).toContain('mcp__factory__step');
+    // A batched verification / smoke run is still each task's review (Sprint 6: G2+G3 went implement → done).
+    expect(REPORT_PROMPT).toMatch(/verification.*smoke.*'review' for each task/s);
+    expect(REPORT_PROMPT).toMatch(/several specs.*spec:\[/s);
     const mcp = JSON.parse(argv[argv.indexOf('--mcp-config') + 1]);
     expect(mcp.mcpServers.factory.env).toEqual({ FACTORY_URL: 'http://127.0.0.1:1', FACTORY_TOKEN: 't', FACTORY_SESSION: 's1' });
     expect(bodies(first)).toEqual(expect.arrayContaining([
@@ -68,6 +85,32 @@ describe('CliRunner', () => {
     expect(Object.keys(mcp.mcpServers).sort()).toEqual(['factory', 'jira']);
     expect(mcp.mcpServers.jira).toEqual({ type: 'stdio', command: 'jira-mcp', args: [] });
     expect(mcp.mcpServers.factory.env.FACTORY_SESSION).toBe('s1');
+  });
+
+  it('starts every project MCP server, agentation included (no block list)', async () => {
+    const argvFile = join(tmpDir(), 'argv.jsonl');
+    const cwd = tmpDir();
+    writeFileSync(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { agentation: { command: 'a' } } }));
+    const r = runner({ turns: [{ match: 'hi', steps: [{ text: 'hello' }] }] }, { FAKE_CLAUDE_ARGV_FILE: argvFile }, 'inline');
+    const h = r.start({ sessionId: 's1', cwd, prompt: { text: 'hi' } });
+    await collect(h, (_e, all) => turns(all) === 1);
+    await h.stop();
+    const argv: string[] = JSON.parse(readFileSync(argvFile, 'utf8').trim());
+    expect(Object.keys(JSON.parse(argv[argv.indexOf('--mcp-config') + 1]).mcpServers).sort()).toEqual(['agentation', 'factory']);
+  });
+
+  it('adds ~/.claude.json user servers to --mcp-config', async () => {
+    const argvFile = join(tmpDir(), 'argv.jsonl');
+    const cwd = tmpDir();
+    writeFileSync(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { p: { command: 'p' } } }));
+    const claudeJson = join(tmpDir(), '.claude.json');
+    writeFileSync(claudeJson, JSON.stringify({ mcpServers: { g: { command: 'g' } } }));
+    const r = runner({ turns: [{ match: 'hi', steps: [{ text: 'hello' }] }] }, { FAKE_CLAUDE_ARGV_FILE: argvFile }, 'inline', { claudeJson });
+    const h = r.start({ sessionId: 's1', cwd, prompt: { text: 'hi' } });
+    await collect(h, (_e, all) => turns(all) === 1);
+    await h.stop();
+    const argv: string[] = JSON.parse(readFileSync(argvFile, 'utf8').trim());
+    expect(Object.keys(JSON.parse(argv[argv.indexOf('--mcp-config') + 1]).mcpServers).sort()).toEqual(['factory', 'g', 'p']);
   });
 
   it('interrupts a long turn and the process stays usable', async () => {
@@ -317,15 +360,15 @@ describe('CliRunner', () => {
     const cwd = tmpDir();
     mkdirSync(join(cwd, '.claude'));
     writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ env: {
-      MY_MCP_TOKEN: 'tok', AF_SHARED: 'project', CLAUDE_CONFIG_DIR: '/evil', MCP_TOOL_TIMEOUT: '1' } }));
-    const r = runner({ turns: [] }, { FAKE_CLAUDE_ENV_FILE: envFile, FAKE_CLAUDE_ENV_KEYS: 'MY_MCP_TOKEN,AF_SHARED,MCP_TOOL_TIMEOUT', AF_SHARED: 'shell' });
+      PM_MCP_TOKEN: 'tok', AF_SHARED: 'project', CLAUDE_CONFIG_DIR: '/evil', MCP_TOOL_TIMEOUT: '1' } }));
+    const r = runner({ turns: [] }, { FAKE_CLAUDE_ENV_FILE: envFile, FAKE_CLAUDE_ENV_KEYS: 'PM_MCP_TOKEN,AF_SHARED,MCP_TOOL_TIMEOUT', AF_SHARED: 'shell' });
     try {
       const a = r.start({ sessionId: 'sA', cwd, prompt: { text: 'hi' }, configDir: '/acc/one' });
       await collect(a, (_e, all) => turns(all) === 1); await a.stop();
       const b = r.start({ sessionId: 'sB', cwd, prompt: { text: 'hi' }, configDir: null });
       await collect(b, (_e, all) => turns(all) === 1); await b.stop();
       const rows = readFileSync(envFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-      const env = { MY_MCP_TOKEN: 'tok', AF_SHARED: 'project', MCP_TOOL_TIMEOUT: '86400000' };
+      const env = { PM_MCP_TOKEN: 'tok', AF_SHARED: 'project', MCP_TOOL_TIMEOUT: '86400000' };
       expect(rows).toEqual([{ session: 'sA', configDir: '/acc/one', env }, { session: 'sB', configDir: null, env }]);
     } finally {
       for (const k of ['FAKE_CLAUDE_ENV_FILE', 'FAKE_CLAUDE_ENV_KEYS', 'AF_SHARED']) delete process.env[k];

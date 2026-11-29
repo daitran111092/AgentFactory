@@ -8,8 +8,8 @@ const AT = '2026-10-01T09:00:00Z';
 function setup() {
   const repo = new Repo(openDb(':memory:'), () => AT);
   const p = repo.upsertProject('/r');
-  const s: SessionDTO = { id: 's1', projectId: p.id, cwd: '/r', claudeSessionId: null, runner: 'cli', state: 'idle', title: 't',
-    tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null,
+  const s: SessionDTO = { id: 's1', projectId: p.id, sliceId: null, cwd: '/r', claudeSessionId: null, runner: 'cli', state: 'idle', title: 't',
+    tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false,
     createdAt: AT, updatedAt: AT };
   repo.insertSession(s);
   return repo;

@@ -3,7 +3,7 @@
 // cycling, the ExitPlanMode approval card, and a suspended session resuming with settings chosen while closed.
 import { test, expect, type Page } from '@playwright/test';
 import { showSidebar } from './helpers/sidebar.ts';
-import { token } from './helpers/api.ts';
+import { token } from './helpers/m3.ts';
 import { argvFor, controlsFor, flag, sessionByTitle } from './helpers/controls.ts';
 
 const project = () => process.env.E2E_PROJECT!;
@@ -11,7 +11,13 @@ const project = () => process.env.E2E_PROJECT!;
 async function openApp(page: Page) {
   await page.goto(`/?token=${token()}`);
   await showSidebar(page);
-  await expect(page.getByText('Đã kết nối')).toBeVisible();
+  await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');
+  // A fresh browser context has no persisted nav mode, so once any project already exists
+  // (m1.spec.ts shares this same project() root and typically runs first) the app defaults to
+  // Bản đồ instead of Chat (spec §2.7: "≥ 1 visible project ⇒ map"). The removed top "+ Session
+  // mới" button used to force Chat mode as a side effect of dispatch's chat() helper; forcing it
+  // here restores that for these chat-only tests (mode-chat is a harmless no-op if already on).
+  await page.getByTestId('mode-chat').click();
 }
 async function startSession(page: Page, text: string, opts: { mode?: string; effort?: string } = {}) {
   // A fresh page load already lands on the "Session mới" composer (App.tsx's initial view
@@ -47,7 +53,8 @@ test('a session started in Lập kế hoạch + effort high runs claude with tho
   await expect(sideLabel(page, 'controls: start in plan')).toHaveAttribute('title', 'kế hoạch');
   // Back to the "Session mới" composer: the per-project "+ Session" button now covers what the
   // removed top-level "new-session" button used to (646fc6f). Scoped to this test's own project
-  // node — other spec files sharing the same daemon/data dir add their own projects, so an unscoped "+ Session" role lookup is ambiguous once the full suite runs together.
+  // node — other spec files sharing the same daemon/data dir (m2, m3-map) add their own projects,
+  // so an unscoped "+ Session" role lookup is ambiguous once the full suite runs together.
   const projectNode = page.locator('.project-node').filter({ hasText: project().split('/').pop()! });
   await projectNode.getByRole('button', { name: '+ Session' }).click();
   await expect(page.getByTestId('new-mode-select')).toHaveValue('plan');
@@ -124,7 +131,7 @@ test('a suspended session resumes with the mode and effort chosen while it was c
   await expect(page.getByText('echo: controls: resume later')).toBeVisible();
   const { id } = await sessionByTitle(request, 'controls: resume later');
   await page.getByTestId('close-button').click();
-  await expect(page.getByTestId('chat-state')).toHaveText('Tạm ngưng');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'suspended');
   await page.getByTestId('mode-select').selectOption('auto');
   await expect(page.getByTestId('mode-select')).toHaveValue('auto');
   await page.getByTestId('effort-select').selectOption('max');

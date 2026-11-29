@@ -1,0 +1,17 @@
+{
+ "note": "Bash commands (shape of real ones, contents replaced) that wrote only outside the repo (Claude memory files) or the backlog.",
+ "A": {
+  "session": "s-a",
+  "seq": 15817,
+  "cwd": "/Users/me/Projects/Tools/Project Tracker",
+  "shell": "/Users/me/Projects/Tools/Project Tracker/.claude/worktrees/agent-1",
+  "command": "cd \"/Users/me/Projects/Tools/Project Tracker\" && git branch --list 'tmp/*'; python3 - <<'EOF'\np='.backlogs/main.md'; s=open(p).read()\ndone='- TASK-107 · TASK-132 → PR #61 merged\\n'\ns=s.replace('## ✅ Done\\n','## ✅ Done\\n\\n'+done,1)\nopen(p,'w').write(s)\nM='/Users/me/.agent-factory/accounts/acc-1/projects/-Users-me-Projects-Tools-Project-Tracker/memory/'\nimport os\nfor f,old,new in [('MEMORY.md','old line','new line'),('project_status.md','old note','new note')]:\n    q=M+f\n    if os.path.exists(q):\n        t=open(q).read(); print(f, old in t); open(q,'w').write(t.replace(old,new,1))\nEOF\nsed -n '7,14p' .backlogs/main.md | cut -c1-160"
+ },
+ "B": {
+  "session": "s-b",
+  "seq": 16033,
+  "cwd": "/Users/me/Projects/Playground",
+  "shell": "/Users/me/Projects/Playground/agent-factory",
+  "command": "cd /Users/me/.agent-factory/accounts/acc-1/projects/-Users-me-Projects-Playground/memory 2>/dev/null && sed -i '' 's#^- \\[Agent Factory work units\\].*#- [Agent Factory work units](agent-factory-work-units-status.md) — released#' MEMORY.md && python3 - <<'EOF'\np='agent-factory-work-units-status.md'\ns=open(p).read()\ns+=\"\\n\\nUpdate: released.\\n\"\nopen(p,'w').write(s)\nEOF\nls | head -3"
+ }
+}

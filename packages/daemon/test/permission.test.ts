@@ -13,8 +13,8 @@ beforeEach(() => {
   repo = new Repo(openDb(':memory:')); broker = new Broker(repo, new EventBus(repo)); waiting = [];
   cwd = mkdtempSync(join(tmpdir(), 'af-perm-'));
   const p = repo.upsertProject(cwd);
-  repo.insertSession({ id: 's', projectId: p.id, cwd, claudeSessionId: null, runner: 'cli', state: 'running', title: 't',
-    tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, createdAt: 'x', updatedAt: 'x' });
+  repo.insertSession({ id: 's', projectId: p.id, sliceId: null, cwd, claudeSessionId: null, runner: 'cli', state: 'running', title: 't',
+    tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null, permissionMode: 'default', effort: null, favorite: false, needsReview: false, accountId: null, vendor: 'claude', accountPinned: false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null, parentId: null, following: false, familyColor: null, inReview: false, createdAt: 'x', updatedAt: 'x' });
   svc = new PermissionService({ repo, broker, onWaiting: (s, w) => waiting.push([s, w]), agentRefOf: () => 'sub:task1' });
 });
 const next = () => broker.pending()[0];
@@ -45,11 +45,32 @@ describe('PermissionService', () => {
     expect(existsSync(join(cwd, '.claude', 'settings.local.json'))).toBe(true);
   });
 
+  it('factory MCP tools are allowed without a prompt', async () => {
+    await expect(svc.handle({ sessionId: 's', toolName: 'mcp__factory__step', input: { step: 'build' }, toolUseId: 'r1' }))
+      .resolves.toEqual({ behavior: 'allow', updatedInput: { step: 'build' } });
+    expect(broker.pending()).toHaveLength(0);
+    expect(waiting).toEqual([]);
+  });
+
   it('denies unknown sessions and expired interactions', async () => {
     await expect(svc.handle({ sessionId: 'nope', toolName: 'Bash', input: {}, toolUseId: null })).resolves.toMatchObject({ behavior: 'deny' });
     const p = svc.handle({ sessionId: 's', toolName: 'Bash', input: {}, toolUseId: null });
     await Promise.resolve();
     broker.cancelForSession('s');
     await expect(p).resolves.toEqual({ behavior: 'deny', message: 'The session was stopped before the user answered.' });
+  });
+
+  it('ask() returns the raw answer, null when stopped / aborted / unknown, and never writes rules', async () => {
+    const p = svc.ask({ sessionId: 's', toolName: 'Bash', input: { command: 'pnpm test' }, toolUseId: 't' });
+    await Promise.resolve();
+    broker.answer(next().id, { kind: 'permission', decision: 'allow_always' });
+    await expect(p).resolves.toEqual({ kind: 'permission', decision: 'allow_always' });
+    expect(existsSync(join(cwd, '.claude', 'settings.local.json'))).toBe(false);
+    const ac = new AbortController();
+    const q = svc.ask({ sessionId: 's', toolName: 'Bash', input: {}, toolUseId: 'u' }, ac.signal);
+    await Promise.resolve();
+    ac.abort();
+    await expect(q).resolves.toBeNull();
+    await expect(svc.ask({ sessionId: 'nope', toolName: 'Bash', input: {}, toolUseId: null })).resolves.toBeNull();
   });
 });

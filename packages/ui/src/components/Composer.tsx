@@ -1,12 +1,12 @@
-import { useState, useRef, useEffect, useLayoutEffect, type ClipboardEvent, type KeyboardEvent } from 'react';
-import type { ImageInput, UserInput } from '@af/shared';
-import { clearChat } from '../state/reduce.ts';
-import { store, useStore } from '../state/store.ts';
+import { useState, useRef, useEffect, useLayoutEffect, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import type { ImageInput, UserInput, Vendor } from '@af/shared';
+import { Api, ApiError } from '../api.ts';
 import { loadDraft, onFillComposer, saveDraft } from '../state/draft.ts';
 
 type Pasted = ImageInput & { preview: string };
 const MAX_IMAGES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
+const CLEAR_BUSY = 'Đang chạy — chờ xong rồi /clear';
 
 interface SlashCommand {
   name: string;
@@ -14,9 +14,14 @@ interface SlashCommand {
 }
 
 const SLASH_COMMANDS: SlashCommand[] = [
-  { name: '/clear', description: 'Xoá lịch sử hội thoại trên màn hình (không xoá server)' },
+  { name: '/clear', description: 'Xoá ngữ cảnh Claude (giữ tin nhắn cũ)' },
   { name: '/compact', description: 'Nén ngữ cảnh để tiết kiệm token (Claude CLI xử lý)' },
 ];
+
+export const COMPOSER_PLACEHOLDER: Record<Vendor, string> = {
+  claude: 'Nhập yêu cầu cho Claude… (Enter để gửi, Shift+Enter xuống dòng)',
+  codex: 'Nhập yêu cầu cho Codex… (Enter để gửi, Shift+Enter xuống dòng)',
+};
 
 interface Props {
   placeholder?: string;
@@ -25,11 +30,15 @@ interface Props {
   autoFocus?: boolean;
   /** Shift+Tab inside the textarea (chat only: cycles the permission mode). Plain Tab is never intercepted. */
   onShiftTab?: () => void;
-  /** Session ID — required for /clear command to work. */
+  /** Session ID — required for /clear (resets the Claude context on the daemon). */
   sessionId?: string;
+  /** Shown left of the send button (chat: permission mode + effort). */
+  controls?: ReactNode;
+  /** `/clear` and `/compact` (Claude only: a Codex session answers 400 for them). Default true. */
+  slashCommands?: boolean;
 }
 
-export function Composer({ placeholder = 'Nhập yêu cầu cho Claude… (Enter để gửi, Shift+Enter xuống dòng)', submitLabel = 'Gửi', onSubmit, autoFocus, onShiftTab, sessionId }: Props) {
+export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabel = 'Gửi', onSubmit, autoFocus, onShiftTab, sessionId, controls, slashCommands = true }: Props) {
   // A session's composer starts from its saved draft and keeps it up to date, so switching away
   // (ChatView remounts per session) and coming back finds the prompt where you left it.
   const [text, setText] = useState(() => (sessionId ? loadDraft(sessionId).text : ''));
@@ -74,10 +83,8 @@ export function Composer({ placeholder = 'Nhập yêu cầu cho Claude… (Enter
     });
   }, [sessionId]);
 
-  const lastSeq = useStore((s) => s.lastSeq);
-
   // Filter slash command hints based on current text
-  const filteredCommands = text.startsWith('/')
+  const filteredCommands = slashCommands && text.startsWith('/')
     ? SLASH_COMMANDS.filter((c) => c.name.startsWith(text.trim()))
     : [];
 
@@ -103,7 +110,7 @@ export function Composer({ placeholder = 'Nhập yêu cầu cho Claude… (Enter
     setText(newText);
     // Open the hint whenever the text starts with "/" and there are matches;
     // close it when text no longer matches any command.
-    const matches = newText.startsWith('/')
+    const matches = slashCommands && newText.startsWith('/')
       ? SLASH_COMMANDS.filter((c) => c.name.startsWith(newText.trim()))
       : [];
     if (matches.length > 0) {
@@ -131,16 +138,18 @@ export function Composer({ placeholder = 'Nhập yêu cầu cho Claude… (Enter
     const trimmed = text.trim();
     setShowHint(false);
 
-    if (trimmed === '/clear') {
-      // Client-side only: dispatch clearChat action
-      if (sessionId) {
-        store.set((s) => clearChat(s, sessionId, lastSeq));
-      }
-      setText('');
+    if (slashCommands && trimmed === '/clear') {
+      if (!sessionId) { setText(''); return; }
+      if (busy) return;
+      // The daemon resets the conversation; the transcript gets a divider from session.cleared.
+      setBusy(true); setError(null);
+      try { await Api.clearSession(sessionId); setText(''); }
+      catch (e) { setError(e instanceof ApiError && e.status === 409 ? CLEAR_BUSY : (e as Error).message || 'Không xoá được ngữ cảnh. Thử lại.'); }
+      finally { setBusy(false); }
       return;
     }
 
-    if (trimmed === '/compact') {
+    if (slashCommands && trimmed === '/compact') {
       // Send verbatim as normal user message — Claude CLI handles /compact
       await run(onSubmit);
       return;
@@ -224,6 +233,7 @@ export function Composer({ placeholder = 'Nhập yêu cầu cho Claude… (Enter
       <div className="composer-row">
         <span className="hint">Dán ảnh bằng ⌘V · tối đa {MAX_IMAGES} ảnh{onShiftTab ? ' · Shift+Tab: đổi chế độ' : ''}</span>
         {error && <span className="error">{error}</span>}
+        {controls}
         <button type="button" className="btn primary" data-testid="composer-send" disabled={empty || busy} onClick={() => void handleSubmit()}>{busy ? 'Đang gửi…' : submitLabel}</button>
       </div>
     </div>

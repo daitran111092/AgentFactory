@@ -3,25 +3,25 @@ import { connect } from './state/connection.ts';
 import { Api, setToken, tokenFromInput } from './api.ts';
 import { store, useStore } from './state/store.ts';
 import { pushNotice } from './state/reduce.ts';
-import { nav, useNav, type Mode } from './state/nav.ts';
+import { nav, resolveMode, useNav, type Mode } from './state/nav.ts';
+import { RightColumn } from './components/RightColumn.tsx';
 import { Sidebar, type SidebarAction } from './components/Sidebar.tsx';
 import { ChatView } from './components/ChatView.tsx';
 import { NewSession } from './components/NewSession.tsx';
-import { EnableNotifications } from './components/EnableNotifications.tsx';
 import { McpStatus } from './components/McpStatus.tsx';
 import { AddProjectDialog } from './components/AddProjectDialog.tsx';
 import { AccountsDialog } from './components/AccountsDialog.tsx';
 import { Notices } from './components/Notices.tsx';
+import { TerminalPanel } from './components/TerminalPanel.tsx';
 import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
-import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
+import { ResizeHandle, loadSidebarWidth } from './components/ResizeHandle.tsx';
 import { FilesPane } from './files/FilesPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
 import { ThemePicker } from './themes/ThemePicker.tsx';
 import { requestQuickOpen } from './files/quickOpen.ts';
-
-const FILES_W_KEY = 'af.filesPanelWidth';
-const FILES_W = { def: 420, min: 280, max: 900 };
+import { sessionFromHash } from './deeplink.ts';
+import { resyncPresence, setPresenceSession, startPresence } from './state/presence.ts';
 
 type View = { kind: 'session'; id: string } | { kind: 'new'; root?: string };
 
@@ -29,20 +29,18 @@ export function App() {
   const connected = useStore((s) => s.connected);
   const authFailed = useStore((s) => s.authFailed);
   const state = useStore((s) => s);
-  const mode = useNav((n) => n.mode);
+  const navState = useNav((n) => n);
   const [view, setView] = useState<View>({ kind: 'new' });
   const [attempt, setAttempt] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [addProjectOpen, setAddProjectOpen] = useState(false);
-  const [filesOpen, setFilesOpen] = useState(false);
-  const [filesW, setFilesW] = useState(() => loadWidth(FILES_W_KEY, FILES_W.def, FILES_W.min, FILES_W.max));
-  const filesPanelEl = useRef<HTMLDivElement>(null);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   const [sidebarW, setSidebarW] = useState(loadSidebarWidth);
   // Session panel: a 36px rail by default (spec #2) — like the Worktree column, not remembered across reloads.
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sideCol = sidebarOpen ? `${sidebarW}px` : '36px';
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
-  // hand focus to the one that replaced it.
+  // hand focus to the one that replaced it, or the next Tab falls through to the mode toggle.
   const sideToggleRef = useRef<HTMLButtonElement>(null);
   const sideToggled = useRef(false);
   // Hover peek (collapsed only): the panel slides over the content as an overlay; the grid column stays 36px.
@@ -91,31 +89,50 @@ export function App() {
     sideToggleRef.current?.focus();
   }, [sidebarOpen]);
   const interactions = useStore((s) => s.interactions);
-  const pendingCount = Object.keys(interactions).length;
-  const waiting = useMemo(() => waitingOnRail(state), [state.sessions, state.interactions]);
+  // Only questions that can be opened count (session-less gates have no ❓ target); same rule as openPending.
+  const askers = useMemo(() => Object.values(interactions).filter((i) => i.sessionId && state.sessions[i.sessionId]), [interactions, state.sessions]);
+  const pendingCount = askers.length;
+  const waiting = useMemo(() => waitingOnRail(state), [state.sessions, state.lines, state.interactions]);
   useEffect(() => connect(notifyOnEvent), [attempt]);
   useEffect(() => { document.title = pendingTitle(pendingCount); }, [pendingCount]);
 
+  const mode: Mode = resolveMode(navState);
   const setMode = (m: Mode) => nav.set((n) => (n.mode === m ? n : { ...n, mode: m }));
   const chat = (v: View) => { setView(v); setMode('chat'); };
   const open = (id: string) => chat({ kind: 'session', id });
-  // Topbar ❓: the only cue for questions from other sessions while the Session panel is hidden. Oldest asking session first.
+  // `#session=<id>` deep link (Ignition's notch). Held until the session arrives over the socket, then the hash is
+  // cleared so the same link fired again still raises `hashchange`.
+  const [linked, setLinked] = useState(() => sessionFromHash(location.hash));
+  useEffect(() => {
+    const onHash = () => setLinked(sessionFromHash(location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    if (!linked || !state.sessions[linked]) return;
+    open(linked);
+    setLinked(null);
+    history.replaceState(null, '', location.pathname + location.search);
+  }, [linked, state.sessions]);
+  // Topbar ❓: the only cue for questions from other sessions (Chat mode, Session panel hidden). Opens the
+  // session that has been asking longest; interactions without a session are ignored.
   const openPending = () => {
-    const asker = Object.values(interactions)
-      .filter((i) => i.sessionId && state.sessions[i.sessionId])
+    const asker = [...askers]
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
     if (asker?.sessionId) open(asker.sessionId);
   };
 
   // Ctrl/Cmd+P: Quick Open (spec). Capture phase so Monaco / the tree can't swallow it, and it works from
-  // any field; preventDefault keeps the browser's print dialog away. Chat ⇒ the 📁 panel.
-  // While another dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex).
+  // any field; preventDefault keeps the browser's print dialog away. Chat switches to File mode first.
+  // Ctrl+P inside the terminal is left to the shell (history-prev); Cmd+P there still opens the box. While another
+  // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== 'p') return;
+      if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
       e.preventDefault();
       if (addProjectOpen || accountsOpen || document.querySelector('[role="dialog"]:not(.fs-qo)')) return;
-      if (nav.get().mode === 'chat') setFilesOpen(true);
+      if (resolveMode(nav.get()) === 'chat') nav.set((n) => ({ ...n, mode: 'files' }));
       requestQuickOpen();
     };
     window.addEventListener('keydown', onKey, { capture: true });
@@ -150,44 +167,73 @@ export function App() {
     if (view.kind === 'session' && !state.sessions[view.id]) setView({ kind: 'new' });
   }, [view, state.sessions]);
 
-  // The session whose files the File mode / 📁 panel show.
+  // The session whose files File mode shows.
   const viewSession = view.kind === 'session' ? view.id : null;
-  const filesPanel = mode === 'chat' && filesOpen;
+  // Presence (docs/ui-presence.md): the session being worked with = the one open in Chat mode.
+  const presenceSession = mode === 'chat' ? viewSession : null;
+  useEffect(() => startPresence(), []);
+  useEffect(() => { setPresenceSession(presenceSession); }, [presenceSession]);
+  useEffect(() => { if (connected) resyncPresence(); }, [connected]);
+  // A Mark Done session goes to Archived once the user leaves it (opens another session / view).
+  const leftSession = useRef<string | null>(null);
+  useEffect(() => {
+    const left = leftSession.current;
+    leftSession.current = viewSession;
+    const s = left && left !== viewSession ? store.get().sessions[left] : undefined;
+    if (s && s.state === 'done' && s.archivedAt === null) Api.patchSession(s.id, { archived: true }).catch(() => {});
+  }, [viewSession]);
+  const rightCol = mode === 'chat';
+
+  // Default cwd for the terminal: project root of the current session/view when we have one,
+  // otherwise empty (the daemon falls back to its own cwd). Does not force-override once the
+  // panel is open — TerminalPanel only picks this up while idle.
+  const terminalCwd = (() => {
+    if (view.kind === 'session') {
+      const projectId = state.sessions[view.id]?.projectId;
+      return (projectId && state.projects[projectId]?.root) || '';
+    }
+    if (view.kind === 'new' && view.root) return view.root;
+    return '';
+  })();
 
   return (
     <>
     <ThemeDecor />
-    <div className="app">
+    <div className={`app${terminalOpen ? ' has-terminal' : ''}`}>
       <header className="topbar">
-        <b className="brand">Agent Factory</b>
+        {/* Both labels share one grid cell so the brand keeps the wider one's width and Chat/File never shift. */}
+        <b className={`brand ${connected ? 'on' : 'off'}`} data-testid="brand" data-conn={connected ? 'on' : 'off'}
+          title={connected ? undefined : authFailed ? 'Mã truy cập không còn hợp lệ' : 'Mất kết nối, đang thử lại…'}>
+          <span className="brand-name" aria-hidden={!connected}>Agent Factory</span>
+          <span className="brand-wait" aria-hidden={connected}>Connecting<span className="dots"><i>.</i><i>.</i><i>.</i></span></span>
+        </b>
         <div className="mode-toggle" role="group" aria-label="Chế độ vùng chính">
           <button type="button" data-testid="mode-chat" aria-pressed={mode === 'chat'} className={mode === 'chat' ? 'on' : ''} onClick={() => setMode('chat')}>Chat</button>
           <button type="button" data-testid="mode-files" aria-pressed={mode === 'files'} className={mode === 'files' ? 'on' : ''} onClick={() => setMode('files')}>File</button>
         </div>
-        <McpStatus servers={(mode === 'chat' && view.kind === 'session' && state.mcp[view.id]) || []} />
+        <button
+          type="button"
+          className={`btn ghost terminal-toggle ${terminalOpen ? 'on' : ''}`}
+          data-testid="terminal-toggle"
+          aria-pressed={terminalOpen}
+          aria-label="Terminal"
+          onClick={() => setTerminalOpen((v) => !v)}
+          title="Terminal (bottom panel)"
+        >
+          ▸_
+        </button>
+        <span className="topbar-spacer" />
+        <McpStatus servers={(mode === 'chat' && view.kind === 'session' && state.mcp[view.id]) || []}
+          sessionId={mode === 'chat' && view.kind === 'session' ? view.id : undefined} logins={state.mcpLogins} />
         {pendingCount > 0 && (
           <button type="button" className="btn ghost pending-open" data-testid="pending-open"
             aria-label={`${pendingCount} câu hỏi đang chờ`} onClick={openPending}>❓ {pendingCount}</button>
         )}
         <ThemePicker />
-        <EnableNotifications />
-        <button
-          type="button"
-          className={`btn ghost files-toggle ${filesPanel ? 'on' : ''}`}
-          data-testid="files-toggle"
-          aria-pressed={filesPanel}
-          disabled={mode !== 'chat'}
-          onClick={() => setFilesOpen((v) => !v)}
-          title="File (cột phải, chỉ ở Chat)"
-        >
-          📁 File
-        </button>
-        <span className={`conn ${connected ? 'on' : 'off'}`}>{connected ? 'Đã kết nối' : authFailed ? 'Mã truy cập không còn hợp lệ' : 'Mất kết nối, đang thử lại…'}</span>
       </header>
       <Notices />
       {authFailed && <Reauth onToken={(t) => { setToken(t); store.set((s) => ({ ...s, authFailed: false })); setAttempt((n) => n + 1); }} />}
-      {/* A third column: the 📁 panel in Chat. */}
-      <div className="layout" style={{ gridTemplateColumns: filesPanel ? `${sideCol} minmax(0, 1fr) ${filesW}px` : `${sideCol} minmax(0, 1fr)` }}>
+      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) 280px` : `${sideCol} minmax(0, 1fr)` }}>
         <div className={`sidebar-wrap${sidebarOpen ? '' : ' closed'}`}>
           {sidebarOpen ? (
             <>
@@ -195,7 +241,6 @@ export function App() {
                 state={state}
                 dispatch={dispatch}
                 current={mode === 'chat' && view.kind === 'session' ? view.id : null}
-                onManageAccounts={() => setAccountsOpen(true)}
                 onAddProject={() => setAddProjectOpen(true)}
                 onHide={() => toggleSidebar(false)}
                 toggleRef={sideToggleRef}
@@ -206,11 +251,11 @@ export function App() {
             <div className="side-rail" onMouseEnter={enterPeekZone} onMouseLeave={leavePeekZone}>
               <button ref={peek === 'off' ? sideToggleRef : undefined} type="button" className="ghost-icon" data-testid={peek === 'off' ? 'sidebar-toggle' : 'rail-toggle'}
                 aria-expanded={false} aria-controls="sidebar" aria-label="Hiện Session" onClick={() => toggleSidebar(true)}>»</button>
-              {waiting && (
-                <button type="button" className="ghost-icon rail-wait" data-testid="rail-ask" title={waiting.titles.join(', ')}
-                  aria-label={`Câu hỏi chờ: ${waiting.titles.join(', ')}`}
-                  onClick={() => { suppressPeek.current = true; clearPeekTimer(); open(waiting.oldest); }}>💬</button>
-              )}
+              {([['wave', '👋', 'Chờ bạn', waiting.wave], ['ask', '💬', 'Câu hỏi chờ', waiting.ask]] as const).map(([k, icon, label, w]) => w && (
+                <button key={k} type="button" className="ghost-icon rail-wait" data-testid={`rail-${k}`} title={w.titles.join(', ')}
+                  aria-label={`${label}: ${w.titles.join(', ')}`}
+                  onClick={() => { suppressPeek.current = true; clearPeekTimer(); open(w.oldest); }}>{icon}</button>
+              ))}
             </div>
           )}
         </div>
@@ -222,7 +267,6 @@ export function App() {
               state={state}
               dispatch={dispatch}
               current={mode === 'chat' && view.kind === 'session' ? view.id : null}
-              onManageAccounts={() => setAccountsOpen(true)}
               onAddProject={() => setAddProjectOpen(true)}
               onHide={() => toggleSidebar(true)}
               toggleRef={sideToggleRef}
@@ -235,17 +279,12 @@ export function App() {
             <FilesPane sessionId={viewSession} variant="full" />
           ) : (
             <>
-              {view.kind === 'session' && <ChatView key={view.id} sessionId={view.id} />}
+              {view.kind === 'session' && <ChatView key={view.id} sessionId={view.id} onOpenSession={open} />}
               {view.kind === 'new' && <NewSession key={view.root ?? ''} onCreated={open} preset={{ root: view.root }} />}
             </>
           )}
         </main>
-        {filesPanel && (
-          <div className="files-side" ref={filesPanelEl}>
-            <FilesPane sessionId={viewSession} variant="panel" />
-            <ResizeHandle onResize={setFilesW} target={() => filesPanelEl.current} edge="left" min={FILES_W.min} max={FILES_W.max} storageKey={FILES_W_KEY} />
-          </div>
-        )}
+        {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)} />}
       </div>
       <AddProjectDialog
         open={addProjectOpen}
@@ -253,6 +292,7 @@ export function App() {
         onAdded={(project) => store.set((s) => ({ ...s, projects: { ...s.projects, [project.id]: project } }))}
       />
       <AccountsDialog open={accountsOpen} onClose={() => setAccountsOpen(false)} accounts={state.accounts} activeAccountId={state.settings?.activeAccountId ?? null} />
+      <TerminalPanel open={terminalOpen} cwd={terminalCwd} onClose={() => setTerminalOpen(false)} />
     </div>
     </>
   );

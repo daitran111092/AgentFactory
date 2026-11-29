@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { bootout, bootstrap, isInstalled } from './service-lib.mjs';
 
 export const STABLE_PORT = 4870;
 export const stableHome = () => process.env.FACTORY_DATA_DIR ?? join(homedir(), '.agent-factory');
@@ -60,11 +61,21 @@ export function listenerPid(port) {
 }
 
 /**
- * SIGTERM the stable daemon only if it is verified to be factoryd; waits up to 10 s for it to exit.
+ * SIGTERM the stable daemon only if it is verified to be factoryd; waits up to 10 s for it to exit, else throws.
  * Falls back to whoever listens on the port when daemon.lock is gone: a daemon that lost its lock file (a second
  * instance judged it stale, then freed it on EADDRINUSE) still holds the port, and the new one could never start.
  */
-export async function stopStable(home, port = STABLE_PORT) {
+export async function stopStable(home, port = STABLE_PORT, { service = { isInstalled, bootout }, waitMs = 10_000 } = {}) {
+  if (service.isInstalled()) {                       // launchd owns the daemon: a plain SIGTERM would just be restarted
+    console.log('Dừng dịch vụ launchd…');
+    try { service.bootout(); } catch (e) {
+      // Only "not loaded" is expected; anything else is worth seeing.
+      if (!(e?.status === 3 || /No such process|Could not find|not found/i.test(`${e?.stderr ?? ''}${e?.message ?? ''}`))) console.warn(`launchctl bootout: ${e?.message}`);
+    }
+    for (let i = 0; i < 50 && await isFactoryd(port); i++) await sleep(200);
+    // A daemon launchd does not own (started by hand before the service was installed) still holds the port: stop it below.
+    if (!(await isFactoryd(port))) return true;
+  }
   let cur = await runningStable(home);
   if (!cur && await isFactoryd(port)) {
     const pid = listenerPid(port);
@@ -72,8 +83,10 @@ export async function stopStable(home, port = STABLE_PORT) {
   }
   if (!cur) return false;
   console.log(`Dừng daemon stable cũ (pid ${cur.pid})…`);
-  try { process.kill(cur.pid, 'SIGTERM'); } catch { return true; }
-  for (let i = 0; i < 50 && alive(cur.pid); i++) await sleep(200);
+  try { process.kill(cur.pid, 'SIGTERM'); } catch { /* already gone */ }
+  for (let i = 0; i < waitMs / 200 && alive(cur.pid); i++) await sleep(200);
+  // Still up: returning true would let awaitStable / the readiness check accept the old daemon as the new one.
+  if (alive(cur.pid) || await isFactoryd(port)) throw new Error(`Daemon stable cũ (pid ${cur.pid}) chưa dừng sau SIGTERM — dừng nó bằng tay rồi chạy lại.`);
   return true;
 }
 
@@ -90,11 +103,26 @@ export function openPrivateLog(file) {
   return fd;
 }
 
+/** Polls until the launchd-run daemon is up (lock pid alive + answers like factoryd); resolves with its URL. */
+export async function awaitStable(home, port = STABLE_PORT, { isUp = isFactoryd, timeoutMs = 60_000, pollMs = 200 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const lock = readLockFile(join(home, 'daemon.lock'));
+    if (lock && alive(lock.pid) && (await isUp(port))) return urlFor(home, port);
+    await sleep(pollMs);
+  } while (Date.now() < deadline);
+  throw new Error(`Daemon stable không sẵn sàng; xem ${join(home, 'daemon.log')}`);
+}
+
 /** Starts the stable daemon from `app` (detached, scrubbed env, log to daemon.log); resolves with its URL once it answers. */
-export async function startStable(home, app, port = STABLE_PORT) {
+export async function startStable(home, app, port = STABLE_PORT, { service = { isInstalled, bootstrap } } = {}) {
+  const logFile = join(home, 'daemon.log');
+  if (service.isInstalled()) {                       // launchd runs it (log: daemon.log via the plist); just load + wait
+    service.bootstrap();
+    return awaitStable(home, port);
+  }
   // Otherwise the old daemon answers the readiness check below while the new one dies of EADDRINUSE: a fake success.
   if (await isFactoryd(port)) throw new Error(`Cổng ${port} vẫn do một daemon khác giữ (pid ${listenerPid(port) ?? '?'}) — dừng nó trước.`);
-  const logFile = join(home, 'daemon.log');
   const log = openPrivateLog(logFile);
   const child = spawn(process.execPath, ['--import', 'tsx', 'packages/daemon/src/main.ts'], {
     cwd: app, detached: true, stdio: ['ignore', log, log], env: stableEnv(process.env, { home, app }),

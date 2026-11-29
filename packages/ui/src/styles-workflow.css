@@ -1,0 +1,179 @@
+.wf-chip { margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid #3a4660; color: #7b89a8; white-space: nowrap; cursor: pointer; }
+.wf-chip.run { border-color: #60A5FA; color: #60A5FA; }
+.wf-chip.done { border-color: #4ADE80; color: #4ADE80; }
+.wf-view { position: relative; }
+.wf-view .wf-panel { position: absolute; top: 56px; right: 12px; width: 340px; max-height: calc(100% - 120px); overflow: auto; z-index: 3; }
+.wf-hud { display: flex; gap: 10px; align-items: center; flex: none; margin-left: auto; padding-left: 8px; font: 13px var(--font-body); color: var(--text); }
+/* Workflow: crumbs, 2D/3D, step chain and the summary on one row; the chain shrinks (and scrolls) before anything wraps. */
+.wf-view .map-crumbs { right: 12px; max-width: none; flex-wrap: nowrap; }
+.wf-view .map-crumbs > * { flex: none; white-space: nowrap; }
+.wf-view .map-crumbs > .wf-crumb { flex: 0 1 auto; }
+.wf-view .map-crumbs > .wf-chain { flex: 0 1 auto; }
+/* Inside the crumbs: keep the HUD's own colours and the 👋 pill shape (not the crumb span / button look). */
+.map-crumbs .wf-hud > span:not(.wf-badge) { color: var(--text); }
+.map-crumbs .wf-hud .wf-badge { color: #7b89a8; }
+.map-crumbs .wf-wait { border-radius: 999px; padding: 2px 10px; border-color: #A78BFA; background: rgba(167,139,250,.14); font-weight: 400; }
+.wf-view .wf-crumb { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-badge { font-size: 11px; padding: 2px 8px; border: 1px solid #26304a; border-radius: 999px; color: #7b89a8; }
+.wf-badge.done { border-color: #4ADE80; color: #4ADE80; }
+.wf-fixes { color: #FFB020; font-size: 12px; }
+.wf-crumb { color: #dfe6f5; }
+.wf-warning { position: absolute; top: 56px; left: 12px; background: rgba(255,176,32,.12); border: 1px solid #FFB020; color: #FFB020; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+.wf-lines { padding-left: 18px; font-size: 12px; }
+.wf-lines code { white-space: pre-wrap; word-break: break-word; }
+
+.wf-lineage { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; margin: 6px 0; }
+.wf-lineage .btn { padding: 2px 8px; font-size: 12px; }
+.wf-lineage .btn[aria-current='true'] { border-color: #60A5FA; color: #60A5FA; }
+.wf-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wf-split > .wf-view { flex: 1; min-height: 0; }
+/* Compact chat under the Workflow: a tiny running indicator instead of the 150px cat. */
+.chat.compact .running-indicator { padding: 0 4px 4px; }
+.chat.compact .running-lottie { width: 28px; height: 28px; }
+/* Unit detail panel over the canvas: dark translucent card so the text stays readable. */
+.wf-view .wf-panel { background: rgba(10, 14, 22, 0.88); border: 1px solid #26304a; border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+/* Work tree (spec work-units §4): fixed right column; the unit detail panel opens to its left. */
+.wf-view { grid-template-columns: minmax(0, 1fr) auto; }
+.wf-view > .map-stage { grid-column: 1; }
+.wf-tree-col { grid-column: 2; grid-row: 1 / -1; width: 36px; min-height: 0; display: flex; flex-direction: column;
+  background: rgba(10, 14, 22, 0.88); border-left: 1px solid #26304a; }
+.wf-view.tree-open .wf-tree-col { width: 320px; }
+.wf-tree-col > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 8px 6px 12px; font-size: 12px; color: #7b89a8; letter-spacing: .5px; }
+.wf-view .wf-panel { right: 48px; }
+.wf-view.tree-open .wf-panel { right: 332px; }
+.wf-tree-col > header > b { flex: 1; }
+.wf-tree-clear { background: none; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; color: #9aa6bf; cursor: pointer; font-size: 11px; padding: 1px 6px; white-space: nowrap; }
+.wf-tree-clear:hover:not(:disabled) { color: #e6ecf8; border-color: #60A5FA; }
+.wf-tree-clear:disabled { opacity: .4; cursor: default; }
+.wf-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 10px 8px; font-size: 12px; }
+.wf-tree ul { list-style: none; margin: 0; padding: 0; }
+.wf-tree-empty { color: #7b89a8; padding: 4px; }
+.wf-tree-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wf-tree-chev { background: none; border: 0; color: #7b89a8; cursor: pointer; width: 18px; padding: 0; flex: none; }
+.wf-tree-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; align-items: center; text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; color: #dfe6f5; cursor: pointer; }
+.wf-tree-main:hover { background: rgba(255, 255, 255, 0.04); }
+.wf-tree-main[aria-current='true'] { border-color: #60A5FA; }
+.wf-tree-main b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf-tree-main small { color: #7b89a8; font-size: 11px; white-space: nowrap; }
+.wf-tree-main small.run { color: #60A5FA; }
+.wf-tree-copies { margin: 0 0 2px 40px; color: #FFB020; font-size: 11px; }
+.wf-steps { list-style: none; margin: 2px 0 6px 26px; padding: 0 0 0 8px; border-left: 1px solid #26304a; }
+.wf-step { padding: 1px 0; color: #4b5670; }
+.wf-step-mark { display: inline-block; width: 12px; text-align: center; }
+.wf-step.done { color: #9aa6bf; } .wf-step.done .wf-step-mark { color: #4ADE80; }
+.wf-step.current { color: #fff; font-weight: 600; } .wf-step.current .wf-step-mark { color: #60A5FA; }
+.wf-tree-kids { margin: 2px 0 4px -8px; font-weight: 400; }
+.wf-tree-kids .wf-steps { margin-left: 22px; }
+.wf-tree-kids .wf-lines { margin: 0 0 4px 30px; color: #9aa6bf; }
+.wf-tree .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wf-prs { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+.wf-prs a { color: inherit; }
+.wf-ci.ask { color: #FFB020; }
+.wf-ci.done { color: #4ADE80; }
+.wf-ci.error { color: #F87171; }
+.wf-ci.idle { color: #94a3b8; }
+.wf-ci-desc { color: #F87171; }
+/* 👋 waits for your approval (violet — not the ❓ amber, which is a real question / permission). */
+.wf-chip.wait { border-color: #A78BFA; color: #A78BFA; }
+.map-dot.wait { background: #A78BFA; }
+.wf-wait { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid #A78BFA; background: rgba(167,139,250,.14);
+  color: #C4B5FD; cursor: pointer; animation: wf-wait-pulse 2.6s ease-in-out infinite; }
+.wf-wait:hover { background: rgba(167,139,250,.26); }
+@keyframes wf-wait-pulse { 50% { box-shadow: 0 0 0 4px rgba(167,139,250,.18); } }
+.wf-tree-main small.wait { color: #A78BFA; }
+.wf-step.wait, .wf-step.current.wait .wf-step-mark { color: #C4B5FD; }
+.wf-step-wait { color: #A78BFA; font-size: 11px; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .wf-wait { animation: none; } }
+
+.wf-skin { display: inline-flex; margin-left: 8px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.wf-skin button { border: 0; border-radius: 0; padding: 3px 10px; background: var(--map-hud); }
+.wf-skin button[aria-pressed="true"] { color: var(--amber); background: rgba(245,196,81,.12); }
+.w3d, .w3d-host { position: absolute; inset: 0; }
+.w3d-host canvas { display: block; width: 100%; height: 100%; }
+.w3d-cell { position: absolute; z-index: 3; border: 1px solid rgba(94,234,212,.28); border-radius: 6px; pointer-events: none; }
+.w3d-cell span { position: absolute; left: 6px; top: 4px; font: 11px var(--font-mono); color: #5eead4; }
+.w3d-cell.current { border-color: #5eead4; box-shadow: 0 0 12px rgba(94,234,212,.75), inset 0 0 10px rgba(94,234,212,.35); }
+.w3d-cell.done { border-color: rgba(167,243,235,.5); }
+.w3d-topleft { position: absolute; z-index: 4; top: 52px; left: calc(var(--wf-chat-w) + 12px); max-width: calc(100% - var(--wf-chat-w) - 150px); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.w3d-topleft > * { pointer-events: auto; }
+.w3d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.w3d-chips button { font: 11px var(--font-mono); color: rgba(94,234,212,.8); background: rgba(15,20,32,.7); border: 1px solid rgba(94,234,212,.3); border-radius: 999px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.w3d-chips button[aria-pressed="true"] { color: #ecfeff; border-color: #5eead4; box-shadow: 0 0 6px #5eead4; }
+.w3d-status { position: absolute; left: 50%; bottom: 110px; z-index: 2; pointer-events: none; transform: translateX(-50%); font: 600 12px var(--font-display); background: var(--map-hud); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+/* Lag chip sits top-left under the chips row (same column), so it never covers the stage (the engineer is bottom-left). */
+.w3d-lag { font: 600 12px var(--font-display); color: #F5C451; }
+.w3d-lag button { margin-left: 6px; background: var(--map-hud); border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; }
+.w3d-hidden { position: absolute; right: 12px; top: 84px; font: 700 12px var(--font-display); color: var(--muted); }
+.w3d-bubble { position: absolute; left: 50%; top: 40%; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; font: 800 16px var(--font-display); }
+.w3d-bubble.wait { background: #A78BFA; transform: translate(-60px, 0); }
+.w3d-bubble.ask { background: #FFB020; color: #1a1205; transform: translate(30px, 0); }
+
+/* Floating compact chat (spec #6): left third of the stage, under the crumbs, see-through like the old ledger, matrix green. */
+.wf-chat { position: absolute; left: 12px; top: 52px; bottom: 12px; width: calc(var(--wf-chat-w) - 18px); z-index: 3;
+  display: flex; flex-direction: column; min-height: 0; background: rgba(0, 0, 0, .35); border: 1px solid #26304a; border-radius: 10px; overflow: hidden;
+  --text: #00ff41; --muted: #00b32c; --panel: transparent; --panel-2: rgba(0, 0, 0, .25); --line: #14532d;
+  color: #00ff41; font-family: var(--font-mono); text-shadow: 0 0 4px rgba(0, 255, 65, .45); }
+.wf-chat .chat, .wf-chat .composer, .wf-chat .chat-scroll, .wf-chat .bubble { background: transparent; }
+.wf-chat :where(p, li, span, b, strong, em, code, pre, small, h1, h2, h3, h4, td, th, a, label) { color: inherit; }
+.wf-chat textarea, .wf-chat input { background: rgba(0, 0, 0, .35); color: #00ff41; caret-color: #00ff41; font-family: var(--font-mono); border-color: #14532d; }
+.wf-chat textarea::placeholder { color: #00b32c; }
+/* The theme's gold send button and blue user ring would break the green; same shapes, matrix colours. */
+.wf-chat .btn.primary { background: rgba(0, 255, 65, .08); border-color: #00b32c; color: #00ff41; font-family: var(--font-mono); }
+.wf-chat .btn.primary:hover:not(:disabled) { border-color: #00ff41; }
+.wf-chat .msg.user .bubble { border-color: #00b32c; }
+/* 3D overlay pieces centre on the right 2/3 instead of the whole stage. */
+.w3d-status { left: calc(var(--wf-chat-w) + (100% - var(--wf-chat-w)) / 2); }
+.w3d-bubble { left: calc(var(--wf-chat-w) + (100% - var(--wf-chat-w)) / 2); }
+.wf-warning { left: calc(var(--wf-chat-w) + 12px); }
+.wf-view .map-empty { left: calc(var(--wf-chat-w) + (100% - var(--wf-chat-w)) / 2); max-width: calc((100% - var(--wf-chat-w)) * .9); }   /* empty / loading notes centre on the right 2/3 too */
+
+/* Digital rain over the scene, screen-blended (spec #9); clicks pass through to the WebGL canvas. */
+.w3d-host canvas.w3d-rain { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: .7; }
+
+/* Step chain HUD next to 2D/3D: the followed branch's steps as a hologram circuit (cyan of the 3D parts, 👋 violet). */
+.map-crumbs .wf-chain { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 140px; max-width: 720px; margin-left: 6px; padding: 4px 10px 4px 8px;
+  border: 1px solid rgba(94,234,212,.28); border-radius: 0; color: #5eead4; cursor: pointer;
+  background: linear-gradient(180deg, rgba(94,234,212,.07), rgba(15,20,32,.78) 60%), rgba(15,20,32,.78);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: inset 0 0 12px rgba(94,234,212,.08); backdrop-filter: blur(4px); }
+.map-crumbs .wf-chain:hover { border-color: rgba(94,234,212,.55); }
+.wf-chain-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.wf-chain-steps { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wf-chain-steps::-webkit-scrollbar { display: none; }
+.map-crumbs .wf-chain-cell, .map-crumbs .wf-chain-step span { color: inherit; }
+.map-crumbs .wf-chain-cell { display: inline-flex; align-items: center; flex: none; }
+.wf-chain-link { width: 12px; height: 0; border-top: 1px dashed rgba(94,234,212,.3); }
+.wf-chain-link.done, .wf-chain-link.current { border-top: 1px solid #5eead4; box-shadow: 0 0 4px #5eead4; }
+.map-crumbs .wf-chain-step { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; white-space: nowrap;
+  font: 600 10px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); }
+.map-crumbs .wf-chain-step.todo { color: rgba(148,163,184,.55); background: rgba(148,163,184,.06); }
+.map-crumbs .wf-chain-step.done { color: rgba(94,234,212,.62); background: rgba(94,234,212,.08); }
+.map-crumbs .wf-chain-step.current { color: #ecfeff; text-shadow: 0 0 6px #5eead4;
+  background: linear-gradient(90deg, transparent, rgba(236,254,255,.4), transparent) no-repeat -60% 0 / 45% 100%, rgba(94,234,212,.3);
+  box-shadow: inset 0 0 0 1px #5eead4; animation: wf-chain-scan 2.4s linear infinite, wf-chain-pulse 2.4s ease-in-out infinite; }
+.map-crumbs .wf-chain-step.wait { color: #ede9fe; text-shadow: 0 0 6px #A78BFA; box-shadow: inset 0 0 0 1px #A78BFA;
+  background: linear-gradient(90deg, transparent, rgba(237,233,254,.4), transparent) no-repeat -60% 0 / 45% 100%, rgba(167,139,250,.3); }
+@keyframes wf-chain-scan { to { background-position: 160% 0, 0 0; } }
+@keyframes wf-chain-pulse { 50% { filter: brightness(1.25); } }
+/* 2D/3D in the same HUD language. */
+.map-crumbs .wf-skin { border-radius: 0; border-color: rgba(94,234,212,.28); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.map-crumbs .wf-skin button { font: 600 11px var(--font-mono); letter-spacing: .08em; color: rgba(94,234,212,.62); background: rgba(15,20,32,.78); }
+.map-crumbs .wf-skin button[aria-pressed="true"] { color: #ecfeff; text-shadow: 0 0 6px #5eead4; background: rgba(94,234,212,.24); }
+@media (prefers-reduced-motion: reduce) { .map-crumbs .wf-chain-step.current { animation: none; } }
+
+/* Demo 3D (`?demo=3d`): the Workflow stage full window; steps + controls where the chat sits. */
+.demo3d { height: 100vh; }
+.demo3d .map-stage { height: 100%; }
+.demo3d-panel { padding: 12px; gap: 10px; overflow: auto; }
+.demo3d-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.demo3d-controls [role=group] { display: inline-flex; gap: 2px; }
+.demo3d-panel button { background: rgba(0, 255, 65, .06); color: inherit; border: 1px solid #14532d; border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
+.demo3d-panel button:hover { border-color: #00b32c; }
+.demo3d-panel button[aria-pressed=true], .demo3d-panel button[aria-current=step] { border-color: #00ff41; background: rgba(0, 255, 65, .16); }
+.demo3d-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.demo3d-steps button { width: 100%; text-align: left; }
+.demo3d-steps span { opacity: .6; margin-right: 6px; }
+.demo3d-note { margin: auto 0 0; font-size: 12px; opacity: .7; }

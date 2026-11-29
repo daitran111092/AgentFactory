@@ -3,13 +3,13 @@ import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { Composer } from '../src/components/Composer.tsx';
-import { Api } from '../src/api.ts';
+import { Api, ApiError } from '../src/api.ts';
 import { store } from '../src/state/store.ts';
-import { initialState, clearChat } from '../src/state/reduce.ts';
+import { initialState, reduce, withItems } from '../src/state/reduce.ts';
 
 vi.mock('../src/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api.ts')>();
-  return { ...actual, Api: { ...actual.Api, send: vi.fn() } };
+  return { ...actual, Api: { ...actual.Api, send: vi.fn(), clearSession: vi.fn() } };
 });
 
 beforeEach(() => {
@@ -20,24 +20,27 @@ beforeEach(() => {
 afterEach(() => { cleanup(); store.set(() => initialState); });
 
 // -----------------------------------------------------------------------
-// Reducer unit tests
+// Reducer: session.cleared → divider (old messages stay)
 // -----------------------------------------------------------------------
-describe('reducer · clearChat', () => {
-  it('sets clearedBySession[sessionId] = atSeq and persists to localStorage', () => {
-    const s0 = { ...initialState, lastSeq: 42 };
-    const s1 = clearChat(s0, 'sess-1', 42);
-    expect(s1.clearedBySession['sess-1']).toBe(42);
-    // other sessions unaffected
-    expect(s1.clearedBySession['sess-2']).toBeUndefined();
-    // persisted to localStorage
-    const stored = JSON.parse(localStorage.getItem('af.clearedBySession')!);
-    expect(stored['sess-1']).toBe(42);
+describe('reducer · session.cleared', () => {
+  const ev = (seq: number, b: object) => ({ seq, at: 'x', ...b }) as any;
+  it('appends a divider after the old messages and drops the empty /clear turn footer', () => {
+    let s = withItems(initialState, 's1', [
+      ev(1, { t: 'message.user', sessionId: 's1', text: 'hi', imageCount: 0 }),
+      ev(2, { t: 'message.assistant', sessionId: 's1', agentRef: 'main', text: 'hello' }),
+    ]);
+    s = { ...s, lastSeq: 2 };
+    s = reduce(s, ev(3, { t: 'session.cleared', sessionId: 's1' }));
+    s = reduce(s, ev(4, { t: 'turn.finished', sessionId: 's1', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 5, isError: false }));
+    expect(s.items.s1.map((i) => i.kind)).toEqual(['user', 'assistant', 'divider']);
+    expect(s.items.s1[2]).toEqual({ kind: 'divider', seq: 3, text: '— context đã xoá —' });
   });
 
-  it('accumulates multiple sessions', () => {
-    const s0 = clearChat(initialState, 'a', 10);
-    const s1 = clearChat(s0, 'b', 20);
-    expect(s1.clearedBySession).toEqual({ a: 10, b: 20 });
+  it('keeps an error result after a divider (only the empty /clear result is dropped)', () => {
+    let s = { ...withItems(initialState, 's1', []), lastSeq: 0 };
+    s = reduce(s, ev(1, { t: 'session.cleared', sessionId: 's1' }));
+    s = reduce(s, ev(2, { t: 'turn.finished', sessionId: 's1', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 5, isError: true }));
+    expect(s.items.s1.map((i) => i.kind)).toEqual(['divider', 'turn']);
   });
 });
 
@@ -45,18 +48,33 @@ describe('reducer · clearChat', () => {
 // Composer integration tests
 // -----------------------------------------------------------------------
 describe('Composer · /clear command', () => {
-  it('dispatches clearChat to store and does NOT call api.send', async () => {
-    store.set((s) => ({ ...s, lastSeq: 7 }));
+  it('calls Api.clearSession and does NOT call onSubmit / api.send', async () => {
+    vi.mocked(Api.clearSession).mockResolvedValue({} as any);
     const onSubmit = vi.fn();
     render(<Composer sessionId="sess-1" onSubmit={onSubmit} />);
     const input = screen.getByTestId('composer-input');
     fireEvent.change(input, { target: { value: '/clear' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(store.get().clearedBySession['sess-1']).toBe(7));
+    await waitFor(() => expect(Api.clearSession).toHaveBeenCalledWith('sess-1'));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(Api.send).not.toHaveBeenCalled();
-    // input is cleared
-    expect(input).toHaveValue('');
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
+
+  it('shows the busy message on 409 and keeps the text', async () => {
+    vi.mocked(Api.clearSession).mockRejectedValue(new ApiError(409, 'Đang chạy — chờ xong rồi /clear'));
+    render(<Composer sessionId="sess-1" onSubmit={vi.fn()} />);
+    const input = screen.getByTestId('composer-input');
+    fireEvent.change(input, { target: { value: '/clear' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByText('Đang chạy — chờ xong rồi /clear')).toBeInTheDocument());
+    expect(input).toHaveValue('/clear');
+  });
+
+  it('describes /clear as clearing the Claude context', async () => {
+    render(<Composer sessionId="sess-1" onSubmit={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: '/cl' } });
+    await waitFor(() => expect(screen.getByTestId('slash-hint-item-clear')).toHaveTextContent('Xoá ngữ cảnh Claude (giữ tin nhắn cũ)'));
   });
 });
 

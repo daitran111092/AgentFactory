@@ -9,7 +9,13 @@ const project = () => process.env.E2E_PROJECT!;
 async function openApp(page: Page) {
   await page.goto(`/?token=${token()}`);
   await showSidebar(page);
-  await expect(page.getByText('Đã kết nối')).toBeVisible();
+  await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');
+  // A fresh browser context has no persisted nav mode, so once any project already exists
+  // (from an earlier test sharing this file's daemon/data dir) the app defaults to Bản đồ
+  // instead of Chat (spec §2.7: "≥ 1 visible project ⇒ map"). The removed top "+ Session mới"
+  // button used to force Chat mode as a side effect of dispatch's chat() helper; forcing it
+  // here restores that for these chat-only tests (mode-chat is a harmless no-op if already on).
+  await page.getByTestId('mode-chat').click();
 }
 async function newSession(page: Page, text: string) {
   // A fresh page load already lands on the "Session mới" composer (App.tsx's initial view
@@ -25,37 +31,11 @@ async function say(page: Page, text: string) {
   await page.getByTestId('composer-input').press('Enter');
 }
 
-test('the app has Chat and File only; a session sits right under its project', async ({ page }) => {
-  await openApp(page);
-  await newSession(page, 'flat list');
-  await expect(page.getByTestId('mode-chat')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('mode-files')).toBeVisible();
-  await expect(page.getByTestId('mode-map')).toHaveCount(0);
-  await expect(page.getByTestId('terminal-toggle')).toHaveCount(0);
-  await expect(page.locator('.project-body > [data-testid="session-item"]').filter({ hasText: 'flat list' })).toBeVisible();
-});
-
-test('choosing a skin changes the app, survives a reload, and loads no character art', async ({ page }) => {
-  const images: string[] = [];
-  page.on('request', (r) => { if (r.resourceType() === 'image') images.push(r.url()); });
-  await openApp(page);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'shapez');
-  await page.getByTestId('theme-select').selectOption('strange');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'strange');
-  await expect(page.getByTestId('strange-sparks')).toBeVisible();
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'strange');
-  await page.getByTestId('theme-select').selectOption('spidey');
-  await expect(page.getByTestId('strange-sparks')).toHaveCount(0);
-  expect(images.filter((u) => /\.(?:png|jpe?g)/.test(u))).toEqual([]);
-  await page.getByTestId('theme-select').selectOption('shapez');
-});
-
 test('chat round trip, reload keeps the session', async ({ page }) => {
   await openApp(page);
   await newSession(page, 'hi there');
   await expect(page.getByText('echo: hi there')).toBeVisible();
-  await expect(page.getByTestId('chat-state')).toHaveText('Rảnh');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'idle');
   await page.reload();
   await showSidebar(page);
   await expect(page.getByTestId('session-item').filter({ hasText: 'hi there' })).toBeVisible();
@@ -73,7 +53,7 @@ test('permission prompt answered in the chat; second tab sees it disappear', asy
   await other.getByTestId('session-item').filter({ hasText: 'run tests please' }).click();
   await expect(pending(page).getByTestId('inbox-card')).toContainText('Bash');
   await expect(pending(other).getByTestId('inbox-card')).toContainText('pnpm test');
-  await expect(page.getByTestId('chat-state')).toHaveText('Chờ bạn');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'waiting');
   await expect(page).toHaveTitle('(1) Agent Factory');
   await pending(page).getByTestId('allow').click();
   await expect(page.getByTestId('inbox-card')).toHaveCount(0);
@@ -105,10 +85,10 @@ test('denying with a reason marks the tool as failed', async ({ page }) => {
 test('stop interrupts a long turn', async ({ page }) => {
   await openApp(page);
   await newSession(page, 'long task');
-  await expect(page.getByTestId('chat-state')).toHaveText('Đang chạy');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'running');
   await page.getByTestId('stop-button').click();
   await expect(page.getByText('Lượt bị dừng')).toBeVisible({ timeout: 6000 });
-  await expect(page.getByTestId('chat-state')).toHaveText('Rảnh');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'idle');
   await say(page, 'still alive?');
   await expect(page.getByText('echo: still alive?')).toBeVisible();
 });
@@ -116,7 +96,7 @@ test('stop interrupts a long turn', async ({ page }) => {
 test('a crashed session shows the error and can run again', async ({ page }) => {
   await openApp(page);
   await newSession(page, 'boom now');
-  await expect(page.getByTestId('chat-state')).toHaveText('Lỗi');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'error');
   await expect(page.getByText('claude process died')).toBeVisible();
   await page.getByRole('button', { name: 'Chạy lại' }).click();
   await expect(page.getByText('echo: Tiếp tục công việc đang dở.')).toBeVisible();
@@ -150,7 +130,7 @@ test('closing a session suspends it and the next message resumes it', async ({ p
   await newSession(page, 'close me later');
   await expect(page.getByText('echo: close me later')).toBeVisible();
   await page.getByTestId('close-button').click();
-  await expect(page.getByTestId('chat-state')).toHaveText('Tạm ngưng');
+  await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'suspended');
   await expect(page.getByTestId('close-button')).toHaveCount(0);
   await say(page, 'are you back?');
   await expect(page.getByText('echo: are you back?')).toBeVisible();
@@ -161,6 +141,6 @@ test('a rotated token shows the reconnect banner and a pasted link reconnects', 
   await expect(page.getByTestId('reauth')).toContainText('Daemon đã khởi động lại');
   await page.getByTestId('reauth-input').fill(`Agent Factory ready: http://127.0.0.1:4898/?token=${token()}`);
   await page.getByTestId('reauth-submit').click();
-  await expect(page.getByText('Đã kết nối')).toBeVisible();
+  await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');
   await expect(page.getByTestId('reauth')).toHaveCount(0);
 });

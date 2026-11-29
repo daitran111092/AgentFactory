@@ -2,31 +2,37 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Api } from '../api.ts';
 import { loadSession } from '../state/connection.ts';
 import { groupItems, type ChatNode } from '../state/reduce.ts';
-import { groupIntoTurns } from '../state/turns.ts';
+import { groupIntoTurns, type Turn } from '../state/turns.ts';
 import { useStore } from '../state/store.ts';
 import { cycleMode } from '../state/settings.ts';
 import { fillComposer } from '../state/draft.ts';
-import { Composer } from './Composer.tsx';
+import { ChildrenStrip } from './ChildrenStrip.tsx';
+import { Composer, COMPOSER_PLACEHOLDER } from './Composer.tsx';
+import { VendorMark } from './AccountCard.tsx';
 import { InteractionCard } from './InteractionCard.tsx';
 import { RunningIndicator } from './RunningIndicator.tsx';
 import { SessionControls } from './SessionControls.tsx';
-import { PinIcon, ResendIcon, ReuseIcon } from './icons.tsx';
-import { PinnedPanel, loadPinsOpen, savePinsOpen } from './PinnedPanel.tsx';
+import { HudBar } from './HudBar.tsx';
+import { FileIcon, UI_ICONS } from '../files/fileIcons.tsx';
+import { CheckIcon, CloseIcon, ResendIcon, ReuseIcon, StopIcon } from './icons.tsx';
+import { onPinJump } from '../state/pinJump.ts';
 import { PinContext, Transcript } from './Transcript.tsx';
-import { STATE_LABEL, fmtCost, fmtTokens } from './format.ts';
 
 const NO_PINS: never[] = [];
 const hasSeq = (n: ChatNode, seq: number): boolean => n.item.seq === seq || n.children.some((c) => hasSeq(c, seq));
+/** The turn to auto-expand: the latest one with a prompt (a `/clear` divider after it must not fold it away). */
+const latestTurn = (turns: Turn[]): Turn | undefined => [...turns].reverse().find((t) => t.userNode) ?? turns.at(-1);
 
-export function ChatView({ sessionId }: { sessionId: string }) {
+/** `compact`: the bottom quarter of the Workflow screen — no header (the workflow crumbs carry it), no autofocus. */
+export function ChatView({ sessionId, compact = false, onOpenSession }: { sessionId: string; compact?: boolean; onOpenSession?: (id: string) => void }) {
   const session = useStore((s) => s.sessions[sessionId]);
   const projects = useStore((s) => s.projects);
-  const rawItems = useStore((s) => s.items[sessionId]);
-  const clearedAt = useStore((s) => s.clearedBySession[sessionId] ?? 0);
-  // `/clear` writes clearedBySession[sessionId] = lastSeq at that moment; we
-  // hide every item with seq <= that mark so the chat visually resets while
-  // the underlying stream stays intact.
-  const items = useMemo(() => (rawItems ? rawItems.filter((it) => it.seq > clearedAt) : rawItems), [rawItems, clearedAt]);
+  const groupName = useStore((s) => {
+    const gid = s.sessions[sessionId]?.groupId;
+    return gid ? s.groups[s.sessions[sessionId]!.projectId]?.find((g) => g.id === gid)?.name : undefined;
+  });
+  const items = useStore((s) => s.items[sessionId]);
+  const hudAccount = useStore((s) => s.accounts[s.sessions[sessionId]?.accountId ?? s.settings?.activeAccountId ?? ''] ?? null);
   const interactions = useStore((s) => s.interactions);
   // This session's open questions render in the chat itself, so answering doesn't need the inbox drawer.
   const pending = useMemo(() => Object.values(interactions)
@@ -37,9 +43,6 @@ export function ChatView({ sessionId }: { sessionId: string }) {
     pinned: new Set(pins.map((p) => p.seq)),
     toggle: (seq: number, pinned: boolean) => { void (pinned ? Api.unpinMessage(sessionId, seq) : Api.pinMessage(sessionId, seq)).catch(() => {}); },
   }), [pins, sessionId]);
-  const [pinsOpen, setPinsOpen] = useState(() => loadPinsOpen(sessionId));
-  const togglePins = (open: boolean) => { setPinsOpen(open); savePinsOpen(sessionId, open); };
-  const visibleSeqs = useMemo(() => new Set((items ?? []).map((it) => it.seq)), [items]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   };
   const retry = () => sendAgain('Tiếp tục công việc đang dở.');
   // A turn cut off by a daemon restart lost its answer: offer to resend the prompt (text only; images are not kept).
-  const lastPrompt = useMemo(() => [...(rawItems ?? [])].reverse().find((it) => it.kind === 'user')?.text.trim() || null, [rawItems]);
+  const lastPrompt = useMemo(() => [...(items ?? [])].reverse().find((it) => it.kind === 'user')?.text.trim() || null, [items]);
   const resend = () => sendAgain(lastPrompt!);
   const endRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -65,8 +68,8 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   // expand the last one on a second render — visible as a "blank" flash and
   // enough layout jitter to defeat the scroll-to-bottom latch below.
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
-    const t = groupIntoTurns(groupItems(items ?? []));
-    return t.length ? new Set([t[t.length - 1].id]) : new Set();
+    const t = latestTurn(groupIntoTurns(groupItems(items ?? [])));
+    return t ? new Set([t.id]) : new Set();
   });
   // Tracks the turn we last auto-expanded so a NEW turn — a follow-up message sent while already
   // viewing this chat, not just the one present at mount (or arriving after, if loadSession was
@@ -74,8 +77,7 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   // when non-empty, so this reads that instead of recomputing turns a second time.
   const lastAutoExpandedRef = useRef<string | null>(expandedIds.size > 0 ? [...expandedIds][0] : null);
   useEffect(() => {
-    const turns = groupIntoTurns(nodes);
-    const last = turns[turns.length - 1];
+    const last = latestTurn(groupIntoTurns(nodes));
     if (last && last.id !== lastAutoExpandedRef.current) {
       lastAutoExpandedRef.current = last.id;
       // Additive: a turn the user (or an earlier auto-expand) already opened stays open — sending
@@ -93,6 +95,10 @@ export function ChatView({ sessionId }: { sessionId: string }) {
     setExpandedIds((prev) => (prev.has(turn.id) ? prev : new Set(prev).add(turn.id)));
     setJump((j) => ({ seq, n: (j?.n ?? 0) + 1 }));
   };
+  // The Pinned tab (right column) asks for jumps; the ref keeps the latest `nodes` without resubscribing.
+  const jumpRef = useRef(jumpTo);
+  jumpRef.current = jumpTo;
+  useEffect(() => onPinJump((sid, seq) => { if (sid === sessionId) jumpRef.current(seq); }), [sessionId]);
   useEffect(() => {
     if (!jump) return;
     const el = scrollRef.current?.querySelector(`[data-seq="${jump.seq}"]`);
@@ -133,23 +139,25 @@ export function ChatView({ sessionId }: { sessionId: string }) {
   }, [nodes, sessionId, pending.length, live]);
 
   if (!session) return <div className="empty-state">Không tìm thấy session.</div>;
+  const codex = session.vendor === 'codex';
   const hasProcess = live || session.state === 'idle';
 
-  return (
-    <div className="chat-shell">
-    <section className="chat">
-      <header className="chat-head">
+  const chat = (
+    <section className={`chat${compact ? ' compact' : ''}`}>
+      {!compact && <header className="chat-head" data-testid="chat-head" data-state={session.state}>
         <div>
-          <h1 data-testid="chat-title">{session.title}</h1>
-          <small>{projects[session.projectId]?.name} · {fmtTokens(session.tokensIn + session.tokensOut)} token {fmtCost(session.costUsd)}</small>
+          <h1 data-testid="chat-title">{session.vendor === 'codex' && <VendorMark vendor="codex" compact />}{session.title}</h1>
+          <div className="chat-sub">
+            <small data-testid="chat-project">{projects[session.projectId]?.name}{groupName && <> / <span className="chat-group">{groupName}</span></>}</small>
+          </div>
         </div>
-        {session.needsReview && <button type="button" className="btn" data-testid="mark-done" title="Đã xem kết quả — bỏ chấm tím" onClick={() => Api.patchSession(sessionId, { needsReview: false }).catch(() => {})}>Mark Done</button>}
-        <button type="button" className={`btn pins-toggle${pinsOpen ? ' on' : ''}`} data-testid="pins-toggle" aria-pressed={pinsOpen} title="Tin đã pin" onClick={() => togglePins(!pinsOpen)}><PinIcon />{pins.length > 0 && <span>{pins.length}</span>}</button>
-        <SessionControls session={session} />
-        <span className={`pill ${session.state}`} data-testid="chat-state">{STATE_LABEL[session.state]}</span>
-        {live && <button type="button" className="btn" data-testid="stop-button" onClick={() => Api.interrupt(sessionId).catch(() => {})}>Dừng</button>}
-        {hasProcess && <button type="button" className="btn" data-testid="close-button" title="Tắt tiến trình claude; gửi tin mới sẽ tiếp tục session" onClick={() => Api.close(sessionId).catch(() => {})}>Đóng</button>}
-      </header>
+        <div className="chat-actions">
+          {live && <button type="button" className="ghost-icon head-icon" data-testid="stop-button" aria-label="Dừng" title="Dừng lượt đang chạy" onClick={() => Api.interrupt(sessionId).catch(() => {})}><StopIcon /></button>}
+          {session.state !== 'done' && <button type="button" className={`btn outline head-icon review-toggle${session.inReview ? ' on' : ''}`} data-testid="in-review" aria-label="In Review" aria-pressed={session.inReview} title={session.inReview ? 'Đang In Review — bấm để bỏ' : 'In Review — xong, chờ verify trước khi Mark Done'} onClick={() => Api.patchSession(sessionId, { inReview: !session.inReview }).catch(() => {})}><FileIcon icon={UI_ICONS.review} /></button>}
+          {session.state !== 'running' && session.state !== 'done' && <button type="button" className="btn primary head-icon" data-testid="mark-done" aria-label="Mark Done" title="Mark Done — tắt tiến trình claude, bỏ chấm và 👋; gửi tin mới sẽ tiếp tục" onClick={() => Api.markDone(sessionId).catch(() => {})}><CheckIcon /></button>}
+          {hasProcess && <button type="button" className="ghost-icon head-icon" data-testid="close-button" aria-label="Đóng session" title="Đóng — tắt tiến trình claude; gửi tin mới sẽ tiếp tục session" onClick={() => Api.close(sessionId).catch(() => {})}><CloseIcon /></button>}
+        </div>
+      </header>}
       {session.state === 'error' && (
         <div className="error-box">
           <b>Session dừng bất thường.</b>
@@ -184,7 +192,9 @@ export function ChatView({ sessionId }: { sessionId: string }) {
         <RunningIndicator visible={live} />
         <div ref={endRef} />
       </div>
-      <Composer key={sessionId} sessionId={sessionId} autoFocus onShiftTab={() => void cycleMode(sessionId)} onSubmit={async (input) => {
+      <HudBar session={session} account={hudAccount} />
+      <ChildrenStrip sessionId={sessionId} onOpen={onOpenSession} />
+      <Composer key={sessionId} sessionId={sessionId} autoFocus={!compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={!codex} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
         // Re-arm the pending-bottom latch so the next nodes update (the user
         // message that echoes back + Claude's first tokens) forces a scroll
         // to the tail — the user sees the running-indicator animation without
@@ -193,7 +203,7 @@ export function ChatView({ sessionId }: { sessionId: string }) {
         await Api.send(sessionId, input);
       }} />
     </section>
-      {pinsOpen && <PinnedPanel pins={pins} visibleSeqs={visibleSeqs} onJump={jumpTo} onUnpin={(seq) => pinCtx.toggle(seq, true)} onClose={() => togglePins(false)} />}
-    </div>
   );
+  if (compact) return chat;
+  return <div className="chat-shell">{chat}</div>;
 }

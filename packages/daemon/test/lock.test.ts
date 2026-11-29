@@ -78,3 +78,12 @@ describe('acquireLock', () => {
     expect(await isFactoryd(1)).toBe(false);
   });
 });
+
+describe('acquireLock stale pid', () => {
+  it('takes over a lock naming a dead pid', async () => {
+    const d = tmpDir();
+    writeFileSync(join(d, 'daemon.lock'), JSON.stringify({ pid: 2147483646, port: 4870 }));
+    expect((await acquireLock(d, 4870)).ok).toBe(true);
+    expect(readLock(join(d, 'daemon.lock'))).toEqual({ pid: process.pid, port: 4870 });
+  });
+});
