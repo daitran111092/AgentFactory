@@ -1,0 +1,39 @@
+{
+  "turns": [
+    { "match": "^Add a dark mode", "steps": [
+      { "tool": { "id": "d-read", "name": "Read", "input": { "file_path": "src/theme.ts" }, "result": "export const theme = { bg: '#fff', fg: '#111' };" } },
+      { "tool": { "id": "d-grep", "name": "Grep", "input": { "pattern": "theme\\.bg" }, "result": "4 matches" } },
+      { "tool": { "id": "d-edit", "name": "Edit", "input": { "file_path": "src/theme.ts", "old_string": "bg: '#fff'", "new_string": "bg: dark ? '#0f1115' : '#fff'" } } },
+      { "tool": { "id": "d-write", "name": "Write", "input": { "file_path": "src/components/ThemeToggle.tsx" } } },
+      { "tool": { "id": "d-test", "name": "Bash", "input": { "command": "pnpm test --run theme" }, "result": "✓ 12 tests passed" } },
+      { "text": "Dark mode is in. Summary:\n\n| File | Change |\n|---|---|\n| `src/theme.ts` | colours read the `dark` flag |\n| `src/components/ThemeToggle.tsx` | new toggle in the header, remembers the choice |\n\n```ts\nexport const theme = (dark: boolean) => ({\n  bg: dark ? '#0f1115' : '#fff',\n  fg: dark ? '#e6e6e6' : '#111',\n});\n```\n\nAll 12 theme tests pass. Want me to add a `prefers-color-scheme` default as well?" } ] },
+    { "match": "^Run the full test suite", "steps": [
+      { "text": "Running the whole suite now." },
+      { "tool": { "id": "p-bash", "name": "Bash", "input": { "command": "pnpm test && pnpm e2e", "description": "Run unit and end-to-end tests" }, "ask": true } },
+      { "text": "All green: 214 unit tests, 18 e2e." } ] },
+    { "match": "^Pick a database", "steps": [
+      { "text": "Before I scaffold the API I need one decision." },
+      { "tool": { "id": "q-ask", "name": "AskUserQuestion", "ask": true, "input": { "questions": [ { "question": "Which database should the orders API use?", "header": "Database", "multiSelect": false, "options": [ { "label": "PostgreSQL (Recommended)", "description": "Relational, strong consistency for orders and payments" }, { "label": "SQLite", "description": "Zero setup, fine for a prototype" }, { "label": "MongoDB", "description": "Flexible documents, weaker transactions" } ] } ] } } },
+      { "text": "Great, going with that." } ] },
+    { "match": "^Plan the checkout refactor", "steps": [
+      { "tool": { "id": "pl-read", "name": "Read", "input": { "file_path": "src/checkout/index.ts" } } },
+      { "tool": { "id": "pl-plan", "name": "ExitPlanMode", "ask": true, "input": { "plan": "## Checkout refactor\n\n1. Split `checkout/index.ts` into `cart.ts`, `payment.ts`, `shipping.ts`\n2. Move price maths into a pure `totals()` with unit tests\n3. Replace the callback chain with `async`/`await`\n4. Keep the public API unchanged; run the e2e checkout flow\n\n**Risk:** payment retries. Covered by a new test." } } },
+      { "text": "Starting with step 1." } ] },
+    { "match": "^Ship the release notes", "steps": [
+      { "tool": { "id": "r1", "name": "mcp__factory__step", "mcp": true, "input": { "step": "brainstorm", "title": "Release notes page", "new": true } } },
+      { "tool": { "id": "r2", "name": "mcp__factory__step", "mcp": true, "input": { "step": "spec", "spec": "{{cwd}}/README.md" } } },
+      { "tool": { "id": "r3", "name": "mcp__factory__step", "mcp": true, "input": { "step": "plan", "plan": "{{cwd}}/README.md" } } },
+      { "tool": { "id": "r4", "name": "mcp__factory__tasks", "mcp": true, "input": { "tasks": [ { "id": "T1", "title": "Changelog parser" }, { "id": "T2", "title": "Release notes page" }, { "id": "T3", "title": "RSS feed" }, { "id": "T4", "title": "Docs + screenshots" } ] } } },
+      { "tool": { "id": "r5", "name": "mcp__factory__step", "mcp": true, "input": { "step": "build" } } },
+      { "tool": { "id": "r6", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T1", "state": "implement" } } },
+      { "tool": { "id": "r7", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T1", "state": "review" } } },
+      { "tool": { "id": "r8", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T1", "state": "done" } } },
+      { "tool": { "id": "r9", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T2", "state": "implement" } } },
+      { "text": "Changelog parser is done and reviewed; working on the release notes page now." } ] },
+    { "match": "^Fix the flaky login test", "steps": [
+      { "tool": { "id": "f1", "name": "Bash", "input": { "command": "pnpm test login --repeat 20" }, "result": "2 of 20 runs failed: timeout waiting for /api/session" } },
+      { "text": "The test races the session cookie. Fixed by awaiting the `/api/session` response before asserting; 50/50 runs pass now." } ] },
+    { "match": "^Review the pull request", "steps": [
+      { "text": "Reviewed PR #42: two small issues (an unused import and a missing null check in `formatPrice`). Otherwise good to merge." } ] }
+  ]
+}

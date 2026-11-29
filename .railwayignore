@@ -9,3 +9,4 @@ scripts/
 packages/ui/src/
 packages/daemon/src/
 **/.vitest/
+docs/

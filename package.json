@@ -17,7 +17,8 @@
     "service:uninstall": "node scripts/service-uninstall.mjs",
     "desktop": "pnpm --filter @af/desktop start",
     "desktop:dist": "pnpm --filter @af/desktop dist",
-    "desktop:smoke": "pnpm --filter @af/desktop smoke"
+    "desktop:smoke": "pnpm --filter @af/desktop smoke",
+    "screenshots": "pnpm --filter @af/ui build && pnpm --filter @af/relay-ui build && playwright test -c scripts/screenshots/shots.config.ts"
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",
