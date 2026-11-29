@@ -4,8 +4,6 @@
 
 ![Agent Factory: projects and sessions on the left, a session in the middle, tasks and accounts on the right](docs/images/hero.jpg)
 
-> The interface text is currently in Vietnamese. Claude itself answers in whatever language you write in.
-
 ---
 
 ## Features
@@ -27,6 +25,13 @@ Questions, permission requests and plan approvals appear inside the chat as card
 - Claude Code or **Codex** sessions
 
 <br clear="right">
+
+### Desks: several sessions on one screen
+Watch a few sessions side by side, or copy from one and paste into another. **Cmd/Ctrl+click** a session (or right-click → *Open beside*) to add a pane: two panes side by side or stacked, a third splits the other way, a fourth makes a 2×2 grid. Drag the dividers to resize.
+
+A **Desk** is a saved layout with its sessions. Desks are tabs in the top bar: **+** for a new one, double-click to rename, ✕ to close, **Ctrl/Cmd+1…9** to switch. Everything is remembered across restarts.
+
+![Three sessions on one Desk, a second Desk tab in the top bar](docs/images/desks.jpg)
 
 ### Split work into child sessions
 Claude can propose several sessions at once through the built-in `factory` MCP server. You approve them with one click; each child reports back to its parent when it finishes.
@@ -55,9 +60,13 @@ Sessions report their own steps and tasks; the right column shows them live.
 ### Continue from your phone
 An optional relay serves a mobile PWA. Your computer only dials **out** to the relay; nothing connects in.
 
-| Sessions by project and group | Answer a question | Read and reply |
-|---|---|---|
-| <img src="docs/images/phone-list.jpg" width="260" alt="Phone session list"> | <img src="docs/images/phone-question.jpg" width="260" alt="Phone question card"> | <img src="docs/images/phone-chat.jpg" width="260" alt="Phone chat"> |
+- Sessions grouped by project and group, folding sections, an Archived list
+- Answer questions and permission requests, read and reply
+- Start a new session in any project with **+**
+
+| Sessions by project and group | Answer a question | Read and reply | Start a session |
+|---|---|---|---|
+| <img src="docs/images/phone-list.jpg" width="200" alt="Phone session list"> | <img src="docs/images/phone-question.jpg" width="200" alt="Phone question card"> | <img src="docs/images/phone-chat.jpg" width="200" alt="Phone chat"> | <img src="docs/images/phone-new.jpg" width="200" alt="New session from the phone"> |
 
 ```mermaid
 flowchart LR

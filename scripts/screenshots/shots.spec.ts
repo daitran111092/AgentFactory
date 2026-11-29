@@ -146,6 +146,26 @@ test('desktop shots', async ({ page }) => {
   await page.getByTestId('account-dock').hover();
   await page.waitForTimeout(800);
   await shot(page, 'accounts', { clip: { x: 1120, y: 560, width: 320, height: 340 } });
+  await page.mouse.move(700, 400);
+
+  // Desks: three sessions on one screen (Cmd/Ctrl+click opens beside), a second Desk tab in the top bar.
+  const row = (title: string) => page.getByTestId('session-item').filter({ hasText: title }).first();
+  await row('Ship the release notes').click({ modifiers: ['ControlOrMeta'] });
+  await row('Pick a database').click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByTestId('desk-pane')).toHaveCount(3);
+  const rename = async (i: number, name: string) => {
+    await page.getByTestId('desk-tab').nth(i).dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(name);
+    await page.keyboard.press('Enter');
+  };
+  await rename(0, 'Release');
+  await page.getByTestId('desk-new').click();
+  await rename(1, 'Backend');
+  await page.getByTestId('desk-tab').first().click();
+  await expect(page.getByTestId('desk-pane')).toHaveCount(3);
+  await page.waitForTimeout(1500);
+  await shot(page, 'desks');
 });
 
 test('skins', async ({ page }) => {
@@ -173,5 +193,11 @@ test('phone', async ({ browser }) => {
   await page.getByText('Add a dark mode toggle').first().click();
   await page.waitForTimeout(2000);
   await shot(page, 'phone-chat');
+  // New session straight from the phone (the + on a project header).
+  await page.goto(`${process.env.AF_DEMO_RELAY}/?token=${process.env.AF_DEMO_PHONE_TOKEN}`);
+  await page.getByTestId('p-new').first().click();
+  await page.locator('textarea').first().fill('Add a share button to the wishlist page');
+  await page.waitForTimeout(1200);
+  await shot(page, 'phone-new', { clip: { x: 0, y: 0, width: 390, height: 320 } });
   await ctx.close();
 });
