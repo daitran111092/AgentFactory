@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FsRootsResult, ProjectDTO } from '@af/shared';
+import { Api } from '../api.ts';
+import { ResizeHandle, loadWidth } from '../components/ResizeHandle.tsx';
+import { filesStore, openTab, reveal, setExpanded, updateView, useFiles } from './state.ts';
+import { FileTree } from './FileTree.tsx';
+import { FileViewer } from './FileViewer.tsx';
+import { QuickOpen } from './QuickOpen.tsx';
+import { clearQuickOpen, useQuickOpenRequest } from './quickOpen.ts';
+import './styles-files.css';
+
+const ROOTS_POLL_MS = 10_000;
+const TREE_W_KEY = 'af.filesTreeWidth';
+const TREE_W = { def: 280, min: 160, max: 640 };
+
+interface Props { sessionId: string | null; variant: 'full' | 'panel' }
+interface Option { path: string; label: string }
+
+/** Absolute paths come from the daemon, so `C:\\x\\y` on Windows; everything here works on '/'. */
+const slashed = (p: string) => (/^[a-zA-Z]:\\/.test(p) ? p.replace(/\\/g, '/') : p);
+export const inside = (p: string, root: string) => slashed(p) === slashed(root) || slashed(p).startsWith(`${slashed(root)}/`);
+export const rel = (p: string, root: string) => (slashed(p) === slashed(root) ? '' : slashed(p).slice(root.length + 1));
+export const baseName = (p: string) => slashed(p).slice(slashed(p).lastIndexOf('/') + 1) || p;
+const setRoot = (key: string, path: string) =>
+  filesStore.set((s) => (s.rootFor[key] === path ? s : { ...s, rootFor: { ...s.rootFor, [key]: path } }));
+
+/** First show for a session (no rootFor yet): pick the start root and open the tree to where the agent last edited (R2). */
+function firstShow(sessionId: string, r: FsRootsResult): void {
+  if (filesStore.get().rootFor[sessionId] !== undefined) return;
+  const cwd = (r.roots.find((x) => x.kind === 'cwd') ?? r.roots[0])?.path;
+  if (!cwd) return;
+  const root = r.recent && !inside(r.recent, cwd) ? r.recent : cwd;
+  setRoot(sessionId, root);
+  if (r.recentFile && inside(r.recentFile, root)) updateView(root, (v) => reveal(v, rel(r.recentFile!, root)));
+  else if (r.recent && r.recent !== root && inside(r.recent, root)) {
+    const dir = rel(r.recent, root);
+    updateView(root, (v) => setExpanded(reveal(v, dir), dir, true));
+  }
+}
+
+/** Polls the session's roots while shown; null session = nothing to fetch. */
+function useSessionRoots(sessionId: string | null): { data: FsRootsResult | null; error: string | null } {
+  const [res, setRes] = useState<{ id: string; data: FsRootsResult | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!sessionId) return;
+    let live = true;
+    const load = () => Api.fsRoots(sessionId).then(
+      (data) => {
+        if (!live) return;
+        firstShow(sessionId, data);
+        // The 10 s poll mostly returns the same roots: keep the old state so the pane does not re-render.
+        setRes((p) => (p?.id === sessionId && !p.error && JSON.stringify(p.data) === JSON.stringify(data) ? p : { id: sessionId, data, error: null }));
+      },
+      (e: unknown) => { if (live) setRes((p) => ({ id: sessionId, data: p?.id === sessionId ? p.data : null, error: e instanceof Error ? e.message : String(e) })); },
+    );
+    void load();
+    const t = setInterval(() => { void load(); }, ROOTS_POLL_MS);
+    return () => { live = false; clearInterval(t); };
+  }, [sessionId]);
+  return res && res.id === sessionId ? res : { data: null, error: null };
+}
+
+function useVisibleProjects(enabled: boolean): ProjectDTO[] | null {
+  const [projects, setProjects] = useState<ProjectDTO[] | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    Api.listProjects().then((ps) => { if (live) setProjects(ps.filter((p) => p.visible)); }, () => { if (live) setProjects([]); });
+    return () => { live = false; };
+  }, [enabled]);
+  return projects;
+}
+
+/** Height of a box for the virtualized tree (needs a number, not CSS). */
+function useHeight(): [(el: HTMLDivElement | null) => void, number] {
+  const [h, setH] = useState(0);
+  const ro = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    ro.current?.disconnect();
+    ro.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    ro.current = new ResizeObserver((entries) => {
+      const next = Math.floor(entries[0]?.contentRect.height ?? el.clientHeight);
+      setH((p) => (p === next ? p : next));
+    });
+    ro.current.observe(el);
+  }, []);
+  return [ref, h];
+}
+
+export function FilesPane({ sessionId, variant }: Props) {
+  const key = sessionId ?? 'none';
+  const chosen = useFiles((s) => s.rootFor[key]);
+  const roots = useSessionRoots(sessionId);
+  const projects = useVisibleProjects(!sessionId);
+  const [treeBox, height] = useHeight();
+  const sideRef = useRef<HTMLDivElement>(null);
+  const quickOpen = useQuickOpenRequest();
+  // A request still pending when this pane goes away (picker left, panel closed) must not pop up later.
+  useEffect(() => () => clearQuickOpen(), []);
+  const [treeW, setTreeW] = useState(() => loadWidth(TREE_W_KEY, TREE_W.def, TREE_W.min, TREE_W.max));
+
+  const cwd = roots.data?.roots.find((r) => r.kind === 'cwd')?.path ?? roots.data?.roots[0]?.path;
+  const root = chosen ?? (sessionId ? cwd : undefined);
+  const onOpen = useCallback((path: string, pin: boolean) => {
+    if (root) updateView(root, (v) => openTab(v, path, pin));
+  }, [root]);
+
+  if (!sessionId && !chosen) {
+    return (
+      <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`}>
+        <div className="fs-pick">
+          <div className="fs-pick-title">Chọn project để xem file</div>
+          {projects?.map((p) => (
+            <button key={p.id} type="button" className="fs-pick-item" title={p.root} onClick={() => setRoot('none', p.root)}>
+              📁 {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const recent = roots.data?.recent ?? null;
+  const options: Option[] = sessionId
+    ? (roots.data?.roots ?? []).map((r) => ({ path: r.path, label: r.label }))
+    : (projects ?? []).map((p) => ({ path: p.root, label: p.name }));
+  if (root && !options.some((o) => o.path === root)) options.unshift({ path: root, label: baseName(root) });
+
+  const full = variant === 'full';
+  return (
+    <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`}>
+      <div className="fs-side" ref={sideRef} style={full ? { width: treeW } : undefined}>
+        <div className="fs-head">
+          <select
+            data-testid="files-root"
+            className="fs-root"
+            aria-label="Thư mục gốc"
+            value={root ?? ''}
+            onChange={(e) => setRoot(key, e.target.value)}
+          >
+            {options.map((o) => (
+              <option key={o.path} value={o.path} title={o.path}>
+                {o.path === recent && o.path !== root ? `${o.label} ●` : o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="fs-tree" ref={treeBox}>
+          {roots.error && !root && <div className="fs-error">{roots.error}</div>}
+          {root && <FileTree root={root} height={height} onOpen={onOpen} />}
+        </div>
+        {full && (
+          <ResizeHandle onResize={setTreeW} target={() => sideRef.current} min={TREE_W.min} max={TREE_W.max} storageKey={TREE_W_KEY} />
+        )}
+      </div>
+      <div className="fs-main">{root && <FileViewer root={root} />}</div>
+      {/* No root yet (project picker / roots loading): the request waits until there is one. */}
+      {quickOpen && root && <QuickOpen key={root} root={root} onClose={clearQuickOpen} />}
+    </div>
+  );
+}

@@ -1,0 +1,19 @@
+/* Global tokens. */
+:root {
+  color-scheme: dark;
+  --bg: #0f1420; --panel: #1b2438; --panel-2: #222c43; --line: #2d3a55; --line-2: #3a4660;
+  --text: #dfe6f5; --muted: #7b89a8; --ink: #0e1320;
+  --accent: #F5C451; --amber: #FFB020; --amber-soft: rgba(255,176,32,.13);
+  --green: #4ADE80; --blue: #60A5FA; --red: #F87171; --belt-run: #39FF14;
+  --sidebar-bg: #111827; --code-bg: #0a0e15; --render-bg: #14161c; --on-accent: #1a1205; --accent-edge: #c99a2e;
+  --on-danger: #2a0a0a; --subagent: #22d3ee; --review: #C084FC; --review-ring: rgba(192,132,252,.25); --idle: #56607a;
+  --opt-on: #2a2413; --card-edge: rgba(255,176,32,.45); --rail-bg: rgba(10, 14, 22, 0.88); --rail-edge: #26304a;
+  --fav-bg: rgba(251, 191, 36, .06); --fav-sel-bg: rgba(251, 191, 36, .12); --flash: rgba(251,191,36,.18);
+  --user-bubble: rgba(96, 165, 250, 0.12); --resize: rgba(255, 176, 32, 0.35); --error-text: #f3b1b1; --error-edge: rgba(248,113,113,.4); --fs-error: #e88;
+  --select: rgba(120, 160, 255, .18); --select-strong: rgba(120, 160, 255, .2); --select-edge: rgba(120, 160, 255, .5); --link: #8ab4ff;
+  --sz-radius: 10px; --sz-border: 2px; --sz-depth: 3px;
+  --sz-shadow: 0 var(--sz-depth) 0 rgba(0,0,0,.45);
+  --font-display: "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}

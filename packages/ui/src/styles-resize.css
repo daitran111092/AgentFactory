@@ -1,0 +1,39 @@
+/* Sidebar resizability ─────────────────────────────────────────────────────
+   .sidebar-wrap is the grid cell that holds .sidebar + the drag handle.
+   It mirrors the sizing rules that .layout applies to its first column.       */
+.sidebar-wrap {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The inner .sidebar already has border-right, padding, overflow-y, display:grid.
+   We just make sure it fills the wrapper. */
+.sidebar-wrap > .sidebar {
+  height: 100%;
+}
+
+/* Drag handle — sits on the right edge of the wrapper, above the border */
+.resize-handle {
+  position: absolute;
+  right: -3px;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 10;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.resize-handle:hover,
+.resize-handle:active {
+  background: var(--resize);
+}
+
+/* A handle on the left edge (right-hand columns: the 📁 File panel). */
+.resize-handle.left {
+  left: -3px;
+  right: auto;
+}

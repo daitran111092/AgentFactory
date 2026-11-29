@@ -1,0 +1,1 @@
+{ "name": "@af/fake-claude", "private": true, "type": "module", "bin": { "fake-claude": "bin/fake-claude.mjs" }, "dependencies": { "@modelcontextprotocol/sdk": "^1.17.0" }, "scripts": { "test": "echo no tests", "typecheck": "echo skip" } }

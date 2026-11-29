@@ -1,0 +1,26 @@
+{
+  "name": "@af/desktop",
+  "productName": "Agent Factory",
+  "version": "0.1.0",
+  "description": "Run several Claude Code sessions in one window",
+  "author": "Dai Tran <daitran1110@gmail.com>",
+  "homepage": "https://example.com/agent-factory",
+  "private": true,
+  "main": "dist/main.cjs",
+  "desktopName": "agent-factory.desktop",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder",
+    "smoke": "node smoke.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.2.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "vitest": "^3.2.0"
+  }
+}

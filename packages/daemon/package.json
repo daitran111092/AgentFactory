@@ -1,0 +1,29 @@
+{
+  "name": "@af/daemon",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "FACTORY_PORT=4871 FACTORY_DATA_DIR=../../.dev-data FACTORY_DEV_ORIGINS=http://localhost:5173 tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@af/shared": "workspace:*",
+    "@fastify/static": "^8.2.0",
+    "@fastify/websocket": "^11.2.0",
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "chokidar": "^4.0.3",
+    "fastify": "^5.6.0",
+    "tsx": "^4.20.0",
+    "undici": "^7.10.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@af/fake-claude": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "vitest": "^3.2.0",
+    "ws": "^8.18.0"
+  }
+}

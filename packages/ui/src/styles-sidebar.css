@@ -1,0 +1,68 @@
+/* Sidebar — projects and their sessions. */
+.sidebar { border-right: var(--sz-border) solid var(--line); background: var(--sidebar-bg); padding: 12px 10px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 12px; }
+.side-tree { display: grid; gap: 10px; align-content: start; }
+
+.project-header { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 8px; text-align: left; }
+.project-header:hover { border-color: var(--line-2); }
+.project-header .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 700 12.5px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+.project-header .branch { flex: 0 1000 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-header .badge, .project-header .sz-count { flex-shrink: 0; }
+.project-header .badge { margin-left: auto; }
+.chev { flex-shrink: 0; color: var(--muted); transition: transform .15s ease, color .12s; }
+.chev.open { transform: rotate(90deg); }
+:is(.project-header, .side-older):hover .chev { color: var(--text); }
+.side-older { display: inline-flex; align-items: center; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.project-body { display: grid; gap: 2px; margin: 6px 0 0 6px; }
+
+
+.side-item { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 8px; align-items: center;
+  text-align: left; background: none; border: var(--sz-border) solid transparent; border-radius: 8px; padding: 4px 8px; }
+.side-item:hover { background: var(--panel-2); }
+.side-item.sel { border-color: var(--accent); background: var(--panel); }
+.side-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-item small { color: var(--muted); font-size: 11px; }
+/* State "item": a small rounded square like a shapez item on a belt. */
+.dot { width: 9px; height: 9px; border-radius: 3px; background: var(--line); box-shadow: 0 0 0 1.5px var(--ink); }
+.dot.running { background: var(--blue); animation: sz-blink 1.6s ease-in-out infinite; }
+.dot.waiting { background: var(--amber); } .dot.error { background: var(--red); } .dot.idle { background: var(--idle); }
+.dot.review, .side-item .dot.review { background: var(--review); box-shadow: 0 0 0 2px var(--review-ring); } /* finished, not looked at yet */
+.ask { background: var(--amber); color: var(--on-accent); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+/* 👋 the session waits for your reply: a hand that waves from the wrist (sidebar row, workflow HUD, work tree). */
+@keyframes wave { 0% { transform: rotate(0); } 8% { transform: rotate(14deg); } 16% { transform: rotate(-8deg); } 24% { transform: rotate(14deg); }
+  32% { transform: rotate(-4deg); } 40% { transform: rotate(10deg); } 48%, 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .wave { animation: none; } }
+/* Star that flags a session as favorite. Hidden by default; shown on hover or when active,
+   so unstarred rows don't get visually noisy. .side-item.fav highlights the whole row (subtle amber tint). */
+.side-fav { cursor: pointer; user-select: none; font-size: 15px; line-height: 1; color: var(--muted); opacity: 0; transition: opacity .12s, color .12s; padding: 0 2px; border-radius: 4px; }
+.side-item:hover .side-fav, .side-fav.on { opacity: 1; }
+.side-fav.on { color: var(--amber); }
+.side-fav:hover { color: var(--amber); }
+.side-item.fav { background: var(--fav-bg); }
+.side-item.fav.sel { background: var(--fav-sel-bg); }
+.side-older { background: none; border: 0; color: var(--muted); font-size: 12px; padding: 4px 8px; text-align: left; cursor: pointer; }
+.side-older:hover { color: var(--text); }
+.add-session { justify-self: start; margin: 2px 0 2px 4px; padding: 2px 8px; background: none; border: var(--sz-border) dashed var(--line); border-radius: 6px;
+  color: var(--muted); font-size: 12px; text-align: left; }
+.add-session:hover { color: var(--text); border-color: var(--line-2); }
+.add-session.small { font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .dot.running { animation: none; } }
+
+/* Overflow containment: grid tracks and flex/grid items must be allowed to shrink. */
+.side-tree, .project-body { grid-template-columns: minmax(0, 1fr); }
+.project-node, .side-item, .project-header { min-width: 0; }
+
+/* Session panel header + the collapsed rail (spec #2: hides like the Worktree column). */
+.side-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); letter-spacing: .5px; }
+.side-head .add-project { margin-left: auto; margin-right: 4px; padding: 2px 8px; font-size: 12px; letter-spacing: 0; }
+.side-rail { width: 36px; height: 100%; display: flex; flex-direction: column; align-items: center; padding-top: 8px;
+  background: var(--rail-bg); border-right: 1px solid var(--rail-edge); }
+
+/* Hover peek: the Session panel slides over the content (grid column stays 36px). */
+.rail-wait { margin-top: 6px; font-size: 14px; width: 26px; height: 26px; }
+.sidebar-peek { position: absolute; left: 0; top: 0; bottom: 0; z-index: 30; max-width: 100vw; display: flex; flex-direction: column;
+  background: var(--bg, #0b0f19); box-shadow: 6px 0 24px rgba(0, 0, 0, .55); transform: translateX(-100%); transition: transform .16s ease-out; }
+.sidebar-peek.open { transform: none; }
+.sidebar-peek > .sidebar { flex: 1; min-height: 0; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .sidebar-peek { transition: none; } }

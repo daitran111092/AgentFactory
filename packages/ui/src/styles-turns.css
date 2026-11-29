@@ -1,0 +1,87 @@
+/* ── Collapsible turn blocks ──────────────────────────────────────────────── */
+
+.turn-block {
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  margin-bottom: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.turn-block:last-child {
+  border-bottom: none;
+}
+
+/* Header row: user bubble + summary + chevron */
+.turn-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.turn-header:hover .turn-chevron {
+  opacity: 1;
+}
+
+.turn-chevron {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--fg-muted, #6b7280);
+  opacity: 0.7;
+  margin-top: 2px;
+  transition: transform 0.15s ease;
+  line-height: 1;
+}
+
+.turn-block.expanded .turn-chevron {
+  transform: rotate(90deg);
+}
+
+/* User prompt area inside the header */
+.turn-prompt {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Summary line shown when collapsed */
+.turn-summary {
+  font-size: 0.75rem;
+  color: var(--fg-muted, #6b7280);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Follow-up nodes shown when expanded */
+.turn-followups {
+  padding-left: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Every child inside a turn must respect its container's width — otherwise a
+   long Bash command or tool arg inflates the whole chat past the viewport. */
+.turn-followups > *,
+.turn-block > .msg,
+.subagent,
+.subagent-body,
+.subagent-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Pre-turn block (nodes before first user message) */
+.turn-block.pre-turn .turn-header {
+  cursor: default;
+}
+
+.turn-block.pre-turn .turn-chevron {
+  visibility: hidden;
+}

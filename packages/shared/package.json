@@ -1,0 +1,1 @@
+{ "name": "@af/shared", "private": true, "type": "module", "exports": { ".": "./src/index.ts" }, "scripts": { "test": "echo no tests", "typecheck": "tsc -p ../daemon/tsconfig.json --noEmit" } }

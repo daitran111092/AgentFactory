@@ -1,0 +1,11 @@
+/* User message styling with visual distinction — no label, blue ring only */
+.msg.user { margin-top: 24px; }
+
+.msg.user .bubble {
+  background: var(--user-bubble);
+  border: 1.5px solid var(--blue);
+  border-left-width: 2px;
+}
+
+/* Assistant message breathing room */
+.msg + .msg.assistant { margin-top: 12px; }

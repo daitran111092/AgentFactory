@@ -1,0 +1,50 @@
+{
+  "turns": [
+    { "match": "^run tests", "steps": [ { "tool": { "id": "t-bash", "name": "Bash", "input": { "command": "pnpm test" }, "ask": true } }, { "text": "Tests finished." } ] },
+    { "match": "^ask me", "steps": [ { "tool": { "id": "t-ask", "name": "AskUserQuestion", "ask": true, "input": { "questions": [ { "question": "Tea or coffee?", "header": "Drink", "multiSelect": false, "options": [ { "label": "Tea" }, { "label": "Coffee" } ] } ] } } } ] },
+    { "match": "^long", "steps": [ { "sleep": 20000 }, { "text": "too late" } ] },
+    { "match": "^boom", "steps": [ { "crash": "claude process died" } ] },
+    { "match": "^spawn", "steps": [
+      { "tool": { "id": "task-1", "name": "Agent", "input": { "description": "Find usages", "subagent_type": "Explore" } } },
+      { "parent": "task-1", "tool": { "id": "t-grep", "name": "Grep", "input": { "pattern": "RiskScore" }, "result": "3 matches" } },
+      { "text": "Found 3 usages." } ] },
+    { "match": "^draft a plan", "steps": [
+      { "tool": { "id": "t-plan", "name": "ExitPlanMode", "ask": true, "input": { "plan": "## Kế hoạch\n\n1. Đọc `risk.ts`\n2. Sửa hàm tính điểm" } } },
+      { "text": "Plan step done." } ] },
+    { "match": "^cli flips mode", "steps": [ { "status": { "permissionMode": "plan" } }, { "text": "Mode flipped by the CLI." } ] },
+    { "match": "^build the line demo", "steps": [
+      { "tool": { "id": "ln-bs", "name": "Skill", "input": { "skill": "superpowers:brainstorming", "args": "Line demo" } } },
+      { "tool": { "id": "ln-spec", "name": "Write", "input": { "file_path": "{{cwd}}/docs/specs/line-demo.md" } } },
+      { "tool": { "id": "ln-wp", "name": "Skill", "input": { "skill": "superpowers:writing-plans" } } },
+      { "tool": { "id": "ln-plan", "name": "Write", "input": { "file_path": "{{cwd}}/docs/plans/line-demo.md" } } },
+      { "tool": { "id": "ln-sdd", "name": "Skill", "input": { "skill": "superpowers:subagent-driven-development" } } },
+      { "tool": { "id": "ln-ws", "name": "Bash", "input": { "command": "bash scripts/sdd-workspace docs/plans/line-demo.md" } } },
+      { "tool": { "id": "ln-ts", "name": "Bash", "input": { "command": "scripts/task-start docs/plans/line-demo.md 1" } } },
+      { "sleep": 10000 },
+      { "text": "Task 1 running." } ] },
+    { "match": "^open the pr", "steps": [
+      { "tool": { "id": "ci-bs", "name": "Skill", "input": { "skill": "superpowers:brainstorming", "args": "CI demo" } } },
+      { "tool": { "id": "ci-w", "name": "Write", "input": { "file_path": "{{cwd}}/src/app.ts" } } },
+      { "tool": { "id": "ci-pr", "name": "Bash", "input": { "command": "git push -u origin feat/demo && gh pr create --fill" }, "result": "https://github.com/acme/demo/pull/7" } },
+      { "text": "PR opened." } ] },
+    { "match": "^design the attach", "steps": [
+      { "tool": { "id": "aw-bs", "name": "Skill", "input": { "skill": "superpowers:brainstorming", "args": "File attach - comment" } } },
+      { "text": "Thiết kế: nút 📎, kéo thả, preview.\n\nBạn thấy thiết kế này ổn chưa? Nếu đồng ý, mình sẽ viết spec để bạn review, sau đó mới lên plan." } ] },
+    { "match": "^check the release build", "steps": [
+      { "text": "Build xong, test xanh.\n\nBạn có muốn mình chạy release không?" } ] },
+    { "match": "^report the line demo", "steps": [
+      { "tool": { "id": "rp-1", "name": "mcp__factory__step", "mcp": true, "input": { "step": "brainstorm", "title": "Reported demo", "new": true } } },
+      { "tool": { "id": "rp-2", "name": "mcp__factory__step", "mcp": true, "input": { "step": "spec", "spec": "{{cwd}}/docs/specs/line-demo.md" } } },
+      { "tool": { "id": "rp-3", "name": "mcp__factory__step", "mcp": true, "input": { "step": "plan", "plan": "{{cwd}}/docs/plans/line-demo.md" } } },
+      { "tool": { "id": "rp-4", "name": "mcp__factory__tasks", "mcp": true, "input": { "tasks": [{ "id": "T1", "title": "First" }, { "id": "T2", "title": "Second" }] } } },
+      { "tool": { "id": "rp-5", "name": "mcp__factory__step", "mcp": true, "input": { "step": "build" } } },
+      { "tool": { "id": "rp-6", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T1", "state": "done" } } },
+      { "tool": { "id": "rp-7", "name": "mcp__factory__task", "mcp": true, "input": { "id": "T2", "state": "implement" } } },
+      { "sleep": 10000 },
+      { "text": "T2 running." } ] },
+    { "match": "^ship the line demo", "steps": [
+      { "tool": { "id": "ln-fin", "name": "Skill", "input": { "skill": "superpowers:finishing-a-development-branch" } } },
+      { "tool": { "id": "ln-rel", "name": "Bash", "input": { "command": "pnpm release:local" } } },
+      { "text": "Shipped." } ] }
+  ]
+}

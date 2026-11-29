@@ -1,0 +1,12 @@
+node_modules/
+.dev-data/
+dist/
+.DS_Store
+packages/ui/dist/
+packages/ui/art/
+test-results/
+playwright-report/
+.superpowers/
+packages/desktop/dist/
+packages/desktop/release/
+packages/desktop/release-personal/

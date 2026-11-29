@@ -1,0 +1,235 @@
+import { agentKey, applyAgentEvent, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type StateSnapshot, type Usage } from '@af/shared';
+
+export type ChatItem =
+  | { kind: 'user'; seq: number; text: string; imageCount: number }
+  | { kind: 'assistant'; seq: number; agentRef: AgentRef; text: string }
+  | { kind: 'tool'; seq: number; agentRef: AgentRef; toolUseId: string; name: string; input: Record<string, unknown>; result: { ok: boolean; summary: string } | null }
+  | { kind: 'agent'; seq: number; agentRef: AgentRef; parentRef: AgentRef; description: string; agentKind: string; finished: boolean }
+  | { kind: 'turn'; seq: number; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean }
+  | { kind: 'notice'; seq: number; text: string };
+
+export interface ChatNode { item: ChatItem; children: ChatNode[] }
+
+/** A transient, dismissable banner — e.g. a session that could not be deleted. */
+export interface Notice { id: string; text: string }
+
+export interface UiState {
+  projects: Record<string, ProjectDTO>;
+  sessions: Record<string, SessionDTO>;
+  interactions: Record<string, Interaction>;
+  items: Record<string, ChatItem[]>;
+  itemsSeq: Record<string, number>;
+  lastSeq: number;
+  connected: boolean;
+  /** The daemon rejected our token (it restarted and rotated it); retrying is pointless until a new one is entered. */
+  authFailed: boolean;
+  pending: Record<string, AppEvent[]>;
+  /** Live MCP servers per session (only sessions whose process reported any). */
+  mcp: Record<string, McpServerStatus[]>;
+  /** Pinned messages per session, newest first (only sessions that have any). */
+  pins: Record<string, PinnedMessageDTO[]>;
+  notices: Notice[];
+  /** Agent projection of every session (not only open chats). */
+  agents: AgentMap;
+  // /clear support — maps sessionId → seq threshold; Transcript hides nodes with seq <= threshold
+  clearedBySession: Record<string, number>;
+  accounts: Record<string, AccountDTO>;
+  settings: AppSettingsDTO | null;
+}
+
+const CLEARED_LS_KEY = 'af.clearedBySession';
+
+function loadClearedBySession(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(CLEARED_LS_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, number>;
+  } catch { /* ignore */ }
+  return {};
+}
+
+export function saveClearedBySession(map: Record<string, number>): void {
+  try { localStorage.setItem(CLEARED_LS_KEY, JSON.stringify(map)); } catch { /* ignore */ }
+}
+
+export const initialState: UiState = {
+  projects: {}, sessions: {}, interactions: {},
+  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, mcp: {}, pins: {}, notices: [],
+  agents: {},
+  clearedBySession: loadClearedBySession(),
+  accounts: {}, settings: null,
+};
+
+const WINDOW_LABEL: Record<LimitWindow, string> = { five_hour: ' 5h', seven_day: ' tuần' };
+
+/** Wording for the "auto-switched to another account" system notice — worded per limit window
+ *  (5h vs weekly), or with no window suffix when the daemon didn't attribute a specific window. */
+export function switchNoticeText(b: { fromLabel: string; toLabel: string; window: LimitWindow | null }): string {
+  return `Đã chuyển sang ${b.toLabel} vì ${b.fromLabel} hết limit${b.window ? WINDOW_LABEL[b.window] : ''}`;
+}
+
+let noticeSeq = 0;
+
+/** Appends a notice with a fresh id (not tied to any AppEvent seq — this is local-only state). */
+export function pushNotice(s: UiState, text: string): UiState {
+  return { ...s, notices: [...s.notices, { id: `notice-${++noticeSeq}`, text }] };
+}
+
+export function dismissNotice(s: UiState, id: string): UiState {
+  return { ...s, notices: s.notices.filter((n) => n.id !== id) };
+}
+
+const byId = <T extends { id: string }>(xs: T[]) => Object.fromEntries(xs.map((x) => [x.id, x]));
+
+const pinsBySession = (xs: PinnedMessageDTO[]): Record<string, PinnedMessageDTO[]> => {
+  const out: Record<string, PinnedMessageDTO[]> = {};
+  for (const p of xs) (out[p.sessionId] ??= []).push(p);
+  return out;
+};
+
+/** Reducer action: hide all chat messages up to and including atSeq for the given session.
+ *  Persists to localStorage so the filter survives page reload. */
+export function clearChat(s: UiState, sessionId: string, atSeq: number): UiState {
+  const clearedBySession = { ...s.clearedBySession, [sessionId]: atSeq };
+  saveClearedBySession(clearedBySession);
+  return { ...s, clearedBySession };
+}
+
+export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
+  return {
+    ...s,
+    projects: byId(snap.projects),
+    sessions: byId(snap.sessions),
+    interactions: byId(snap.interactions),
+    agents: Object.fromEntries((snap.agents ?? []).map((a) => [agentKey(a.sessionId, a.ref), a])),
+    mcp: snap.mcp ?? {},
+    pins: pinsBySession(snap.pins ?? []),
+    lastSeq: snap.lastSeq,
+    accounts: byId(snap.accounts ?? []),
+    settings: snap.settings ?? s.settings,
+  };
+}
+
+function applyItem(items: ChatItem[], b: AppEventBody, seq: number): ChatItem[] {
+  switch (b.t) {
+    case 'message.user': return [...items, { kind: 'user', seq, text: b.text, imageCount: b.imageCount }];
+    case 'message.assistant': return [...items, { kind: 'assistant', seq, agentRef: b.agentRef, text: b.text }];
+    case 'tool.called': return [...items, { kind: 'tool', seq, agentRef: b.agentRef, toolUseId: b.toolUseId, name: b.name, input: b.input, result: null }];
+    case 'tool.result': return items.map((i) => (i.kind === 'tool' && i.toolUseId === b.toolUseId ? { ...i, result: { ok: b.ok, summary: b.summary } } : i));
+    case 'agent.spawned':
+      // A known ref spawned again is that subagent resumed: the same block, running again — never a second head.
+      if (items.some((i) => i.kind === 'agent' && i.agentRef === b.agentRef)) return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: false } : i));
+      return [...items, { kind: 'agent', seq, agentRef: b.agentRef, parentRef: b.parentRef, description: b.description, agentKind: b.kind, finished: false }];
+    case 'agent.finished': return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: true } : i));
+    case 'turn.finished': return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError }];
+    case 'account.switched': return [...items, { kind: 'notice', seq, text: switchNoticeText(b) }];
+    default: return items;
+  }
+}
+
+export function itemsFromBodies(bodies: AppEventBody[]): ChatItem[] {
+  return bodies.reduce<ChatItem[]>((acc, b, i) => applyItem(acc, b, i + 1), []);
+}
+
+export function withItems(s: UiState, sessionId: string, events: AppEvent[]): UiState {
+  let items = events.reduce<ChatItem[]>((acc, e) => applyItem(acc, e, e.seq), []);
+  let maxSeq = events.reduce((m, e) => Math.max(m, e.seq), 0);
+
+  const pending = s.pending[sessionId] ?? [];
+  const applicablePending = pending.filter((e) => e.seq > maxSeq).sort((a, b) => a.seq - b.seq);
+  for (const e of applicablePending) {
+    items = applyItem(items, e, e.seq);
+    maxSeq = Math.max(maxSeq, e.seq);
+  }
+
+  const newPending = { ...s.pending };
+  delete newPending[sessionId];
+  return { ...s, items: { ...s.items, [sessionId]: items }, itemsSeq: { ...s.itemsSeq, [sessionId]: maxSeq }, pending: newPending };
+}
+
+export function reduce(s: UiState, e: AppEvent): UiState {
+  if (e.seq <= s.lastSeq) return s;
+  let next: UiState = { ...s, lastSeq: e.seq };
+  const agents = applyAgentEvent(s.agents, e); // every event, whether or not its chat is open (spec §2.1)
+  if (agents !== s.agents) next.agents = agents;
+  switch (e.t) {
+    case 'session.created':
+    case 'session.updated':
+      next.sessions = { ...s.sessions, [e.session.id]: e.session };
+      break;
+    case 'session.removed': {
+      const { [e.sessionId]: _s, ...restSessions } = s.sessions;
+      const { [e.sessionId]: _items, ...restItems } = s.items;
+      const { [e.sessionId]: _seq, ...restItemsSeq } = s.itemsSeq;
+      const { [e.sessionId]: _pending, ...restPending } = s.pending;
+      next.sessions = restSessions;
+      next.items = restItems;
+      next.itemsSeq = restItemsSeq;
+      next.pending = restPending;
+      if (s.mcp[e.sessionId]) { const { [e.sessionId]: _m, ...restMcp } = s.mcp; next.mcp = restMcp; }
+      if (s.pins[e.sessionId]) { const { [e.sessionId]: _p, ...restPins } = s.pins; next.pins = restPins; }
+      const remainingInteractions = Object.entries(s.interactions).filter(([, i]) => i.sessionId !== e.sessionId);
+      if (remainingInteractions.length !== Object.keys(s.interactions).length) {
+        next.interactions = Object.fromEntries(remainingInteractions);
+      }
+      break;
+    }
+    case 'interaction.raised':
+      next.interactions = { ...s.interactions, [e.interaction.id]: e.interaction };
+      break;
+    case 'interaction.resolved': {
+      const { [e.interaction.id]: _gone, ...rest } = s.interactions;
+      next.interactions = rest;
+      break;
+    }
+    case 'project.updated':
+      next.projects = { ...s.projects, [e.project.id]: e.project };
+      break;
+    case 'account.updated':
+      next.accounts = { ...s.accounts, [e.account.id]: e.account };
+      break;
+    case 'account.removed': {
+      const { [e.accountId]: _gone, ...rest } = s.accounts;
+      next.accounts = rest;
+      break;
+    }
+    case 'settings.updated':
+      next.settings = e.settings;
+      break;
+    case 'session.mcp': {
+      const { [e.sessionId]: _old, ...rest } = s.mcp;
+      next.mcp = e.servers.length ? { ...rest, [e.sessionId]: e.servers } : rest;
+      break;
+    }
+    case 'pins.updated': {
+      const { [e.sessionId]: _old, ...rest } = s.pins;
+      next.pins = e.pins.length ? { ...rest, [e.sessionId]: e.pins } : rest;
+      break;
+    }
+    default: {
+      const sid = 'sessionId' in e ? e.sessionId : null;
+      if (sid) {
+        if (s.items[sid] && e.seq > (s.itemsSeq[sid] ?? 0)) {
+          next.items = { ...s.items, [sid]: applyItem(s.items[sid], e, e.seq) };
+          next.itemsSeq = { ...s.itemsSeq, [sid]: e.seq };
+        } else if (!s.items[sid]) {
+          const pending = s.pending[sid] ?? [];
+          next.pending = { ...s.pending, [sid]: (pending.length < 500 ? [...pending, e] : [...pending.slice(1), e]) };
+        }
+      }
+    }
+  }
+  return next;
+}
+
+export function groupItems(items: ChatItem[]): ChatNode[] {
+  const root: ChatNode[] = [];
+  const agents = new Map<AgentRef, ChatNode>();
+  const containerFor = (ref: AgentRef): ChatNode[] => (ref === 'main' ? root : agents.get(ref)?.children ?? root);
+  for (const item of items) {
+    const node: ChatNode = { item, children: [] };
+    if (item.kind === 'agent') { containerFor(item.parentRef).push(node); agents.set(item.agentRef, node); }
+    else if (item.kind === 'user' || item.kind === 'turn' || item.kind === 'notice') root.push(node);
+    else containerFor(item.agentRef).push(node);
+  }
+  return root;
+}
