@@ -1,15 +1,15 @@
-# Relay: dùng Agent Factory từ điện thoại (Railway + Cloudflare Access)
+# Relay: use Agent Factory from your phone (Railway + Cloudflare Access)
 
-Relay cho phép mở các session đang chạy trên máy tính từ điện thoại (Mobile PWA): đọc chat, gửi prompt, trả lời câu hỏi và yêu cầu xin quyền. Tính năng này **không bắt buộc**: không có `relay.json` thì app chạy hoàn toàn cục bộ như bình thường.
+The relay lets you open the sessions running on your computer from your phone (Mobile PWA): read the chat, send prompts, answer questions and permission requests. It is **optional**: without a `relay.json` the app runs fully local as usual.
 
-## Cơ chế
+## How it works
 
 ```mermaid
 flowchart LR
-  subgraph PC["Máy tính của bạn"]
+  subgraph PC["Your computer"]
     CLI["Claude Code CLI"] <--> D["Daemon<br/>(127.0.0.1:4870)"]
-    D <--> UI["App desktop / trình duyệt"]
-    D --> B["Bridge<br/>(đọc relay.json)"]
+    D <--> UI["Desktop app / browser"]
+    D --> B["Bridge<br/>(reads relay.json)"]
   end
 
   subgraph CF["Cloudflare"]
@@ -18,43 +18,43 @@ flowchart LR
   end
 
   subgraph RW["Railway (1 instance)"]
-    R["Relay<br/>/ws · /bridge · /healthz<br/>+ phục vụ PWA"]
+    R["Relay<br/>/ws · /bridge · /healthz<br/>+ serves the PWA"]
   end
 
-  P["📱 Điện thoại<br/>Mobile PWA"]
+  P["📱 Phone<br/>Mobile PWA"]
 
-  B -- "WSS đi ra (outbound)<br/>service token + RELAY_BRIDGE_SECRET" --> A2 --> R
-  P -- "HTTPS + WSS<br/>đăng nhập email" --> A1 --> R
+  B -- "outbound WSS<br/>service token + RELAY_BRIDGE_SECRET" --> A2 --> R
+  P -- "HTTPS + WSS<br/>email login" --> A1 --> R
 ```
 
-- **Không có kết nối nào đi vào máy tính.** Bridge trong daemon tự mở một WebSocket **đi ra** tới relay, nên không cần mở port, không cần IP tĩnh, không cần VPN.
-- **Relay chỉ chuyển tiếp.** Nó giữ trạng thái trong RAM và ghép đúng một bridge với các điện thoại. Lịch sử thật vẫn nằm trên máy tính. Điện thoại cache danh sách session trong IndexedDB, và khi bridge kết nối lại thì nó gửi lại toàn bộ danh sách (frame `sync`).
-- **Hai lớp bảo vệ ở mỗi chiều:**
-  - Điện thoại → `app.`: phải qua Cloudflare Access (email + mã OTP). Relay còn tự kiểm tra JWT của Access (`Cf-Access-Jwt-Assertion`, đối chiếu `CF_ACCESS_AUD`), sau đó daemon kiểm tra token của app.
-  - Máy tính → `bridge.`: phải qua Access bằng service token, rồi relay kiểm tra thêm `RELAY_BRIDGE_SECRET`.
-- **Chi tiết tool call không rời khỏi máy.** Chỉ tin nhắn và câu hỏi được gửi lên; yêu cầu xin quyền chỉ hiện tên tool.
+- **Nothing connects in to your computer.** The bridge inside the daemon opens an **outbound** WebSocket to the relay, so there are no ports to open, no static IP and no VPN.
+- **The relay only forwards.** It keeps its state in RAM and pairs exactly one bridge with your phones. The real history stays on your computer. The phone caches the session list in IndexedDB, and when the bridge reconnects it sends the full list again (a `sync` frame).
+- **Two layers of protection in each direction:**
+  - Phone → `app.`: must pass Cloudflare Access (email + one-time PIN). The relay also verifies the Access JWT itself (`Cf-Access-Jwt-Assertion`, checked against `CF_ACCESS_AUD`), then the daemon checks the app token.
+  - Computer → `bridge.`: must pass Access with a service token, then the relay also checks `RELAY_BRIDGE_SECRET`.
+- **Tool-call details never leave your computer.** Only messages and questions go up; a permission request shows just the tool name.
 
-Relay phải chạy **đúng một instance luôn bật**, vì trạng thái nằm trong RAM và chỉ có một bridge. Mọi host chạy được Dockerfile và giữ WebSocket lâu đều dùng được; hướng dẫn dưới đây dùng Railway.
+The relay must run as **exactly one always-on instance**, because its state lives in RAM and there is a single bridge. Any host that runs the Dockerfile and keeps WebSockets open for long works; this guide uses Railway.
 
-Trong hướng dẫn, `example.com` là tên miền của bạn (đã đưa vào Cloudflare), còn `<team>` là tên team Cloudflare Zero Trust của bạn.
+Throughout, `example.com` is your domain (already on Cloudflare) and `<team>` is your Cloudflare Zero Trust team name.
 
-## Chuẩn bị
+## Prerequisites
 
-- Một tên miền đang dùng DNS của Cloudflare.
-- Tài khoản Cloudflare Zero Trust (gói Free là đủ) đã tạo team.
-- Tài khoản Railway và Railway CLI đã đăng nhập (`railway whoami`).
-- `jq` và `openssl`.
+- A domain using Cloudflare DNS.
+- A Cloudflare Zero Trust account (the Free plan is enough) with a team created.
+- A Railway account and the Railway CLI, logged in (`railway whoami`).
+- `jq` and `openssl`.
 
-## 1. Tạo service trên Railway
+## 1. Create the Railway service
 
-Chạy ở thư mục gốc của repo (CLI sẽ liên kết thư mục này với project):
+From the repo root (the CLI links this directory to the project):
 
 ```bash
 railway init --name agent-factory-relay
 railway add --service relay
 ```
 
-Cấu hình build và deploy gồm Dockerfile, healthcheck và **một** region. Đặt qua API cho chắc (một số bản CLI tự thêm region khi `railway scale`):
+Build and deploy settings: Dockerfile, healthcheck and **one** region. Set them through the API to be safe (some CLI versions add a region on `railway scale`):
 
 ```bash
 ENV=$(railway variable list --service relay --json | jq -r .RAILWAY_ENVIRONMENT_ID)
@@ -62,26 +62,26 @@ SVC=$(railway variable list --service relay --json | jq -r .RAILWAY_SERVICE_ID)
 railway api 'mutation($s:String!,$e:String!,$i:ServiceInstanceUpdateInput!){ serviceInstanceUpdate(serviceId:$s, environmentId:$e, input:$i) }' \
   --raw-var s=$SVC --raw-var e=$ENV \
   --var 'i={"dockerfilePath":"packages/relay/Dockerfile","healthcheckPath":"/healthz","multiRegionConfig":{"asia-southeast1-eqsg3a":{"numReplicas":1}}}'
-railway environment config --json   # kiểm tra: builder DOCKERFILE, chỉ một region
+railway environment config --json   # check: builder DOCKERFILE, a single region
 ```
 
-Bạn có thể đổi `asia-southeast1-eqsg3a` (Singapore) sang region gần mình hơn. Có thể làm bước này trên dashboard thay cho API: **Settings → Build → Dockerfile Path** = `packages/relay/Dockerfile`, **Deploy → Healthcheck Path** = `/healthz`, **Replicas** = 1.
+Swap `asia-southeast1-eqsg3a` (Singapore) for a region closer to you. You can also do this in the dashboard instead of the API: **Settings → Build → Dockerfile Path** = `packages/relay/Dockerfile`, **Deploy → Healthcheck Path** = `/healthz`, **Replicas** = 1.
 
-## 2. Biến môi trường
+## 2. Environment variables
 
 ```bash
 openssl rand -hex 24 | tr -d '\n' | railway variable set RELAY_BRIDGE_SECRET --stdin --service relay --skip-deploys
 railway variable set RELAY_PORT=8080 --service relay --skip-deploys
 ```
 
-| Biến | Ý nghĩa |
+| Variable | Meaning |
 |---|---|
-| `RELAY_BRIDGE_SECRET` | Secret dùng chung với bridge trên máy tính, phải trùng `bridgeSecret` trong `relay.json` (bước 6). Xem lại bằng `railway variable list --service relay --kv`, và đừng để nó lọt vào log. |
-| `RELAY_PORT` | Cổng relay lắng nghe (mặc định 8080). |
-| `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com`, đặt ở bước 4. |
-| `CF_ACCESS_AUD` | Mã Application Audience (AUD) của app Access cho điện thoại, đặt ở bước 4. |
+| `RELAY_BRIDGE_SECRET` | Secret shared with the bridge on your computer; must equal `bridgeSecret` in `relay.json` (step 6). Read it back with `railway variable list --service relay --kv`, and keep it out of logs. |
+| `RELAY_PORT` | Port the relay listens on (default 8080). |
+| `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com`, set in step 4. |
+| `CF_ACCESS_AUD` | Application Audience (AUD) tag of the phone's Access app, set in step 4. |
 
-Khi chưa có hai biến `CF_ACCESS_*`, relay **từ chối mọi điện thoại**, nên deploy trước khi cấu hình xong Cloudflare vẫn an toàn.
+Until both `CF_ACCESS_*` variables are set, the relay **rejects every phone**, so deploying before Cloudflare is ready is safe.
 
 ## 3. Deploy
 
@@ -91,41 +91,41 @@ railway deployment list --service relay --json | jq '.[0].status'   # SUCCESS
 railway logs --service relay --deployment                           # "relay listening on :8080"
 ```
 
-File `.railwayignore` ở gốc repo đã lược bớt phần upload xuống mức relay cần; thiếu file này thì upload dễ bị timeout. Image chỉ cài dependency của `@af/relay` và `@af/relay-ui`, không cài Electron.
+The root `.railwayignore` trims the upload to what the relay needs; without it the upload tends to time out. The image installs only the dependencies of `@af/relay` and `@af/relay-ui`, not Electron.
 
-Sau mỗi lần redeploy, điện thoại vẫn chạy JS cũ cho tới khi tải lại hẳn tab (đóng tab rồi mở lại).
+After each redeploy the phone keeps running the old JS until the tab is fully reloaded (close the tab and open it again).
 
 ## 4. Cloudflare Zero Trust → Access → Applications
 
-Tạo hai app loại **Self-hosted**.
+Create two **Self-hosted** applications.
 
-**App 1: điện thoại**
+**App 1: phone**
 - Domain: `app.example.com`
-- Policy: **Allow**, Include → Emails → email của bạn. Login method: One-time PIN.
-- Sao chép **Application Audience (AUD) tag** của app này để dùng làm `CF_ACCESS_AUD`.
-- App này bảo vệ PWA, `/ws` và `/healthz`.
+- Policy: **Allow**, Include → Emails → your email. Login method: One-time PIN.
+- Copy this app's **Application Audience (AUD) tag**; it is `CF_ACCESS_AUD`.
+- This app protects the PWA, `/ws` and `/healthz`.
 
 **App 2: bridge**
-- Trước hết tạo một **Service Token** (Access → Service Auth → Service Tokens). Sao chép ngay **Client ID** và **Client Secret**, vì secret chỉ hiện một lần.
+- First create a **Service Token** (Access → Service Auth → Service Tokens). Copy the **Client ID** and **Client Secret** right away; the secret is shown only once.
 - Domain: `bridge.example.com`
-- Policy: action **Service Auth**, Include → Service Token → token vừa tạo. Policy "Allow" thường **không** nhận service token.
+- Policy: action **Service Auth**, Include → Service Token → the token you just created. A plain "Allow" policy does **not** admit service tokens.
 
-Sau đó đặt hai biến còn lại cho relay (lệnh này sẽ redeploy):
+Then set the two remaining relay variables (this redeploys):
 
 ```bash
-railway variable set CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com CF_ACCESS_AUD=<aud-tag-app-1> --service relay
+railway variable set CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com CF_ACCESS_AUD=<app-1-aud-tag> --service relay
 ```
 
-Tên team domain xem ở Zero Trust → Settings → Custom Pages.
+Your team domain is under Zero Trust → Settings → Custom Pages.
 
-## 5. Tên miền riêng và DNS trên Cloudflare
+## 5. Custom domains and Cloudflare DNS
 
 ```bash
 railway domain app.example.com    --service relay --port 8080 --json
 railway domain bridge.example.com --service relay --port 8080 --json
 ```
 
-Mỗi lệnh trả về một CNAME target và một TXT `_railway-verify.<tên>`. Thêm chúng vào Cloudflare → `example.com` → DNS:
+Each command returns a CNAME target and a `_railway-verify.<name>` TXT record. Add them under Cloudflare → `example.com` → DNS:
 
 | Type  | Name                     | Target                    | Proxy   |
 |-------|--------------------------|---------------------------|---------|
@@ -134,75 +134,75 @@ Mỗi lệnh trả về một CNAME target và một TXT `_railway-verify.<tên>
 | TXT   | `_railway-verify.app`    | `railway-verify=…`        | —       |
 | TXT   | `_railway-verify.bridge` | `railway-verify=…`        | —       |
 
-- SSL/TLS mode phải là **Full**. Nếu để **Flexible**, request sẽ lặp vô hạn vì Railway tự chuyển hướng sang HTTPS.
-- Traffic chạy được ngay khi Railway xác minh xong bản ghi TXT, kể cả lúc certificate còn báo "issuing".
-- **Đừng giữ** domain `*.up.railway.app` mặc định của service (Settings → Networking → xoá). Domain đó đi vòng qua Cloudflare Access: relay vẫn kiểm tra secret và JWT, nhưng PWA và `/healthz` sẽ bị lộ công khai.
+- SSL/TLS mode must be **Full**. With **Flexible**, requests loop forever because Railway redirects to HTTPS.
+- Traffic works as soon as Railway verifies the TXT record, even while its certificate still says "issuing".
+- **Do not keep** the service's default `*.up.railway.app` domain (Settings → Networking → remove it). It bypasses Cloudflare Access: the relay still checks the secret and the JWT, but the PWA and `/healthz` become public.
 
-Kiểm tra:
+Check:
 
 ```bash
-curl -sI https://app.example.com/healthz | head -1     # 302 tới trang đăng nhập Access
+curl -sI https://app.example.com/healthz | head -1     # 302 to the Access login
 curl -s -H "CF-Access-Client-Id: $ID" -H "CF-Access-Client-Secret: $SECRET" \
   https://bridge.example.com/healthz                    # {"ok":true}
 ```
 
-## 6. Bật bridge trên máy tính
+## 6. Turn on the bridge on your computer
 
-Tạo `relay.json` trong thư mục dữ liệu của daemon:
+Create `relay.json` in the daemon's data directory:
 
-| Cách chạy | Thư mục dữ liệu |
+| How you run it | Data directory |
 |---|---|
-| Trình duyệt (`pnpm release:local`) | `~/.agent-factory/` (hoặc `FACTORY_DATA_DIR`) |
-| App desktop, macOS | `~/Library/Application Support/Agent Factory/data/` |
-| App desktop, Windows | `%APPDATA%\Agent Factory\data\` |
-| App desktop, Linux | `~/.config/Agent Factory/data/` |
+| Browser (`pnpm release:local`) | `~/.agent-factory/` (or `FACTORY_DATA_DIR`) |
+| Desktop app, macOS | `~/Library/Application Support/Agent Factory/data/` |
+| Desktop app, Windows | `%APPDATA%\Agent Factory\data\` |
+| Desktop app, Linux | `~/.config/Agent Factory/data/` |
 
 ```bash
-DATA=~/.agent-factory   # hoặc thư mục của app desktop ở bảng trên
+DATA=~/.agent-factory   # or the desktop app's directory from the table above
 cat > "$DATA/relay.json" <<'EOF'
 {
   "relayUrl": "wss://bridge.example.com/bridge",
-  "bridgeSecret": "<giống RELAY_BRIDGE_SECRET>",
-  "cfAccessClientId": "<Client ID của service token>",
-  "cfAccessClientSecret": "<Client Secret của service token>"
+  "bridgeSecret": "<same as RELAY_BRIDGE_SECRET>",
+  "cfAccessClientId": "<service token Client ID>",
+  "cfAccessClientSecret": "<service token Client Secret>"
 }
 EOF
 chmod 600 "$DATA/relay.json"
 ```
 
-Khởi động lại daemon (mở lại app desktop, hoặc chạy lại `pnpm release:local` / `pnpm start:stable`), rồi kiểm tra log:
+Restart the daemon (reopen the desktop app, or run `pnpm release:local` / `pnpm start:stable` again), then check the log:
 
 ```bash
 grep "\[bridge\]" "$DATA/daemon.log" | tail
 # [bridge] relay enabled → wss://bridge.example.com/bridge
 ```
 
-Nếu `relay.json` không tồn tại, sai định dạng hoặc thiếu `relayUrl`/`bridgeSecret`, bridge sẽ im lặng không bật.
+If `relay.json` is missing, malformed, or lacks `relayUrl`/`bridgeSecret`, the bridge silently stays off.
 
-## 7. Đăng nhập lần đầu trên điện thoại
+## 7. First login on the phone
 
-Lấy link có token của daemon:
+Get the daemon's link with its token:
 
 ```bash
 grep "Agent Factory ready" "$DATA/daemon.log" | tail -1 | sed 's#.*token=#https://app.example.com/?token=#'
 ```
 
-Mở link này **một lần** trên điện thoại. Cloudflare Access sẽ yêu cầu đăng nhập trước (email + mã PIN), sau đó PWA lưu token lại. Từ lần sau chỉ cần mở `https://app.example.com`, và có thể chọn "Add to Home Screen" để dùng như app. Mỗi lần daemon khởi động lại, token đổi, nên phải mở lại link mới.
+Open that link **once** on the phone. Cloudflare Access asks you to log in first (email + PIN); then the PWA stores the token. From then on just open `https://app.example.com`, and use "Add to Home Screen" if you want it as an app. The token changes every time the daemon restarts, so open the new link after a restart.
 
-## 8. Kiểm tra
+## 8. Checklist
 
-- [ ] PWA báo bridge đang online
-- [ ] Session đang chạy trên máy tính xuất hiện trên PWA
-- [ ] Gửi prompt từ điện thoại thì session trên máy tính chạy prompt đó
-- [ ] Trả lời được câu hỏi và yêu cầu xin quyền (Yes/No) từ điện thoại
+- [ ] The PWA shows the bridge as online
+- [ ] A session running on your computer appears in the PWA
+- [ ] A prompt sent from the phone runs on your computer
+- [ ] You can answer a question and a permission request (Yes/No) from the phone
 
-## 9. Bảo mật
+## 9. Security
 
-- Chỉ email của bạn qua được Access ở `app.`; chỉ service token qua được ở `bridge.`.
-- Bridge còn phải trình thêm `RELAY_BRIDGE_SECRET`.
-- Mất điện thoại nghĩa là người cầm nó dùng được Agent Factory trong phạm vi chế độ quyền bạn đã đặt. Khi đó hãy thu hồi session trong Access (Zero Trust → My Team → Users → Revoke), đổi `RELAY_BRIDGE_SECRET`, rồi khởi động lại daemon để đổi token.
-- Đổi service token: tạo token mới, cập nhật policy của App 2 và `relay.json`, rồi xoá token cũ.
+- Only your email passes Access on `app.`; only the service token passes on `bridge.`.
+- The bridge must also present `RELAY_BRIDGE_SECRET`.
+- A lost phone means whoever holds it can use Agent Factory within the permission modes you set. Revoke its Access session (Zero Trust → My Team → Users → Revoke), rotate `RELAY_BRIDGE_SECRET`, and restart the daemon to change the token.
+- To rotate the service token: create a new one, update App 2's policy and `relay.json`, then delete the old token.
 
-## Chạy relay ở nơi khác
+## Running the relay elsewhere
 
-Dockerfile ở `packages/relay/Dockerfile` (build từ gốc repo: `docker build -f packages/relay/Dockerfile .`). Đặt các biến như bước 2 và 4, mở cổng `RELAY_PORT`, và đặt relay sau Cloudflare (hoặc một proxy xác thực tương đương). Bất kỳ host nào giữ được WebSocket lâu và chạy đúng một instance đều dùng được.
+The Dockerfile is `packages/relay/Dockerfile` (build from the repo root: `docker build -f packages/relay/Dockerfile .`). Set the variables from steps 2 and 4, expose `RELAY_PORT`, and put the relay behind Cloudflare (or an equivalent authenticating proxy). Any host that keeps WebSockets open for long and runs exactly one instance will do.
