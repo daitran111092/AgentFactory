@@ -28,6 +28,8 @@ test.beforeAll(async () => {
   bridge.on('message', (raw: unknown) => { received.push(JSON.parse(String(raw))); });
   await new Promise<void>((res, rej) => { bridge.once('open', () => res()); bridge.once('error', rej); });
   bridge.send(JSON.stringify({ t: 'hello', lastSeq: 0 }));
+  // The phone disables answer buttons until the bridge has sent its full state.
+  bridge.send(JSON.stringify({ t: 'sync', sessions: [], interactions: [], projects: [], groups: [] }));
 });
 
 test.afterAll(async () => {
@@ -38,8 +40,9 @@ test.afterAll(async () => {
 
 test('phone PWA sees an update, sends a prompt, answers a permission', async ({ page }) => {
   await page.goto(`http://127.0.0.1:${port}/?token=e2e`);
-  // Connected to the relay and bridge is online (offline banner absent).
-  await expect(page.getByRole('status')).toHaveCount(0);
+  // Connected to the relay and bridge is online (top-bar pill says Mac online, no offline banner).
+  await expect(page.getByRole('status')).toHaveText(/Mac online/);
+  await expect(page.locator('.banner-offline')).toHaveCount(0);
 
   // 1. session appears in the list (live event path)
   sendEvent(ev({ t: 'session.created', session: { id: 's1', projectId: 'p1', title: 'E2E Session', state: 'waiting' } }, 1));

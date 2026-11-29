@@ -94,7 +94,7 @@ describe('InteractionCard (gate)', () => {
     expand();
     fireEvent.click(screen.getByText('approve'));
     await waitFor(() => expect(screen.getByTestId('notice')).toBeInTheDocument());
-    expect(screen.getByText('Không gửi được cho session: Session not found')).toBeInTheDocument();
+    expect(screen.getByText('Could not send to the session: Session not found')).toBeInTheDocument();
   });
 });
 
@@ -125,7 +125,7 @@ describe('routeError notice survives the card being removed', () => {
 
     expect(screen.queryByTestId('inbox-card')).toBeNull();
     expect(screen.getByTestId('notice')).toBeInTheDocument();
-    expect(screen.getByText('Không gửi được cho session: Session not found')).toBeInTheDocument();
+    expect(screen.getByText('Could not send to the session: Session not found')).toBeInTheDocument();
   });
 
   it('dismissing the notice removes it', async () => {
@@ -138,7 +138,7 @@ describe('routeError notice survives the card being removed', () => {
     fireEvent.click(screen.getByText('approve'));
     await waitFor(() => expect(screen.getByTestId('notice')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByLabelText('Đóng thông báo'));
+    fireEvent.click(screen.getByLabelText('Dismiss notice'));
     expect(screen.queryByTestId('notice')).toBeNull();
   });
 });
@@ -200,14 +200,14 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
     expand();
     expect(screen.getByTestId('plan-body').querySelector('h2')).toHaveTextContent('Kế hoạch');
     expect(screen.getByTestId('plan-body').querySelector('ol')).toBeInTheDocument();
-    expect(screen.getByTestId('plan-approve-edits')).toHaveTextContent('Duyệt, tự sửa file');
-    expect(screen.getByTestId('plan-approve-manual')).toHaveTextContent('Duyệt, hỏi từng bước');
-    expect(screen.getByTestId('plan-keep-planning')).toHaveTextContent('Chưa, tiếp tục lập kế hoạch');
+    expect(screen.getByTestId('plan-approve-edits')).toHaveTextContent('Approve, auto-edit files');
+    expect(screen.getByTestId('plan-approve-manual')).toHaveTextContent('Approve, ask each step');
+    expect(screen.getByTestId('plan-keep-planning')).toHaveTextContent('Not yet, keep planning');
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('allow-always')).toBeNull();
   });
 
-  it('"Duyệt, tự sửa file" answers allow, then switches the session to acceptEdits', async () => {
+  it('"Approve, auto-edit files" answers allow, then switches the session to acceptEdits', async () => {
     render(<InteractionCard interaction={planInteraction()} onOpenSession={() => {}} />);
     expand();
     fireEvent.click(screen.getByTestId('plan-approve-edits'));
@@ -217,7 +217,7 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
     await waitFor(() => expect(store.get().sessions.s1.permissionMode).toBe('acceptEdits'));
   });
 
-  it('"Duyệt, hỏi từng bước" answers allow, then switches the session to default', async () => {
+  it('"Approve, ask each step" answers allow, then switches the session to default', async () => {
     render(<InteractionCard interaction={planInteraction()} onOpenSession={() => {}} />);
     expand();
     fireEvent.click(screen.getByTestId('plan-approve-manual'));
@@ -225,7 +225,7 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
     expect(Api.answer).toHaveBeenCalledWith('i-plan', { kind: 'permission', decision: 'allow' });
   });
 
-  it('"Chưa, tiếp tục lập kế hoạch" denies with the note and leaves the mode alone', async () => {
+  it('"Not yet, keep planning" denies with the note and leaves the mode alone', async () => {
     render(<InteractionCard interaction={planInteraction()} onOpenSession={() => {}} />);
     expand();
     fireEvent.change(screen.getByTestId('plan-note'), { target: { value: '  thêm bước viết test  ' } });
@@ -246,7 +246,7 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
     render(<><InteractionCard interaction={planInteraction()} onOpenSession={() => {}} /><Notices /></>);
     expand();
     fireEvent.click(screen.getByTestId('plan-approve-edits'));
-    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent('Không đổi được chế độ: claude did not apply the change: timeout'));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent("Couldn't change the mode: claude did not apply the change: timeout"));
     expect(Api.answer).toHaveBeenCalledTimes(1);
   });
 
@@ -267,7 +267,7 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
     expect(Api.updateSettings).toHaveBeenCalledTimes(1);
 
     resolveAnswer({ ...planInteraction(), status: 'answered' });
-    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent(/Không đổi được chế độ/));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent(/Couldn't change the mode/));
     // approvePlan saw the in-flight change and did not fire its own PATCH.
     expect(Api.updateSettings).toHaveBeenCalledTimes(1);
 
@@ -305,7 +305,7 @@ describe('InteractionCard (ExitPlanMode) — plan approval', () => {
   it('an empty plan still renders a placeholder', () => {
     render(<InteractionCard interaction={planInteraction({ payload: { kind: 'permission', toolName: 'ExitPlanMode', input: {}, toolUseId: null } })} onOpenSession={() => {}} />);
     expand();
-    expect(screen.getByTestId('plan-body')).toHaveTextContent('Claude không gửi nội dung kế hoạch.');
+    expect(screen.getByTestId('plan-body')).toHaveTextContent('Claude did not send any plan content.');
   });
 });
 
@@ -324,36 +324,36 @@ describe('InteractionCard (spawn)', () => {
     expect(screen.getByTestId('spawn-mode')).toHaveValue('acceptEdits');
   });
 
-  it('Tạo & chạy with no edits sends only the decision', () => {
+  it('Create & run with no edits sends only the decision', () => {
     render(<InteractionCard interaction={spawnInteraction()} onOpenSession={() => {}} />);
     expand();
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo & chạy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create & run' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn', decision: 'create' });
   });
 
   it('sends the edited prompt and changed mode', () => {
     render(<InteractionCard interaction={spawnInteraction()} onOpenSession={() => {}} />);
     expand();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở rộng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
     fireEvent.change(screen.getByTestId('spawn-prompt-edit'), { target: { value: 'new prompt' } });
     fireEvent.change(screen.getByTestId('spawn-mode'), { target: { value: 'plan' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo & chạy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create & run' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn', decision: 'create', prompt: 'new prompt', permissionMode: 'plan' });
   });
 
-  it('Từ chối sends deny', () => {
+  it('Deny sends deny', () => {
     render(<InteractionCard interaction={spawnInteraction()} onOpenSession={() => {}} />);
     expand();
-    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn', decision: 'deny' });
   });
 
-  it('disables Tạo & chạy when the edited prompt is blank', () => {
+  it('disables Create & run when the edited prompt is blank', () => {
     render(<InteractionCard interaction={spawnInteraction()} onOpenSession={() => {}} />);
     expand();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở rộng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
     fireEvent.change(screen.getByTestId('spawn-prompt-edit'), { target: { value: '   ' } });
-    expect(screen.getByRole('button', { name: 'Tạo & chạy' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create & run' })).toBeDisabled();
   });
 
   it('keeps an unknown payload mode as an option', () => {
@@ -374,10 +374,10 @@ describe('InteractionCard (spawn_batch)', () => {
   it('renders the header and N rows', () => {
     mount();
     expect(screen.getAllByTestId('batch-row')).toHaveLength(3);
-    expect(screen.getByTestId('batch-title')).toHaveTextContent('Chia thành 3 session');
+    expect(screen.getByTestId('batch-title')).toHaveTextContent('Split into 3 sessions');
     expect(screen.getAllByTestId('batch-row')[1]).toHaveTextContent('Task 1');
     expect(screen.getAllByTestId('batch-row')[1]).toHaveTextContent('Proj 1');
-    expect(screen.getByRole('button', { name: 'Tạo & chạy (3)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create & run (3)' })).toBeEnabled();
   });
 
   it('hides the items toggle when a row has no items', () => {
@@ -398,14 +398,14 @@ describe('InteractionCard (spawn_batch)', () => {
 
   it('unchanged create sends rows: []', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo & chạy (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create & run (3)' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn_batch', decision: 'create', rows: [] });
   });
 
   it('unchecking a row updates the count and sends include:false', () => {
     mount();
     fireEvent.click(screen.getAllByTestId('batch-include')[1]);
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo & chạy (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create & run (2)' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn_batch', decision: 'create', rows: [{ index: 1, include: false }] });
   });
 
@@ -415,14 +415,14 @@ describe('InteractionCard (spawn_batch)', () => {
     fireEvent.click(r.querySelector('[data-testid="batch-prompt-toggle"]')!);
     fireEvent.change(screen.getByTestId('batch-prompt-edit'), { target: { value: 'new' } });
     fireEvent.change(r.querySelector('[data-testid="batch-mode"]')!, { target: { value: 'plan' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tạo & chạy (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create & run (3)' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn_batch', decision: 'create', rows: [{ index: 0, include: true, prompt: 'new', permissionMode: 'plan' }] });
   });
 
   it('disabled when every row is unchecked', () => {
     mount();
     screen.getAllByTestId('batch-include').forEach((c) => fireEvent.click(c));
-    expect(screen.getByRole('button', { name: 'Tạo & chạy (0)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create & run (0)' })).toBeDisabled();
   });
 
   it('disabled when a checked row has a blank prompt, but not if that row is unchecked', () => {
@@ -430,9 +430,9 @@ describe('InteractionCard (spawn_batch)', () => {
     const r = screen.getAllByTestId('batch-row')[0];
     fireEvent.click(r.querySelector('[data-testid="batch-prompt-toggle"]')!);
     fireEvent.change(screen.getByTestId('batch-prompt-edit'), { target: { value: '  ' } });
-    expect(screen.getByRole('button', { name: 'Tạo & chạy (3)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create & run (3)' })).toBeDisabled();
     fireEvent.click(screen.getAllByTestId('batch-include')[0]);
-    expect(screen.getByRole('button', { name: 'Tạo & chạy (2)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create & run (2)' })).toBeEnabled();
   });
 
   it('clamps the prompt and keeps an unknown mode', () => {
@@ -446,9 +446,9 @@ describe('InteractionCard (spawn_batch)', () => {
     expect(screen.queryByLabelText(/vendor/i)).toBeNull();
   });
 
-  it('Từ chối sends deny with no rows', () => {
+  it('Deny sends deny with no rows', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
     expect(Api.answer).toHaveBeenCalledWith('i1', { kind: 'spawn_batch', decision: 'deny', rows: [] });
   });
 });

@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useRef } from 'react';
 
 interface Props { visible: boolean }
@@ -34,7 +35,7 @@ export function RunningIndicator({ visible }: Props) {
 
   if (!visible) return null;
   return (
-    <div className="running-indicator" data-testid="running-indicator" aria-label="Claude đang chạy">
+    <div className="running-indicator" data-testid="running-indicator" aria-label={t('session.claudeRunning')}>
       <div ref={boxRef} className="running-lottie" />
     </div>
   );

@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { SessionLineDTO } from '@af/shared';
 import { buildWorkTree, type TreeNode } from '../line/work-tree.ts';
@@ -37,7 +38,7 @@ export const StepChain = memo(function StepChain({ line, focused, selectedRoot, 
             {/* The circuit trace into this step: lit once the line reached it, dashed ahead. */}
             {i > 0 && <i className={`wf-chain-link ${s.status}`} aria-hidden />}
             <span className={`wf-chain-step ${s.status}${s.wait ? ' wait' : ''}`} data-testid={`wf-chain-${s.station}`}
-              title={s.wait ? `${s.label} · ${node.wait ?? 'chờ duyệt'}` : s.label}>
+              title={s.wait ? `${s.label} · ${node.wait ?? t('line.subAwaiting')}` : s.label}>
               {s.status === 'done' && <span aria-hidden>✔</span>}{s.label}
             </span>
           </span>

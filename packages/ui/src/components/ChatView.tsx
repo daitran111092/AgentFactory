@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '@af/shared';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Api } from '../api.ts';
 import { loadSession } from '../state/connection.ts';
 import { groupItems, type ChatNode } from '../state/reduce.ts';
@@ -24,7 +25,15 @@ const hasSeq = (n: ChatNode, seq: number): boolean => n.item.seq === seq || n.ch
 const latestTurn = (turns: Turn[]): Turn | undefined => [...turns].reverse().find((t) => t.userNode) ?? turns.at(-1);
 
 /** `compact`: the bottom quarter of the Workflow screen — no header (the workflow crumbs carry it), no autofocus. */
-export function ChatView({ sessionId, compact = false, onOpenSession }: { sessionId: string; compact?: boolean; onOpenSession?: (id: string) => void }) {
+/** The CLI's own "not installed / not logged in" failures. The daemon's own account errors (shared catalog, English)
+ *  mention "login" too, but they say what is wrong already, so the hint stays off for them. */
+export function looksUninstalledOrLoggedOut(err: string | null | undefined): boolean {
+  const e = err ?? '';
+  if ([t('account.notLoggedIn'), t('account.loginExpired'), t('account.loginIncomplete')].some((m) => e.includes(m))) return false;
+  return /\bENOENT\b|\bnot logged in\b|\blog in\b|\blogin\b/i.test(e);
+}
+
+export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus = true, actions }: { sessionId: string; compact?: boolean; onOpenSession?: (id: string) => void; autoFocus?: boolean; actions?: ReactNode }) {
   const session = useStore((s) => s.sessions[sessionId]);
   const projects = useStore((s) => s.projects);
   const groupName = useStore((s) => {
@@ -52,7 +61,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
     catch (e) { setRetryError((e as Error).message); }
     finally { setRetrying(false); }
   };
-  const retry = () => sendAgain('Tiếp tục công việc đang dở.');
+  const retry = () => sendAgain(t('chat.retryText'));
   // A turn cut off by a daemon restart lost its answer: offer to resend the prompt (text only; images are not kept).
   const lastPrompt = useMemo(() => [...(items ?? [])].reverse().find((it) => it.kind === 'user')?.text.trim() || null, [items]);
   const resend = () => sendAgain(lastPrompt!);
@@ -138,7 +147,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
     }
   }, [nodes, sessionId, pending.length, live]);
 
-  if (!session) return <div className="empty-state">Không tìm thấy session.</div>;
+  if (!session) return <div className="empty-state">{t('chat.notFound')}</div>;
   const codex = session.vendor === 'codex';
   const hasProcess = live || session.state === 'idle';
 
@@ -152,20 +161,21 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
           </div>
         </div>
         <div className="chat-actions">
-          {live && <button type="button" className="ghost-icon head-icon" data-testid="stop-button" aria-label="Dừng" title="Dừng lượt đang chạy" onClick={() => Api.interrupt(sessionId).catch(() => {})}><StopIcon /></button>}
-          {session.state !== 'done' && <button type="button" className={`btn outline head-icon review-toggle${session.inReview ? ' on' : ''}`} data-testid="in-review" aria-label="In Review" aria-pressed={session.inReview} title={session.inReview ? 'Đang In Review — bấm để bỏ' : 'In Review — xong, chờ verify trước khi Mark Done'} onClick={() => Api.patchSession(sessionId, { inReview: !session.inReview }).catch(() => {})}><FileIcon icon={UI_ICONS.review} /></button>}
-          {session.state !== 'running' && session.state !== 'done' && <button type="button" className="btn primary head-icon" data-testid="mark-done" aria-label="Mark Done" title="Mark Done — tắt tiến trình claude, bỏ chấm và 👋; gửi tin mới sẽ tiếp tục" onClick={() => Api.markDone(sessionId).catch(() => {})}><CheckIcon /></button>}
-          {hasProcess && <button type="button" className="ghost-icon head-icon" data-testid="close-button" aria-label="Đóng session" title="Đóng — tắt tiến trình claude; gửi tin mới sẽ tiếp tục session" onClick={() => Api.close(sessionId).catch(() => {})}><CloseIcon /></button>}
+          {live && <button type="button" className="ghost-icon head-icon" data-testid="stop-button" aria-label={t('chat.stop')} title={t('chat.stopTitle')} onClick={() => Api.interrupt(sessionId).catch(() => {})}><StopIcon /></button>}
+          {session.state !== 'done' && <button type="button" className={`btn outline head-icon review-toggle${session.inReview ? ' on' : ''}`} data-testid="in-review" aria-label="In Review" aria-pressed={session.inReview} title={session.inReview ? t('chat.inReviewOnTitle') : t('chat.inReviewTitle')} onClick={() => Api.patchSession(sessionId, { inReview: !session.inReview }).catch(() => {})}><FileIcon icon={UI_ICONS.review} /></button>}
+          {session.state !== 'running' && session.state !== 'done' && <button type="button" className="btn primary head-icon" data-testid="mark-done" aria-label="Mark Done" title={t('chat.markDoneTitle')} onClick={() => Api.markDone(sessionId).catch(() => {})}><CheckIcon /></button>}
+          {hasProcess && <button type="button" className="ghost-icon head-icon" data-testid="close-button" aria-label={t('chat.closeAria')} title={t('chat.closeTitle')} onClick={() => Api.close(sessionId).catch(() => {})}><CloseIcon /></button>}
+          {actions}
         </div>
       </header>}
       {session.state === 'error' && (
         <div className="error-box">
-          <b>Session dừng bất thường.</b>
+          <b>{t('chat.crashed')}</b>
           <pre>{session.lastError}</pre>
-          {/\bENOENT\b|\bnot logged in\b|\blog in\b|\blogin\b/i.test(session.lastError ?? '') && (
-            <p className="hint">Có vẻ Claude Code chưa được cài hoặc chưa đăng nhập. Mở terminal, chạy <code>claude --version</code>, rồi chạy <code>claude</code> một lần để đăng nhập.</p>
+          {looksUninstalledOrLoggedOut(session.lastError) && (
+            <p className="hint">{t('chat.noClaudeA')}<code>claude --version</code>{t('chat.noClaudeB')}<code>claude</code>{t('chat.noClaudeC')}</p>
           )}
-          <button type="button" className="btn" disabled={retrying} onClick={() => void retry()}>Chạy lại</button>
+          <button type="button" className="btn" disabled={retrying} onClick={() => void retry()}>{t('chat.rerun')}</button>
           {retryError && <div className="error" data-testid="retry-error">{retryError}</div>}
         </div>
       )}
@@ -174,8 +184,8 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
           <span className="interrupted-text">{session.lastError}</span>
           {lastPrompt && (
             <span className="icon-actions">
-              <button type="button" className="ghost-icon" aria-label="Gửi lại" title="Gửi lại" disabled={retrying} onClick={() => void resend()}><ResendIcon /></button>
-              <button type="button" className="ghost-icon" aria-label="Đưa vào khung chat" title="Đưa vào khung chat" onClick={() => fillComposer(sessionId, lastPrompt)}><ReuseIcon /></button>
+              <button type="button" className="ghost-icon" aria-label={t('chat.resend')} title={t('chat.resend')} disabled={retrying} onClick={() => void resend()}><ResendIcon /></button>
+              <button type="button" className="ghost-icon" aria-label={t('chat.reuse')} title={t('chat.reuse')} onClick={() => fillComposer(sessionId, lastPrompt)}><ReuseIcon /></button>
             </span>
           )}
           {retryError && <div className="error" data-testid="resend-error">{retryError}</div>}
@@ -183,7 +193,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
       )}
       <div className="chat-scroll" ref={scrollRef}>
         {loadError && <div className="error">{loadError}</div>}
-        {items === undefined ? <div className="empty-state">Đang tải…</div> : <PinContext.Provider value={pinCtx}><Transcript nodes={nodes} expandedIds={expandedIds} setExpandedIds={setExpandedIds} onReuse={(t) => fillComposer(sessionId, t)} /></PinContext.Provider>}
+        {items === undefined ? <div className="empty-state">{t('chat.loading')}</div> : <PinContext.Provider value={pinCtx}><Transcript nodes={nodes} expandedIds={expandedIds} setExpandedIds={setExpandedIds} onReuse={(t) => fillComposer(sessionId, t)} /></PinContext.Provider>}
         {pending.length > 0 && (
           <div className="chat-pending" data-testid="chat-pending">
             {pending.map((i) => <InteractionCard key={i.id} interaction={i} quick inChat onOpenSession={() => {}} />)}
@@ -194,7 +204,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession }: { sessio
       </div>
       <HudBar session={session} account={hudAccount} />
       <ChildrenStrip sessionId={sessionId} onOpen={onOpenSession} />
-      <Composer key={sessionId} sessionId={sessionId} autoFocus={!compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={!codex} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
+      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={!codex} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
         // Re-arm the pending-bottom latch so the next nodes update (the user
         // message that echoes back + Claude's first tokens) forces a scroll
         // to the tail — the user sees the running-indicator animation without

@@ -47,8 +47,8 @@ describe('SessionControls', () => {
     render(<Live />);
     expect(select('mode-select')).toHaveValue('plan');
     expect(select('effort-select')).toHaveValue('high');
-    expect([...select('mode-select').options].map((o) => o.textContent)).toEqual(['Thủ công', 'Tự sửa file', 'Lập kế hoạch', 'Tự động']);
-    expect([...select('effort-select').options].map((o) => o.textContent)).toEqual(['Mặc định', 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect([...select('mode-select').options].map((o) => o.textContent)).toEqual(['Manual', 'Auto-edit', 'Plan', 'Auto']);
+    expect([...select('effort-select').options].map((o) => o.textContent)).toEqual(['Default', 'low', 'medium', 'high', 'xhigh', 'max']);
   });
 
   it('changing the mode PATCHes and keeps the new value', async () => {
@@ -66,26 +66,26 @@ describe('SessionControls', () => {
     vi.mocked(Api.updateSettings).mockRejectedValue(new ApiError(502, 'claude did not apply the change: timeout'));
     render(<><Live /><Notices /></>);
     fireEvent.change(select('mode-select'), { target: { value: 'plan' } });
-    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent('Không đổi được chế độ: claude did not apply the change: timeout'));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent("Couldn't change the mode: claude did not apply the change: timeout"));
     expect(select('mode-select')).toHaveValue('default');
     expect(select('mode-select')).not.toBeDisabled();
   });
 
-  it('effort "Mặc định" sends null; appliesOnRestart is explained in a notice', async () => {
+  it('effort "Default" sends null; appliesOnRestart is explained in a notice', async () => {
     seed({ effort: 'high' });
     vi.mocked(Api.updateSettings).mockImplementation(async (id, patch) => ({ ...(await accept(id, patch)), appliesOnRestart: true }));
     render(<><Live /><Notices /></>);
     fireEvent.change(select('effort-select'), { target: { value: '' } });
-    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent('Effort "Mặc định" sẽ áp dụng từ lần khởi động sau của session.'));
+    await waitFor(() => expect(screen.getByTestId('notice')).toHaveTextContent('Effort "Default" applies from the session\'s next start.'));
     expect(Api.updateSettings).toHaveBeenCalledWith('s1', { effort: null });
     expect(select('effort-select')).toHaveValue('');
   });
 
-  it('explains each mode with a title hint, including "Tự động" (final review Minor 5)', () => {
+  it('explains each mode with a title hint, including "Auto" (final review Minor 5)', () => {
     seed();
     render(<Live />);
     const opts = [...select('mode-select').options];
-    expect(opts.find((o) => o.value === 'auto')!.title).toBe('Claude tự quyết cho phép theo bộ phân loại của CLI; vẫn hỏi khi rủi ro.');
+    expect(opts.find((o) => o.value === 'auto')!.title).toBe("Claude decides what to allow using the CLI's classifier; still asks when risky.");
     expect(opts.find((o) => o.value === 'default')!.title).not.toBe('');
     expect(opts.find((o) => o.value === 'acceptEdits')!.title).not.toBe('');
     expect(opts.find((o) => o.value === 'plan')!.title).not.toBe('');
@@ -103,7 +103,7 @@ describe('SessionControls', () => {
 });
 
 describe('ChatView · Shift+Tab', () => {
-  it('cycles Thủ công → Tự sửa file → Lập kế hoạch → Tự động → Thủ công without touching the text', async () => {
+  it('cycles Manual → Auto-edit → Plan → Auto → Manual without touching the text', async () => {
     seed();
     vi.mocked(Api.updateSettings).mockImplementation(accept);
     render(<ChatView sessionId="s1" />);

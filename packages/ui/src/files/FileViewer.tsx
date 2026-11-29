@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FsReadResult, FsServerFrame } from '@af/shared';
 import { Api, ApiError } from '../api.ts';
@@ -87,7 +88,7 @@ export function FileViewer({ root }: { root: string }) {
     // Unsaved edits of a file deleted on disk stay visible (read-only) so they can be copied out.
     body = (
       <>
-        <div className="fs-note">File đã bị xoá</div>
+        <div className="fs-note">{t('files.deleted')}</div>
         {buf?.dirty && (
           <Suspense fallback={<div className="fs-note">…</div>}>
             <MonacoView root={root} path={shownPath} content={buf.content} readOnly />
@@ -97,12 +98,12 @@ export function FileViewer({ root }: { root: string }) {
     );
   }
   else if (res.kind === 'error') body = <div className="fs-error">{res.message}</div>;
-  else if (res.data.binary) body = <div className="fs-note">File nhị phân · {formatBytes(res.data.size)} — không xem được</div>;
+  else if (res.data.binary) body = <div className="fs-note">{t('files.binary', { size: formatBytes(res.data.size) })}</div>;
   else {
     body = (
       <>
         {status}
-        {stranded && <div className="fs-note">Bản đang sửa dở — chỉ xem, không lưu được</div>}
+        {stranded && <div className="fs-note">{t('files.stranded')}</div>}
         {res.data.lossy && <Lossy />}
         {res.data.truncated && !rendered && <Truncated size={res.data.size} />}
         {rendered ? (
@@ -142,9 +143,9 @@ type Mode = 'view' | 'code';
 
 function ModeSwitch({ mode, setMode }: { mode: Mode; setMode(m: Mode): void }) {
   return (
-    <div className="fs-mode" role="group" aria-label="Chế độ xem">
-      <button type="button" data-testid="fs-mode-view" className={mode === 'view' ? 'is-on' : ''} aria-pressed={mode === 'view'} onClick={() => setMode('view')}>Xem</button>
-      <button type="button" data-testid="fs-mode-code" className={mode === 'code' ? 'is-on' : ''} aria-pressed={mode === 'code'} onClick={() => setMode('code')}>Mã</button>
+    <div className="fs-mode" role="group" aria-label={t('files.viewMode')}>
+      <button type="button" data-testid="fs-mode-view" className={mode === 'view' ? 'is-on' : ''} aria-pressed={mode === 'view'} onClick={() => setMode('view')}>{t('files.modeView')}</button>
+      <button type="button" data-testid="fs-mode-code" className={mode === 'code' ? 'is-on' : ''} aria-pressed={mode === 'code'} onClick={() => setMode('code')}>{t('files.modeCode')}</button>
     </div>
   );
 }
@@ -158,10 +159,10 @@ function RenderedPane({ path, mode, setMode, editable, notice, children }: { pat
     <div ref={box} tabIndex={-1} className={`fs-render${overlay ? ' is-overlay' : ''}${full ? ' is-full' : ''}`}>
       <div className="fs-render-bar">
         <ModeSwitch mode={mode} setMode={toCode} />
-        {editable && <button type="button" className="fs-edit-btn" data-testid="fs-edit" title="Sửa nguồn (Cmd/Ctrl+S để lưu)" onClick={() => toCode('code')}>Sửa</button>}
+        {editable && <button type="button" className="fs-edit-btn" data-testid="fs-edit" title={t('files.editTitle')} onClick={() => toCode('code')}>{t('files.edit')}</button>}
         {full && <span className="fs-full-name" data-testid="fs-full-name" title={path}>{path.slice(path.lastIndexOf('/') + 1)}</span>}
         <button type="button" className="fs-full-btn" data-testid="fs-fullscreen" aria-pressed={full}
-          title={full ? 'Thoát toàn màn hình (Esc)' : 'Toàn màn hình (Esc để thoát)'} onClick={toggle}>{full ? '✕' : '⛶'}</button>
+          title={full ? t('files.exitFull') : t('files.enterFull')} onClick={toggle}>{full ? '✕' : '⛶'}</button>
       </div>
       {notice}
       {children}
@@ -174,18 +175,18 @@ function EditStatus({ buf, onReload, onKeep }: { buf: EditBuffer | undefined; on
   if (hasConflict(buf)) {
     return (
       <div className="fs-conflict" data-testid="fs-conflict" role="alert">
-        File đã đổi trên đĩa — <button type="button" onClick={onReload}>Tải lại</button>{onKeep && <> | <button type="button" title="Lưu tiếp theo sẽ ghi đè bản trên đĩa" onClick={onKeep}>Giữ bản của tôi</button></>}
+        {t('files.changedOnDisk')}<button type="button" onClick={onReload}>{t('files.reload')}</button>{onKeep && <> | <button type="button" title={t('files.keepTitle')} onClick={onKeep}>{t('files.keepMine')}</button></>}
       </div>
     );
   }
-  if (buf?.error) return <div className="fs-error" data-testid="fs-save-error" role="alert">Không lưu được: {buf.error}</div>;
+  if (buf?.error) return <div className="fs-error" data-testid="fs-save-error" role="alert">{t('files.saveError', { error: buf.error })}</div>;
   return null;
 }
 
 function Lossy() {
-  return <div className="fs-trunc" data-testid="fs-lossy">Không phải UTF-8 — chỉ xem</div>;
+  return <div className="fs-trunc" data-testid="fs-lossy">{t('files.notUtf8')}</div>;
 }
 
 function Truncated({ size }: { size: number }) {
-  return <div className="fs-trunc">Đang xem 1 MB đầu / {formatBytes(size)}</div>;
+  return <div className="fs-trunc">{t('files.viewingFirst', { size: formatBytes(size) })}</div>;
 }

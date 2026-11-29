@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useState } from 'react';
 import type { SessionLineDTO } from '@af/shared';
 import { fmtElapsed, taskRows } from './taskList.ts';
@@ -14,7 +15,7 @@ export function TaskList({ line, now: nowProp }: { line: SessionLineDTO | undefi
   const rows = taskRows(line);
   return (
     <section className="task-list" data-testid="task-list" aria-label="Tasks">
-      {rows.length === 0 ? <p className="rc-empty">Chưa có task</p> : (
+      {rows.length === 0 ? <p className="rc-empty">{t('task.empty')}</p> : (
         <ul>
           {rows.map((r) => {
             const t = r.since ? Date.parse(r.since) : NaN;

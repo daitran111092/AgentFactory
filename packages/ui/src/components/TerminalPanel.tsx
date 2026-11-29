@@ -1,3 +1,4 @@
+import { t as tr } from '@af/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -105,19 +106,19 @@ export function TerminalPanel({ open, cwd, onClose }: PanelProps) {
               <button
                 type="button"
                 className="terminal-tab-x"
-                aria-label={`Đóng ${t.label}`}
+                aria-label={tr('terminal.closeAria', { label: t.label })}
                 onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}
-                title="Đóng terminal này (kết thúc shell)"
+                title={tr('terminal.closeTitle')}
               >✕</button>
             </div>
           ))}
           <button
             type="button"
             className="terminal-tab-add"
-            aria-label="Terminal mới"
+            aria-label={tr('terminal.newAria')}
             data-testid="terminal-add"
             onClick={addTab}
-            title="Thêm terminal (dùng cwd hiện tại)"
+            title={tr('terminal.newTitle')}
           >+</button>
         </div>
         <span className="terminal-head-spacer" />
@@ -125,7 +126,7 @@ export function TerminalPanel({ open, cwd, onClose }: PanelProps) {
           type="button"
           className="btn ghost terminal-close"
           onClick={onClose}
-          title="Ẩn panel (các shell vẫn chạy nền)"
+          title={tr('terminal.hideTitle')}
           data-testid="terminal-close"
         >✕</button>
       </header>

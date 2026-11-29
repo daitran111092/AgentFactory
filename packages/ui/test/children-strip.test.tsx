@@ -47,7 +47,7 @@ describe('ChildrenStrip', () => {
     seed(kids(1));
     const onOpen = vi.fn();
     render(<ChildrenStrip sessionId="p" onOpen={onOpen} />);
-    fireEvent.click(screen.getByTitle('Bỏ theo dõi'));
+    fireEvent.click(screen.getByTitle('Unfollow'));
     expect(Api.setFollowing).toHaveBeenCalledWith('c0', false);
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -56,8 +56,8 @@ describe('ChildrenStrip', () => {
     seed(kids(1, { following: false }));
     render(<ChildrenStrip sessionId="p" onOpen={() => {}} />);
     expect(screen.getByTestId('child-chip')).toHaveClass('dim');
-    expect(screen.queryByTitle('Bỏ theo dõi')).toBeNull();
-    fireEvent.click(screen.getByTitle('Theo dõi lại'));
+    expect(screen.queryByTitle('Unfollow')).toBeNull();
+    fireEvent.click(screen.getByTitle('Follow again'));
     expect(Api.setFollowing).toHaveBeenCalledWith('c0', true);
   });
 
@@ -74,14 +74,14 @@ describe('ChildrenStrip extras', () => {
   it('shows running dot when a subagent of the idle child runs', () => {
     store.set(() => uiState({ projects: [project()], sessions: [session('p'), ...kids(1, { state: 'idle' })], agents: [agent('c0', 'sub:t1', { status: 'running' })] }));
     render(<ChildrenStrip sessionId="p" onOpen={() => {}} />);
-    expect(screen.getByLabelText('Subagent đang chạy')).toHaveClass('running');
+    expect(screen.getByLabelText('Subagent running')).toHaveClass('running');
   });
 
   it('Enter on the focused x button does not open the chip', () => {
     seed(kids(1));
     const onOpen = vi.fn();
     render(<ChildrenStrip sessionId="p" onOpen={onOpen} />);
-    fireEvent.keyDown(screen.getByTitle('Bỏ theo dõi'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTitle('Unfollow'), { key: 'Enter' });
     expect(onOpen).not.toHaveBeenCalled();
   });
 });
@@ -95,7 +95,7 @@ describe('ChildrenStrip without an open handler', () => {
     expect(chip).not.toHaveAttribute('tabindex');
     expect(chip).toHaveClass('static');
     fireEvent.click(chip); // no throw, nothing to open
-    fireEvent.click(screen.getByTitle('Bỏ theo dõi'));
+    fireEvent.click(screen.getByTitle('Unfollow'));
     expect(Api.setFollowing).toHaveBeenCalledWith('c0', false);
   });
 });

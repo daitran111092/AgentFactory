@@ -28,8 +28,8 @@ describe('ChatView · vendor', () => {
     open('codex');
     expect(within(screen.getByTestId('chat-head')).getByTestId('vendor-codex')).toBeInTheDocument();
     expect(screen.queryByTestId('session-controls')).toBeNull();
-    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).placeholder).toBe('Nhập yêu cầu cho Codex… (Enter để gửi, Shift+Enter xuống dòng)');
-    expect(screen.queryByText(/Shift\+Tab: đổi chế độ/)).toBeNull();
+    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).placeholder).toBe('Type a request for Codex… (Enter to send, Shift+Enter for a new line)');
+    expect(screen.queryByText(/Shift\+Tab: change mode/)).toBeNull();
   });
 
   it('a Codex session offers no /clear or /compact hints; a Claude one does', () => {
@@ -46,7 +46,7 @@ describe('ChatView · vendor', () => {
     open('claude');
     expect(screen.getByTestId('session-controls')).toBeInTheDocument();
     expect(screen.queryByTestId('vendor-claude')).toBeNull();
-    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).placeholder).toMatch(/^Nhập yêu cầu cho Claude/);
+    expect((screen.getByTestId('composer-input') as HTMLTextAreaElement).placeholder).toMatch(/^Type a request for Claude/);
   });
 });
 

@@ -1,8 +1,9 @@
+import { t } from '@af/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { connect } from './state/connection.ts';
 import { Api, setToken, tokenFromInput } from './api.ts';
 import { store, useStore } from './state/store.ts';
-import { pushNotice } from './state/reduce.ts';
+import { pushNotice, type UiState } from './state/reduce.ts';
 import { nav, resolveMode, useNav, type Mode } from './state/nav.ts';
 import { RightColumn } from './components/RightColumn.tsx';
 import { Sidebar, type SidebarAction } from './components/Sidebar.tsx';
@@ -22,15 +23,35 @@ import { ThemePicker } from './themes/ThemePicker.tsx';
 import { requestQuickOpen } from './files/quickOpen.ts';
 import { sessionFromHash } from './deeplink.ts';
 import { resyncPresence, setPresenceSession, startPresence } from './state/presence.ts';
+import {
+  activeDesk, addPane, closePane, deskSessionIds, desks, fillPane, focusPane, focusedSession, forgetSession,
+  openBeside, openInFocused, setEmpty, setRatio, switchDesk, useDesks, type DesksState,
+} from './state/desks.ts';
+import { DeskPanes } from './components/DeskPanes.tsx';
+import { DeskBar } from './components/DeskBar.tsx';
+import { PaneActions } from './components/PaneActions.tsx';
+import { paneDrafts } from './state/paneDrafts.ts';
 
-type View = { kind: 'session'; id: string } | { kind: 'new'; root?: string };
+/** Ids of empty panes (any Desk) whose new-session draft no longer has a home in `next` (closed, or filled). */
+function staleDrafts(prev: DesksState, next: DesksState): string[] {
+  const empty = (s: DesksState) => new Set(s.desks.flatMap((d) => d.panes.filter((p) => p.session === null).map((p) => p.id)));
+  const still = empty(next);
+  return [...empty(prev)].filter((id) => !still.has(id));
+}
 
 export function App() {
   const connected = useStore((s) => s.connected);
   const authFailed = useStore((s) => s.authFailed);
   const state = useStore((s) => s);
   const navState = useNav((n) => n);
-  const [view, setView] = useState<View>({ kind: 'new' });
+  const desksState = useDesks((s) => s);
+  const desk = activeDesk(desksState);
+  const focusPaneObj = desk.panes[desk.focus] ?? desk.panes[0];
+  // The rest of the app follows the active Desk's focused pane (spec).
+  const viewSession = focusedSession(desksState);
+  const deskIds = useMemo(() => deskSessionIds(desk), [desk]);
+  const deskSig = deskIds.join('|');
+  const onDesk = useMemo(() => new Set(deskIds), [deskSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [attempt, setAttempt] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [addProjectOpen, setAddProjectOpen] = useState(false);
@@ -98,8 +119,8 @@ export function App() {
 
   const mode: Mode = resolveMode(navState);
   const setMode = (m: Mode) => nav.set((n) => (n.mode === m ? n : { ...n, mode: m }));
-  const chat = (v: View) => { setView(v); setMode('chat'); };
-  const open = (id: string) => chat({ kind: 'session', id });
+  const open = (id: string) => { desks.set((s) => openInFocused(s, id)); setMode('chat'); };
+  const openNext = (id: string) => { desks.set((s) => openBeside(s, id)); setMode('chat'); };
   // `#session=<id>` deep link (Ignition's notch). Held until the session arrives over the socket, then the hash is
   // cleared so the same link fired again still raises `hashchange`.
   const [linked, setLinked] = useState(() => sessionFromHash(location.hash));
@@ -139,62 +160,116 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [addProjectOpen, accountsOpen]);
 
+  // Ctrl/Cmd+1…9: switch Desk (Chat mode only). Same guards as Ctrl+P. Digits with no Desk, or the already-active
+  // Desk (so always with a single Desk), fall through untouched: the browser keeps its own Cmd/Ctrl+digit tab switch.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || !/^[1-9]$/.test(e.key)) return;
+      if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
+      if (resolveMode(nav.get()) !== 'chat') return;
+      const s = desks.get();
+      const target = s.desks[Number(e.key) - 1];
+      if (!target || target.id === s.activeId) return;
+      e.preventDefault();
+      desks.set((s) => switchDesk(s, target.id));
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, []);
+
   const dispatch = (action: SidebarAction) => {
     switch (action.type) {
       case 'openSession':
         open(action.id);
         break;
-      case 'newSession':
-        chat({ kind: 'new', root: state.projects[action.projectId]?.root });
+      case 'openBeside':
+        openNext(action.id);
         break;
+      case 'newSession': {
+        // A fresh start for that project: the focused pane's old draft must not override the preset.
+        const d = activeDesk(desks.get());
+        const p = d.panes[d.focus];
+        if (p && p.session === null) paneDrafts.drop(p.id);
+        desks.set((s) => setEmpty(s, state.projects[action.projectId]?.root));
+        setMode('chat');
+        break;
+      }
       case 'hideProject':
         Api.patchProject(action.id, { visible: false }).catch(() => {});
         break;
       case 'deleteSession':
         // The daemon publishes session.removed on success; the reducer drops it from state
-        // and the effect below flips the view back to NewSession if this was the open one.
+        // and the effect below empties every pane holding it.
         // A 409 ("còn live") must not fail silently — the sidebar row would stay put with no
         // hint why: surface it via the notice banner so the user sees the reason.
         Api.deleteSession(action.id).catch((err: Error) => {
-          store.set((s) => pushNotice(s, `Không xoá được session: ${err.message}`));
+          store.set((s) => pushNotice(s, t('sidebar.deleteFailed', { reason: err.message })));
         });
         break;
     }
   };
 
-  // The open session may vanish (deleted here, or from another client): fall back to NewSession.
+  // A session may vanish (deleted here, or from another client): every pane holding it, in any Desk, becomes empty.
+  // Waits for the first snapshot (stored Desks name sessions the socket hasn't delivered yet), then sweeps stale ids
+  // once; after that only sessions that were there and went away are forgotten — a session just created from an
+  // empty pane may fill it before its session.created event lands.
+  const hydrated = state.hydrated;
+  const seenSessions = useRef<UiState['sessions'] | null>(null);
   useEffect(() => {
-    if (view.kind === 'session' && !state.sessions[view.id]) setView({ kind: 'new' });
-  }, [view, state.sessions]);
+    if (!hydrated) return;
+    const prev = seenSessions.current;
+    seenSessions.current = state.sessions;
+    if (prev === state.sessions) return;
+    const ids = new Set(desks.get().desks.flatMap((d) => deskSessionIds(d)));
+    const gone = [...ids].filter((id) => !state.sessions[id] && (prev === null || prev[id]));
+    if (gone.length) desks.set((s) => gone.reduce(forgetSession, s));
+  }, [hydrated, state.sessions]);
 
-  // The session whose files File mode shows.
-  const viewSession = view.kind === 'session' ? view.id : null;
+  // An empty pane's unsent new-session draft is dropped once that pane is closed or filled.
+  useEffect(() => {
+    let prev = desks.get();
+    return desks.subscribe(() => {
+      const next = desks.get();
+      for (const id of staleDrafts(prev, next)) paneDrafts.drop(id);
+      prev = next;
+    });
+  }, []);
   // Presence (docs/ui-presence.md): the session being worked with = the one open in Chat mode.
   const presenceSession = mode === 'chat' ? viewSession : null;
   useEffect(() => startPresence(), []);
   useEffect(() => { setPresenceSession(presenceSession); }, [presenceSession]);
   useEffect(() => { if (connected) resyncPresence(); }, [connected]);
-  // A Mark Done session goes to Archived once the user leaves it (opens another session / view).
-  const leftSession = useRef<string | null>(null);
+  // A Mark Done session goes to Archived once it is no longer in any pane of the active Desk (replaced, pane closed,
+  // or Desk switched). It may stay in other Desks' panes.
+  const prevDesk = useRef<string[]>(deskIds);
   useEffect(() => {
-    const left = leftSession.current;
-    leftSession.current = viewSession;
-    const s = left && left !== viewSession ? store.get().sessions[left] : undefined;
-    if (s && s.state === 'done' && s.archivedAt === null) Api.patchSession(s.id, { archived: true }).catch(() => {});
-  }, [viewSession]);
+    const prev = prevDesk.current;
+    prevDesk.current = deskIds;
+    for (const id of prev) {
+      if (deskIds.includes(id)) continue;
+      const s = store.get().sessions[id];
+      if (s && s.state === 'done' && s.archivedAt === null) Api.patchSession(s.id, { archived: true }).catch(() => {});
+    }
+  }, [deskSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const rightCol = mode === 'chat';
 
   // Default cwd for the terminal: project root of the current session/view when we have one,
   // otherwise empty (the daemon falls back to its own cwd). Does not force-override once the
   // panel is open — TerminalPanel only picks this up while idle.
   const terminalCwd = (() => {
-    if (view.kind === 'session') {
-      const projectId = state.sessions[view.id]?.projectId;
+    if (viewSession) {
+      const projectId = state.sessions[viewSession]?.projectId;
       return (projectId && state.projects[projectId]?.root) || '';
     }
-    if (view.kind === 'new' && view.root) return view.root;
-    return '';
+    return focusPaneObj?.root ?? '';
   })();
+  const chatSession = mode === 'chat' ? viewSession : null;
+
+  const paneCount = desk.panes.length;
+  const actionsFor = (i: number) => (
+    <PaneActions count={paneCount} onSplit={(dir) => desks.set((s) => addPane(s, dir))}
+      onAdd={() => desks.set((s) => addPane(s))} onClose={() => desks.set((s) => closePane(s, i))} />
+  );
 
   return (
     <>
@@ -203,11 +278,11 @@ export function App() {
       <header className="topbar">
         {/* Both labels share one grid cell so the brand keeps the wider one's width and Chat/File never shift. */}
         <b className={`brand ${connected ? 'on' : 'off'}`} data-testid="brand" data-conn={connected ? 'on' : 'off'}
-          title={connected ? undefined : authFailed ? 'Mã truy cập không còn hợp lệ' : 'Mất kết nối, đang thử lại…'}>
+          title={connected ? undefined : authFailed ? t('app.authInvalid') : t('app.reconnecting')}>
           <span className="brand-name" aria-hidden={!connected}>Agent Factory</span>
           <span className="brand-wait" aria-hidden={connected}>Connecting<span className="dots"><i>.</i><i>.</i><i>.</i></span></span>
         </b>
-        <div className="mode-toggle" role="group" aria-label="Chế độ vùng chính">
+        <div className="mode-toggle" role="group" aria-label={t('app.mainMode')}>
           <button type="button" data-testid="mode-chat" aria-pressed={mode === 'chat'} className={mode === 'chat' ? 'on' : ''} onClick={() => setMode('chat')}>Chat</button>
           <button type="button" data-testid="mode-files" aria-pressed={mode === 'files'} className={mode === 'files' ? 'on' : ''} onClick={() => setMode('files')}>File</button>
         </div>
@@ -222,12 +297,13 @@ export function App() {
         >
           ▸_
         </button>
+        {mode === 'chat' && <DeskBar />}
         <span className="topbar-spacer" />
-        <McpStatus servers={(mode === 'chat' && view.kind === 'session' && state.mcp[view.id]) || []}
-          sessionId={mode === 'chat' && view.kind === 'session' ? view.id : undefined} logins={state.mcpLogins} />
+        <McpStatus servers={(chatSession && state.mcp[chatSession]) || []}
+          sessionId={chatSession ?? undefined} logins={state.mcpLogins} />
         {pendingCount > 0 && (
           <button type="button" className="btn ghost pending-open" data-testid="pending-open"
-            aria-label={`${pendingCount} câu hỏi đang chờ`} onClick={openPending}>❓ {pendingCount}</button>
+            aria-label={t('app.pendingQuestions', { n: pendingCount })} onClick={openPending}>❓ {pendingCount}</button>
         )}
         <ThemePicker />
       </header>
@@ -240,7 +316,8 @@ export function App() {
               <Sidebar
                 state={state}
                 dispatch={dispatch}
-                current={mode === 'chat' && view.kind === 'session' ? view.id : null}
+                current={chatSession}
+                onDesk={mode === 'chat' ? onDesk : undefined}
                 onAddProject={() => setAddProjectOpen(true)}
                 onHide={() => toggleSidebar(false)}
                 toggleRef={sideToggleRef}
@@ -250,8 +327,8 @@ export function App() {
           ) : (
             <div className="side-rail" onMouseEnter={enterPeekZone} onMouseLeave={leavePeekZone}>
               <button ref={peek === 'off' ? sideToggleRef : undefined} type="button" className="ghost-icon" data-testid={peek === 'off' ? 'sidebar-toggle' : 'rail-toggle'}
-                aria-expanded={false} aria-controls="sidebar" aria-label="Hiện Session" onClick={() => toggleSidebar(true)}>»</button>
-              {([['wave', '👋', 'Chờ bạn', waiting.wave], ['ask', '💬', 'Câu hỏi chờ', waiting.ask]] as const).map(([k, icon, label, w]) => w && (
+                aria-expanded={false} aria-controls="sidebar" aria-label={t('sidebar.show')} onClick={() => toggleSidebar(true)}>»</button>
+              {([['wave', '👋', t('sidebar.railWave'), waiting.wave], ['ask', '💬', t('sidebar.railAsk'), waiting.ask]] as const).map(([k, icon, label, w]) => w && (
                 <button key={k} type="button" className="ghost-icon rail-wait" data-testid={`rail-${k}`} title={w.titles.join(', ')}
                   aria-label={`${label}: ${w.titles.join(', ')}`}
                   onClick={() => { suppressPeek.current = true; clearPeekTimer(); open(w.oldest); }}>{icon}</button>
@@ -266,7 +343,8 @@ export function App() {
             <Sidebar
               state={state}
               dispatch={dispatch}
-              current={mode === 'chat' && view.kind === 'session' ? view.id : null}
+              current={chatSession}
+              onDesk={mode === 'chat' ? onDesk : undefined}
               onAddProject={() => setAddProjectOpen(true)}
               onHide={() => toggleSidebar(true)}
               toggleRef={sideToggleRef}
@@ -278,10 +356,22 @@ export function App() {
           {mode === 'files' ? (
             <FilesPane sessionId={viewSession} variant="full" />
           ) : (
-            <>
-              {view.kind === 'session' && <ChatView key={view.id} sessionId={view.id} onOpenSession={open} />}
-              {view.kind === 'new' && <NewSession key={view.root ?? ''} onCreated={open} preset={{ root: view.root }} />}
-            </>
+            <DeskPanes
+              key={desk.id}
+              desk={desk}
+              onFocus={(i) => desks.set((s) => focusPane(s, i))}
+              onRatio={(k, v) => desks.set((s) => setRatio(s, k, v))}
+              renderPane={(pane, i) => pane.session ? (
+                <ChatView key={pane.session} sessionId={pane.session} autoFocus={i === desk.focus} onOpenSession={open} actions={actionsFor(i)} />
+              ) : (
+                <>
+                  {/* Empty panes have no header: when split, a slim bar holds the pane buttons (n=1 stays today's view). */}
+                  {paneCount >= 2 && <div className="pane-bar" data-testid="pane-bar">{actionsFor(i)}</div>}
+                  <NewSession key={`${pane.id}|${pane.root ?? ''}`} draftKey={pane.id} preset={{ root: pane.root }} autoFocus={i === desk.focus}
+                    onCreated={(id) => { desks.set((s) => fillPane(s, pane.id, id)); setMode('chat'); }} />
+                </>
+              )}
+            />
           )}
         </main>
         {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)} />}
@@ -302,16 +392,16 @@ function Reauth({ onToken }: { onToken(token: string): void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
-    const t = tokenFromInput(value);
-    if (!t) { setError('Không tìm thấy mã token trong nội dung đã dán.'); return; }
-    onToken(t);
+    const tok = tokenFromInput(value);
+    if (!tok) { setError(t('app.tokenNotFound')); return; }
+    onToken(tok);
   };
   return (
     <form className="reauth" data-testid="reauth" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <p>Daemon đã khởi động lại nên mã truy cập đã đổi. Dán link mới (dòng 'Agent Factory ready' trong ~/.agent-factory/daemon.log) hoặc mã token vào đây:</p>
+      <p>{t('app.reauthHint')}</p>
       <div className="reauth-row">
         <input data-testid="reauth-input" value={value} onChange={(e) => { setValue(e.target.value); setError(null); }} placeholder="http://127.0.0.1:4870/?token=…" />
-        <button type="submit" className="btn primary" data-testid="reauth-submit">Kết nối lại</button>
+        <button type="submit" className="btn primary" data-testid="reauth-submit">{t('app.reconnect')}</button>
       </div>
       {error && <div className="error">{error}</div>}
     </form>

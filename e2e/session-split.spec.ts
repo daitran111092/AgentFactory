@@ -1,6 +1,6 @@
 // Session split e2e (spec 2026-11-28 session-split): the parent proposes a batch of child sessions (POST
 // /internal/spawn-batch, what the factory MCP bridge does) → the "Chia thành 3 session" card → uncheck row 3 →
-// "Tạo & chạy (2)" → 201 with 2 created + the unchecked row skipped → two ↳ children with the family dot + 2 strip chips.
+// "Create & run (2)" → 201 with 2 created + the unchecked row skipped → two ↳ children with the family dot + 2 strip chips.
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { addProject, createSession, token } from './helpers/m3.ts';
 import { makeLineProject } from './helpers/line.ts';
@@ -45,10 +45,10 @@ test('a batch split creates only the checked rows, as ↳ children with the fami
   });
 
   const card = page.getByTestId('chat-pending');
-  await expect(card.getByTestId('batch-title')).toHaveText('Chia thành 3 session');
+  await expect(card.getByTestId('batch-title')).toHaveText('Split into 3 sessions');
   await expect(card.getByTestId('batch-row')).toHaveCount(3);
   await card.getByTestId('batch-include').nth(2).uncheck();
-  await expect(card.getByTestId('batch-create')).toHaveText('Tạo & chạy (2)');
+  await expect(card.getByTestId('batch-create')).toHaveText('Create & run (2)');
   await card.getByTestId('batch-create').click();
 
   const res = await batch;

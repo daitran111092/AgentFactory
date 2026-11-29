@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createStore } from '../src/store.ts';
+import { createStore, createdSessionFor } from '../src/store.ts';
 import type { AppEvent } from '@af/shared';
 
 const at = '2026-10-03T00:00:00.000Z';
@@ -103,5 +103,18 @@ describe('store.applyServer', () => {
       expect(s.getState().synced).toBe(false);
       expect(s.getState().bridgeOnline).toBe(false);
     });
+  });
+});
+
+describe('new session replies', () => {
+  it('remembers created and new: errors; createdSessionFor matches only our reqId', () => {
+    const s = createStore();
+    s.applyServer({ t: 'created', reqId: 'new:other', sessionId: 'x' });
+    expect(createdSessionFor(s.getState(), 'new:mine')).toBeUndefined();
+    s.applyServer({ t: 'created', reqId: 'new:mine', sessionId: 's7' });
+    expect(createdSessionFor(s.getState(), 'new:mine')).toBe('s7');
+    s.applyServer({ t: 'error', message: 'Project not found', reqId: 'new:mine' });
+    expect(s.getState().createErrors['new:mine']).toBe('Project not found');
+    expect(s.getState().historyTick['new']).toBeUndefined();
   });
 });

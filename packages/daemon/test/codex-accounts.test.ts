@@ -150,7 +150,7 @@ describe('AccountService with Codex accounts', () => {
     const plain = make(false);
     await plain.boot();
     expect(plain.list().map((a) => a.vendor)).toEqual(['claude']);
-    expect(() => plain.create('codex')).toThrow('Không tìm thấy Codex CLI');
+    expect(() => plain.create('codex')).toThrow('Codex CLI not found');
   });
 
   it('a new Codex account gets its own CODEX_HOME and logs in through the codex CLI', async () => {
@@ -177,8 +177,8 @@ describe('AccountService with Codex accounts', () => {
     svc.login(c2.id); await new Promise((r) => setTimeout(r, 40));
     expect(svc.setSettings({ activeCodexAccountId: c2.id }).activeCodexAccountId).toBe(c2.id);
     expect(svc.settings().activeAccountId).toBe('default');
-    expect(() => svc.setSettings({ activeCodexAccountId: 'default' })).toThrow('Account không cùng vendor');
-    expect(() => svc.setSettings({ activeAccountId: CODEX_DEFAULT_ID })).toThrow('Account không cùng vendor');
+    expect(() => svc.setSettings({ activeCodexAccountId: 'default' })).toThrow('Account belongs to a different vendor');
+    expect(() => svc.setSettings({ activeAccountId: CODEX_DEFAULT_ID })).toThrow('Account belongs to a different vendor');
   });
 
   it('active(vendor) / setActive / vendorOf / hasUsable work per vendor', async () => {
@@ -219,7 +219,7 @@ describe('AccountService with Codex accounts', () => {
   });
 
   it('the Codex default cannot be removed; moving only reorders within the vendor', () => {
-    expect(() => svc.remove(CODEX_DEFAULT_ID, () => false)).toThrow('Không xoá được account mặc định');
+    expect(() => svc.remove(CODEX_DEFAULT_ID, () => false)).toThrow("Can't delete the default account");
     const c2 = svc.create('codex');
     const k2 = svc.create('claude');
     svc.patch(k2.id, { move: 'up' });                                    // swaps with 'default', not with the codex rows
@@ -310,7 +310,7 @@ describe('AccountService with Codex accounts', () => {
     svc.setActive(b.id);
     let err: unknown;
     try { svc.remove(b.id, () => false); } catch (e) { err = e; }
-    expect(err).toMatchObject({ status: 409, message: expect.stringContaining('Account đang dùng') });
+    expect(err).toMatchObject({ status: 409, message: expect.stringContaining('Account is in use') });
     expect(svc.get(b.id)).toBeDefined();
   });
 

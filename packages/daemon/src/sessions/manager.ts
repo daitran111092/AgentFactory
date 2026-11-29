@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isPermissionMode,
+  isPermissionMode, t,
   type AgentRef, type AppEventBody, type EffortLevel, type McpServerStatus, type PermissionMode, type RateLimitInfo, type RunnerEvent,
   type SessionDTO, type SessionSettingsPatch, type SessionSettingsResult, type UserInput, type Vendor,
 } from '@af/shared';
@@ -34,7 +34,7 @@ export type TurnEnd = 'auth' | 'error' | 'interrupted';
 
 export function titleFrom(text: string): string {
   const first = text.trim().split('\n')[0]?.trim() ?? '';
-  if (!first) return 'Session mới';
+  if (!first) return t('session.newTitle');
   return first.length > 60 ? first.slice(0, 59) + '…' : first;
 }
 
@@ -48,24 +48,28 @@ export function startFlags(s: SessionDTO): Pick<StartOptions, 'permissionMode' |
 const MAX_MODE_LEN = 64;
 
 /** lastError of a session whose turn was cut off by the daemon stopping; the UI offers to resend the prompt. */
-export const INTERRUPTED_BY_RESTART = 'Lượt trả lời bị ngắt vì daemon khởi động lại (vd. release:local) — câu trả lời đã mất, hãy gửi lại tin nhắn.';
+export const INTERRUPTED_BY_RESTART = t('session.interrupted');
 /** INTERRUPTED_BY_RESTART once ChildNotifier has told the parent: later restarts must not tell it again. */
-export const INTERRUPTED_BY_RESTART_REPORTED = `${INTERRUPTED_BY_RESTART} (đã báo session cha)`;
+export const INTERRUPTED_BY_RESTART_REPORTED = t('session.interruptedReported', { base: INTERRUPTED_BY_RESTART });
+
+/** Stored lastError values written by earlier (Vietnamese) builds, still recognised as an interrupted turn. */
+const LEGACY_INTERRUPTED = 'Lượt trả lời bị ngắt vì daemon khởi động lại (vd. release:local) — câu trả lời đã mất, hãy gửi lại tin nhắn.'; // legacy match
+export const isInterruptedByRestart = (e: string | null | undefined): boolean => e === INTERRUPTED_BY_RESTART || e === LEGACY_INTERRUPTED;
 
 /** A turn is in flight: claude may still be answering. */
 const midTurn = (state: string | undefined) => state === 'new' || state === 'running' || state === 'waiting';
 
-export const CONTINUE_TEXT ='Tiếp tục công việc đang dở (đã chuyển account do hết limit).';
-const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '?');
+export const CONTINUE_TEXT = t('session.continue');
+const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '?');
 
 /** clear / updateSettings on a Codex session: the CLI knobs have no Codex counterpart yet (spec §5). */
-const CODEX_UNSUPPORTED = 'Codex chưa hỗ trợ';
+const CODEX_UNSUPPORTED = t('codex.unsupported');
 const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : 'Claude');
 
 /** setAccount refused: mid-turn or background work that stopProcess would kill (same copy as the UI chip). */
-const BUSY_ACCOUNT = 'Đang chạy — đổi account sau';
+const BUSY_ACCOUNT = t('session.busyAccount');
 /** clear refused: same rule as BUSY_ACCOUNT (copy from spec §8). */
-const BUSY_CLEAR = 'Đang chạy — chờ xong rồi /clear';
+const BUSY_CLEAR = t('session.busyClear');
 /** A live `/clear` that never reports its result stops holding the session after this long. */
 export const CLEAR_TIMEOUT_MS = 30_000;
 
@@ -121,7 +125,7 @@ export class SessionManager {
 
   /** The parent has been told this restart interruption: persisted, so the next daemon start stays quiet. */
   markInterruptReported(id: string): void {
-    if (this.d.repo.getSession(id)?.lastError === INTERRUPTED_BY_RESTART) this.update(id, { lastError: INTERRUPTED_BY_RESTART_REPORTED }, { touch: false });
+    if (isInterruptedByRestart(this.d.repo.getSession(id)?.lastError)) this.update(id, { lastError: INTERRUPTED_BY_RESTART_REPORTED }, { touch: false });
   }
 
   lastActivity(id: string): number | null { return this.live.has(id) ? this.activity.get(id) ?? null : null; }
@@ -187,9 +191,9 @@ export class SessionManager {
     if (!acc) throw new AppError(400, 'Accounts not available');
     const st = acc.usability(accountId);
     if (st === null) throw new AppError(400, 'Account not found');
-    if (acc.vendorOf(accountId) !== cur.vendor) throw new AppError(400, `Session này chạy bằng ${vendorName(cur.vendor)}`);
-    if (st === 'logged-out') throw new AppError(400, 'Account chưa đăng nhập');
-    if (st === 'limited') throw new AppError(409, 'Account đang hết limit');
+    if (acc.vendorOf(accountId) !== cur.vendor) throw new AppError(400, t('session.otherVendor', { vendor: vendorName(cur.vendor) }));
+    if (st === 'logged-out') throw new AppError(400, t('account.notLoggedIn'));
+    if (st === 'limited') throw new AppError(409, t('account.limited'));
     // Already on that account: pinning is all there is to do — no process to stop, busy or not (an auto-switch in
     // flight is about to move it, though: that one stays a 409).
     if (cur.accountId === accountId && !this.switching.has(id)) return cur.accountPinned ? cur : this.update(id, { accountPinned: true }, { touch: false });
@@ -268,7 +272,7 @@ export class SessionManager {
     // A resume id is a Claude conversation (history): it can only continue on Claude.
     const vendor = r.resumeId ? 'claude' : this.resolveVendor(r.vendor, p.accountId);
     const codex = vendor === 'codex';
-    if (codex && !this.d.accounts?.hasUsable('codex')) throw new AppError(400, 'Chưa có account Codex đăng nhập');
+    if (codex && !this.d.accounts?.hasUsable('codex')) throw new AppError(400, t('account.noCodex'));
     const now = new Date().toISOString();
     const s: SessionDTO = {
       id: randomUUID(), projectId: p.id, sliceId: r.sliceId ?? null, cwd: p.root, claudeSessionId: r.resumeId ?? null,
@@ -418,7 +422,7 @@ export class SessionManager {
   async remove(id: string): Promise<void> {
     const s = this.d.repo.getSession(id);
     if (!s) throw new AppError(404, 'Session not found');
-    if (this.live.has(id)) throw new AppError(409, 'Đóng session trước khi xoá');
+    if (this.live.has(id)) throw new AppError(409, t('session.closeBeforeDelete'));
     this.limitHit.delete(id); this.autoResumes.delete(id); this.userClosed.delete(id); this.activity.delete(id); this.refreshOnIdle.delete(id);
     this.turnEnds.delete(id);
     this.d.repo.deleteSession(id);
@@ -439,7 +443,7 @@ export class SessionManager {
   async markDone(id: string): Promise<SessionDTO> {
     const s = this.d.repo.getSession(id);
     if (!s) throw new AppError(404, 'Session not found');
-    if (s.state === 'running') throw new AppError(409, 'Session đang chạy — đợi xong hoặc Dừng trước khi Mark Done');
+    if (s.state === 'running') throw new AppError(409, t('session.runningMarkDone'));
     await this.close(id);
     const done = this.update(id, { state: 'done', needsReview: false, inReview: false });
     this.d.bus.publish({ t: 'session.reviewed', sessionId: id }); // the line drops its 👋
@@ -688,11 +692,11 @@ export class SessionManager {
       await this.stopProcess(id);
       this.update(id, { state: 'error', lastError: msg });
     };
-    if (!acc.autoSwitch()) return fail(`Account ${acc.label(from)} hết limit, reset lúc ${hhmm(until)}`);
+    if (!acc.autoSwitch()) return fail(t('account.limitedUntil', { label: acc.label(from), time: hhmm(until) }));
     const n = (this.autoResumes.get(id) ?? 0) + 1;
     // pickTarget stays within the vendor, so do the hops (accounts of the other vendor are never tried).
     const target = n > acc.count(vendor) ? null : acc.pickTarget(from);
-    if (!target) return fail(`Tất cả account đã hết limit — sớm nhất reset lúc ${hhmm(acc.earliestReset(vendor))}`);
+    if (!target) return fail(t('account.allLimited', { time: hhmm(acc.earliestReset(vendor)) }));
     this.autoResumes.set(id, n);
     acc.setActive(target.id);
     // The pinned account is exhausted: the session moves with the switch (account.switched tells the user).

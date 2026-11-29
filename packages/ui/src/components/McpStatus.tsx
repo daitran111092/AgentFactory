@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useState } from 'react';
 import type { McpServerDTO, McpServerStatus } from '@af/shared';
 import { Api } from '../api.ts';
@@ -5,7 +6,7 @@ import { FileIcon, UI_ICONS } from '../files/fileIcons.tsx';
 
 type Level = 'ok' | 'warn' | 'bad';
 const LEVEL: Record<string, Level> = { connected: 'ok', failed: 'bad' };
-const LABEL: Record<string, string> = { connected: 'đã kết nối', failed: 'không kết nối được', 'needs-auth': 'cần đăng nhập', pending: 'đang kết nối' };
+const label = (s: string): string => ({ connected: t('mcp.status.connected'), failed: t('mcp.status.failed'), 'needs-auth': t('mcp.status.needsAuth'), pending: t('mcp.status.pending') } as Record<string, string>)[s] ?? s;
 
 /** Topbar chips for the open session's MCP servers. Laid out right-to-left: the first server sits next to
  *  the MCP button and the row grows leftwards (clipped on the left when it runs out of room). The trailing MCP button opens the
@@ -23,14 +24,14 @@ export function McpStatus({ servers, sessionId, logins = {} }: { servers: McpSer
     setLoadErr(null); setRows([]); setLoaded(false); setRowErr({}); setPicked(null);
     if (!open || !sessionId) return;
     let live = true;
-    Api.mcpServers(sessionId).then((r) => { if (live) { setRows(r); setLoaded(true); } }, (e) => live && setLoadErr(msg(e, 'Không tải được')));
+    Api.mcpServers(sessionId).then((r) => { if (live) { setRows(r); setLoaded(true); } }, (e) => live && setLoadErr(msg(e, t('mcp.loadFailed'))));
     return () => { live = false; };
   }, [open, sessionId]);
   const status = new Map(servers.map((m) => [m.name, m.status]));
   const act = (r: McpServerDTO, kind: 'login' | 'reconnect') => {
     setRowErr(({ [r.name]: _x, ...o }) => o);
     const p: Promise<unknown> = kind === 'login' ? Api.mcpLogin(sessionId!, r.name) : Api.mcpReconnect(sessionId!, r.name);
-    p.catch((e) => setRowErr((o) => ({ ...o, [r.name]: msg(e, kind === 'login' ? 'Không đăng nhập được' : 'Không kết nối lại được') })));
+    p.catch((e) => setRowErr((o) => ({ ...o, [r.name]: msg(e, kind === 'login' ? t('mcp.loginErr') : t('mcp.reconnectErr')) })));
   };
   const row = (r: McpServerDTO) => {
     const st = status.get(r.name);
@@ -38,10 +39,10 @@ export function McpStatus({ servers, sessionId, logins = {} }: { servers: McpSer
     const login = r.url ? logins[r.url] ?? (r.state ? { state: r.state, error: r.error } : undefined) : undefined;
     return (
       <div key={r.name} className="mcp-row" data-testid="mcp-row" data-name={r.name} data-level={level}
-        title={`MCP ${r.name}: ${st ? LABEL[st] ?? st : 'chưa kết nối'}`} onClick={() => level === 'bad' && setPicked((p) => (p === r.name ? null : r.name))}>
+        title={`MCP ${r.name}: ${st ? label(st) : t('mcp.notConnected')}`} onClick={() => level === 'bad' && setPicked((p) => (p === r.name ? null : r.name))}>
         <span className="mcp-row-name"><i className="mcp-dot" aria-hidden="true" />{r.name}</span>
         {login?.state === 'ok' && <span>✓</span>}
-        {login?.state === 'running' && <small>đang đăng nhập…</small>}
+        {login?.state === 'running' && <small>{t('mcp.loggingIn')}</small>}
         {login?.state === 'failed' && <small className="mcp-err">{login.error}</small>}
         {rowErr[r.name] && <small className="mcp-err" data-testid="mcp-row-error" role="alert">{rowErr[r.name]}</small>}
         {picked === r.name && level === 'bad' && (
@@ -49,27 +50,27 @@ export function McpStatus({ servers, sessionId, logins = {} }: { servers: McpSer
           <span className="mcp-actions">
             {r.action === 'login' && (
               <button type="button" className="btn ghost" data-testid="mcp-action" disabled={login?.state === 'running'}
-                onClick={(e) => { e.stopPropagation(); act(r, 'login'); }}>Đăng nhập</button>
+                onClick={(e) => { e.stopPropagation(); act(r, 'login'); }}>{t('mcp.login')}</button>
             )}
             <button type="button" className="btn ghost" data-testid="mcp-action"
-              onClick={(e) => { e.stopPropagation(); act(r, 'reconnect'); }}>Kết nối lại</button>
+              onClick={(e) => { e.stopPropagation(); act(r, 'reconnect'); }}>{t('mcp.reconnect')}</button>
           </span>
         )}
       </div>
     );
   };
   const groups: [string, string, McpServerDTO[]][] = [
-    ['project', 'Dự án', rows.filter((r) => r.scope !== 'user')],
+    ['project', t('mcp.project'), rows.filter((r) => r.scope !== 'user')],
     ['user', 'Global', rows.filter((r) => r.scope === 'user')],
   ];
   const ok = servers.filter((m) => m.status === 'connected').length;
   return (
     <div className="mcp-wrap">
       {servers.length > 0 && (
-        <div className="mcp-status" data-testid="mcp-status" role="group" aria-label={`MCP: ${ok}/${servers.length} đã kết nối`}>
+        <div className="mcp-status" data-testid="mcp-status" role="group" aria-label={t('mcp.groupLabel', { ok, n: servers.length })}>
           {servers.map((m) => (
             <span key={m.name} className="mcp-chip" data-testid="mcp-chip" data-level={LEVEL[m.status] ?? 'warn'}
-              title={`MCP ${m.name}: ${LABEL[m.status] ?? m.status}`}>
+              title={`MCP ${m.name}: ${label(m.status)}`}>
               <i className="mcp-dot" aria-hidden="true" />{m.name}
             </span>
           ))}
@@ -79,8 +80,8 @@ export function McpStatus({ servers, sessionId, logins = {} }: { servers: McpSer
         title="MCP" aria-label="MCP" onClick={() => setOpen((v) => !v)}><FileIcon icon={UI_ICONS.mcp} /></button>
       {open && (
         <div className="mcp-pop" data-testid="mcp-pop" role="dialog" aria-label="MCP">
-          {!sessionId && <small>Chưa mở session</small>}
-          {loaded && rows.length === 0 && <small>Chưa define MCP</small>}
+          {!sessionId && <small>{t('hud.noSession')}</small>}
+          {loaded && rows.length === 0 && <small>{t('mcp.none')}</small>}
           {loadErr && <small className="mcp-err" data-testid="mcp-list-error" role="alert">{loadErr}</small>}
           {groups.map(([key, title, list]) => list.length > 0 && (
             <div key={key} className="mcp-group" data-testid={`mcp-group-${key}`}>

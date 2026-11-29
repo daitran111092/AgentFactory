@@ -1,4 +1,4 @@
-import type { AgentRef } from '@af/shared';
+import { t, type AgentRef } from '@af/shared';
 import type { LineStation, LineUnit, LineWorker, SessionLineDTO } from '@af/shared';
 import type { Baton, Belt, PhaseBand, Scene, SceneNode, Tone, UnitShape } from './types.ts';
 import { CI_VIEW, ciSublabel, elapsed, worstPr } from './ci.ts';
@@ -34,7 +34,7 @@ const short = (s: string, n = 20): string => (s.length > n ? `${s.slice(0, n).tr
 /** Assembler sublabel: how many plans are waiting for their tasks; idle like the other machines when none. */
 const assemblingLabel = (l: SessionLineDTO): string => {
   const n = l.units.filter((p) => p.kind === 'plan' && p.total !== undefined && (p.doneCount ?? 0) < (p.total ?? 0)).length;
-  return n ? `${n} plan đang lắp ráp` : 'rảnh';
+  return n ? t('line.subAssembling', { n }) : t('line.subIdle');
 };
 const isBoundedTask = (u: LineUnit) => u.kind === 'task' && u.id.startsWith('task:idea:');
 /** Ledger plan task number (`task:<plan path>#<n>`); null for tracked / bounded / backlog units. */
@@ -50,7 +50,7 @@ function parallelLabel(units: LineUnit[], now: number): string {
   const names = nos.every((n) => n !== null) ? `Task ${nos.join(', ')}`
     : units.map((u) => u.tag ?? reportedId(u) ?? short(u.title, 12)).join(', ');
   const since = units.map((u) => u.since).filter((s): s is string => !!s).sort()[0] ?? null;
-  return `${names} · ${units.length} song song · ${elapsed(since, now)}`.replace(/ · $/, '');
+  return `${names} · ${t('line.subParallel', { n: units.length })} · ${elapsed(since, now)}`.replace(/ · $/, '');
 }
 
 const isRunning = (w: LineWorker) => w.active !== false;
@@ -75,7 +75,7 @@ export function lineCounts(l: SessionLineDTO) {
 /** Sidebar chip (spec session-line §6). */
 export function lineChip(l: SessionLineDTO): { text: string; tone: 'run' | 'done' | 'idle' | 'wait' } | null {
   // Handed back for your approval: that is what the row has to say (the purple review dot is the row's own).
-  if (l.awaiting) return { text: 'duyệt', tone: 'wait' };   // the row's waving 👋 sits by the title
+  if (l.awaiting) return { text: t('line.chipApprove'), tone: 'wait' };   // the row's waving 👋 sits by the title
   const running = l.units.some((u) => u.state === 'active') || l.workers.some(isRunning);
   // Backlog items are the project's queue, not this session's work in progress.
   const units = l.units.filter((u) => !isBacklog(u));
@@ -128,7 +128,7 @@ export function buildLineScene(l: SessionLineDTO, now: number): Scene {
     return base({
       id: `unit:${u.id}`, kind: 'unit', key: u.id, x, y, w: size, h: size,
       label: u.title,
-      sublabel: ci ? ciSublabel(ci, now) : u.kind === 'rocket' && u.outcome ? u.outcome : u.state === 'active' ? 'đang chạy' : u.state === 'done' ? 'xong' : 'chờ',
+      sublabel: ci ? ciSublabel(ci, now) : u.kind === 'rocket' && u.outcome ? u.outcome : u.state === 'active' ? t('line.subRunning') : u.state === 'done' ? t('line.subDone') : t('line.subWaiting'),
       tone: view ? view.tone : TONE[u.state], shape: SHAPE[u.kind], fill: rootColor(u.rootId),
       tag: view ? view.tag : u.tag ?? (planTaskNo(u) ? `T${planTaskNo(u)}` : u.kind === 'rocket' && u.outcome ? OUTCOME_TAG[u.outcome] : undefined),
       fixes: u.fixRounds || undefined, select: { kind: 'unit', sessionId: l.sessionId, id: u.id },
@@ -143,7 +143,7 @@ export function buildLineScene(l: SessionLineDTO, now: number): Scene {
     const shown = list.length > max ? list.slice(0, max - 1) : list;
     shown.forEach((u, i) => nodes.push(unitNode(u, x0 + i * step, 0, 28)));
     if (list.length > max) nodes.push(base({ id: `unit:more-${key}`, kind: 'unit', key: `more-${key}`, x: x0 + (max - 1) * step, y: 0, w: 28, h: 28,
-      label: `${list.length - shown.length} nữa`, shape: 'circle', tag: `+${list.length - shown.length}` }));
+      label: t('line.subMore', { n: list.length - shown.length }), shape: 'circle', tag: `+${list.length - shown.length}` }));
   };
 
   // Machines: tone/badge from the units and asks at their stations.
@@ -163,8 +163,8 @@ export function buildLineScene(l: SessionLineDTO, now: number): Scene {
     const sub = running.length >= 2 ? parallelLabel(running, now) : active ? (planTaskNo(active)
       ? `Task ${planTaskNo(active)} · ${short(active.title)} · ${elapsed(active.since, now)}`.replace(/ · $/, '')
       : isTrackedTask(active) ? `${active.tag ?? short(active.title)} · ${elapsed(active.since, now)}`.replace(/ · $/, '')
-        : short(active.title, isBacklog(active) ? 20 : 28)) : wait ? 'chờ duyệt' : m.key === 'assemble'
-      ? assemblingLabel(l) : m.key === 'cut' && queuedN ? `${queuedN} task queued` : 'rảnh';
+        : short(active.title, isBacklog(active) ? 20 : 28)) : wait ? t('line.subAwaiting') : m.key === 'assemble'
+      ? assemblingLabel(l) : m.key === 'cut' && queuedN ? t('line.subQueued', { n: queuedN }) : t('line.subIdle');
     if (working || wait) busy.push({ m, wait: !working });
     nodes.push(base({ id: `machine:ln-${m.key}`, kind: 'machine', key: `ln-${m.key}`, x: m.x, y: m.y, w: m.key === 'fix' ? MACH_W - 20 : MACH_W, h: m.key === 'fix' ? MACH_H - 20 : MACH_H,
       label: m.label, sublabel: sub, tone: asks ? 'ask' : wait ? 'wait' : working ? (m.key === 'fix' ? 'ask' : 'run') : 'idle', running: working, badge: asks,
@@ -221,10 +221,10 @@ export function buildLineScene(l: SessionLineDTO, now: number): Scene {
     { points: [[LX.fixX - MACH_W / 2, LX.fixY], [LX.impl, LX.fixY], [LX.impl, MACH_H / 2]], tone: fixing ? 'ask' : 'idle', width: 24 },
   ];
   const bands: PhaseBand[] = [
-    { phase: 'ln-idea', label: '💡 Ý tưởng', x0: -130, x1: LX.plan - 150, y0, y1 },
-    { phase: 'ln-plan', label: '📋 Kế hoạch', x0: LX.plan - 140, x1: LX.cut - 60, y0, y1 },
+    { phase: 'ln-idea', label: t('line.bandIdea'), x0: -130, x1: LX.plan - 150, y0, y1 },
+    { phase: 'ln-plan', label: t('line.bandPlan'), x0: LX.plan - 140, x1: LX.cut - 60, y0, y1 },
     { phase: 'ln-build', label: '🤖 Build', x0: LX.cut - 50, x1: LX.fixX + 85, y0, y1 },
-    { phase: 'ln-check', label: '🔍 Kiểm tra', x0: LX.fixX + 95, x1: LX.final + 140, y0, y1 },
+    { phase: 'ln-check', label: t('line.bandCheck'), x0: LX.fixX + 95, x1: LX.final + 140, y0, y1 },
     { phase: 'ln-ship', label: '🚀 Launch', x0: LX.final + 150, x1: LX.dock + 200, y0, y1 },
   ];
   const top = coordinator ? cy - MACH_H / 2 - 20 : y0 - 20;

@@ -60,9 +60,9 @@ describe('Quick Open', () => {
   it('opens on request, focuses the input, ranks, Enter pins + activates the tab and closes', async () => {
     render(<FilesPane sessionId="s1" variant="full" />);
     await openBox();
-    expect(screen.getByRole('dialog', { name: 'Mở nhanh file' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Quick open file' })).toBeTruthy();
     expect(document.activeElement).toBe(input());
-    expect(input().placeholder).toBe('Tìm file theo tên…');
+    expect(input().placeholder).toBe('Search files by name…');
     expect(fsFiles).toHaveBeenCalledWith(root);
     fireEvent.change(input(), { target: { value: 'pj' } });
     expect(items()[0]).toBe('package.json');
@@ -134,7 +134,7 @@ describe('Quick Open', () => {
     expect(fsFiles).toHaveBeenCalledTimes(2);
     await act(async () => { release({ files: ['new.ts'], truncated: true }); });
     expect(items()).toEqual(['new.ts']);
-    expect(screen.getByText('Chỉ tìm trong 50 000 file đầu')).toBeTruthy();
+    expect(screen.getByText('Only searching the first 50,000 files')).toBeTruthy();
   });
 
   it('loading, no-match and error rows', async () => {
@@ -142,13 +142,13 @@ describe('Quick Open', () => {
     fsFiles.mockReturnValueOnce(new Promise((_, rej) => { fail = rej; }));
     render(<FilesPane sessionId="s1" variant="full" />);
     act(() => requestQuickOpen());
-    await screen.findByText('Đang tải danh sách file…');
+    await screen.findByText('Loading file list…');
     await act(async () => { fail(new Error('boom')); });
     expect(screen.getByText('boom')).toBeTruthy();
     key('Escape');
     await openBox();
     fireEvent.change(input(), { target: { value: 'zzzz' } });
-    expect(screen.getByText('Không có file khớp')).toBeTruthy();
+    expect(screen.getByText('No matching files')).toBeTruthy();
   });
 
   it('Esc / outside close returns focus to where it was', async () => {

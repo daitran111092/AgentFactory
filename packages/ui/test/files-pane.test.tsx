@@ -130,7 +130,7 @@ describe('FilesPane', () => {
 
   it('no session: asks to pick a project, then shows its tree', async () => {
     render(<FilesPane sessionId={null} variant="full" />);
-    expect(screen.getByText('Chọn project để xem file')).toBeTruthy();
+    expect(screen.getByText('Choose a project to view files')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Alpha/ }));
     expect(screen.queryByRole('button', { name: /Hidden/ })).toBeNull();
     expect(filesStore.get().rootFor.none).toBe('/proj/a');

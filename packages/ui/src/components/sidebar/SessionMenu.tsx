@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionDTO, SessionGroupDTO } from '@af/shared';
@@ -11,6 +12,8 @@ export interface SessionMenuProps {
   onArchive(archived: boolean): void;
   onDelete(): void;
   onClose(): void;
+  /** First item "Open beside": open in a new pane of the active Desk. */
+  onOpenBeside?(): void;
 }
 
 /** A right-click popover at (x, y), kept on screen; closes on an outside click or Escape. Portalled to <body>:
@@ -60,21 +63,25 @@ export function SubMenu({ label, rows, testId, children }: { label: ReactNode; r
 }
 
 /** Right-click menu of a sidebar session: move to a group, Archive / Unarchive, delete. */
-export function SessionMenu({ session, groups, x, y, onMove, onNewGroup, onArchive, onDelete, onClose }: SessionMenuProps) {
+export function SessionMenu({ session, groups, x, y, onMove, onNewGroup, onArchive, onDelete, onClose, onOpenBeside }: SessionMenuProps) {
   const run = (fn: () => void) => () => { onClose(); fn(); };
   const archived = session.archivedAt !== null;
   return (
-    <PopMenu x={x} y={y} rows={groups.length + 5} testId="session-menu" onClose={onClose}>
-      <div className="side-menu-label">Chuyển vào group</div>
+    <PopMenu x={x} y={y} rows={groups.length + (onOpenBeside ? 7 : 5)} testId="session-menu" onClose={onClose}>
+      {onOpenBeside && <>
+        <button type="button" role="menuitem" data-testid="menu-open-beside" onClick={run(onOpenBeside)}>{t('sidebar.openBeside')}</button>
+        <hr />
+      </>}
+      <div className="side-menu-label">{t('sidebar.moveToGroup')}</div>
       {groups.map((g) => (
         <button key={g.id} type="button" role="menuitem" className={session.groupId === g.id ? 'on' : ''} disabled={session.groupId === g.id}
           onClick={run(() => onMove(g.id))}>{session.groupId === g.id ? '✓ ' : ''}{g.name}</button>
       ))}
-      {session.groupId !== null && <button type="button" role="menuitem" onClick={run(() => onMove(null))}>Bỏ khỏi group</button>}
-      <button type="button" role="menuitem" onClick={run(onNewGroup)}>+ Group mới…</button>
+      {session.groupId !== null && <button type="button" role="menuitem" onClick={run(() => onMove(null))}>{t('sidebar.removeFromGroup')}</button>}
+      <button type="button" role="menuitem" onClick={run(onNewGroup)}>{t('sidebar.newGroup')}</button>
       <hr />
       <button type="button" role="menuitem" data-testid="menu-archive" onClick={run(() => onArchive(!archived))}>{archived ? 'Unarchive' : 'Archive'}</button>
-      <button type="button" role="menuitem" className="danger" onClick={run(onDelete)}>Xoá session</button>
+      <button type="button" role="menuitem" className="danger" onClick={run(onDelete)}>{t('sidebar.deleteSession')}</button>
     </PopMenu>
   );
 }

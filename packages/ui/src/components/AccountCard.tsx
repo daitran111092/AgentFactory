@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { awaitsReloginConfirm, type AccountDTO, type AppSettingsDTO, type UsageWindow, type Vendor } from '@af/shared';
+import { awaitsReloginConfirm, type AccountDTO, type AppSettingsDTO, type UsageWindow, type Vendor, t } from '@af/shared';
 import { Api } from '../api.ts';
 import { fmtCountdown, fmtPct, fmtReset, isLimited, level, remaining } from './usageLevel.ts';
 
@@ -15,7 +15,7 @@ function AccountName({ a }: { a: AccountDTO }) {
   };
   if (draft !== null) {
     return (
-      <input className="account-name acct-rename" data-testid="account-rename-input" aria-label="Tên account" autoFocus
+      <input className="account-name acct-rename" data-testid="account-rename-input" aria-label={t('account.name')} autoFocus
         value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={save}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); else if (e.key === 'Escape') setDraft(null); }} />
     );
@@ -25,7 +25,7 @@ function AccountName({ a }: { a: AccountDTO }) {
   return (
     <>
       <b className="account-name" title={title} onDoubleClick={() => setDraft(a.label)}>{a.label}</b>
-      <button type="button" className="icon-btn sm acct-rename-btn" data-testid="account-rename" aria-label="Đổi tên account" title="Đổi tên account"
+      <button type="button" className="icon-btn sm acct-rename-btn" data-testid="account-rename" aria-label={t('account.rename')} title={t('account.rename')}
         onClick={() => setDraft(a.label)}>✎</button>
     </>
   );
@@ -60,7 +60,7 @@ function Ring({ name, w, now }: { name: string; w: UsageWindow | null; now: numb
   const rem = w ? remaining(w)! : null;
   return (
     <div className="gauge" data-testid={`ring-${name}`}>
-      <svg className={`ring lvl-${level(rem)}`} width={60} height={60} viewBox="0 0 60 60" role="img" aria-label={`${name} còn ${rem === null ? '—' : fmtPct(rem)}`}>
+      <svg className={`ring lvl-${level(rem)}`} width={60} height={60} viewBox="0 0 60 60" role="img" aria-label={t('account.ringLeft', { name, left: rem === null ? '—' : fmtPct(rem) })}>
         <circle className="ring-bg" cx={30} cy={30} r={R} fill="none" strokeWidth={5} />
         {rem !== null && <circle className="ring-fg" cx={30} cy={30} r={R} fill="none" strokeWidth={5} strokeLinecap="round"
           strokeDasharray={`${C * rem} ${C}`} transform="rotate(-90 30 30)" />}
@@ -71,13 +71,13 @@ function Ring({ name, w, now }: { name: string; w: UsageWindow | null; now: numb
       <em className="ring-reset">
         {w
           ? <><span>reset {fmtReset(w.resetsAt, now)}</span><span>{fmtLeft(w.resetsAt, now) || ' '}</span></>
-          : <><span>chưa có</span><span>dữ liệu</span></>}
+          : <><span>{t('account.noDataA')}</span><span>{t('account.noDataB')}</span></>}
       </em>
     </div>
   );
 }
 
-const limitedText = (a: AccountDTO, now: number) => `⛔ Hết limit · mở lại ${fmtResetFull(a.limitedUntil!, now)}`;
+const limitedText = (a: AccountDTO, now: number) => t('account.limitedChip', { time: fmtResetFull(a.limitedUntil!, now) });
 /** Expired and not awaiting the turn that confirms a re-login (daemon: usability). */
 const blocked = (a: AccountDTO) => a.authExpired && !awaitsReloginConfirm(a);
 
@@ -94,16 +94,16 @@ function Acct({ a, active, now, onSwitch }: { a: AccountDTO; active: boolean; no
         {active
           ? <>
               <span className="acct-tag">ACTIVE</span>
-              <button type="button" className="icon-btn sm" aria-label="Cập nhật usage" title="Cập nhật usage"
+              <button type="button" className="icon-btn sm" aria-label={t('account.refreshUsage')} title={t('account.refreshUsage')}
                 onClick={() => Api.refreshUsage(a.id).catch(() => {})}>↻</button>
             </>
           : blocked(a)
-            ? <span className="acct-tag bad">HẾT HẠN</span>
-            : <button type="button" className="btn xs" title={`Chuyển sang ${a.label}`} onClick={onSwitch}>Switch</button>}
+            ? <span className="acct-tag bad">{t('account.expiredTag')}</span>
+            : <button type="button" className="btn xs" title={t('account.switchTo', { label: a.label })} onClick={onSwitch}>Switch</button>}
       </div>
-      {a.authExpired && <div className="acct-msg">Hết hạn đăng nhập{a.loginPending
-        ? <> · <span data-testid="account-card-pending">Đang chờ…</span></>
-        : <> · <button type="button" className="account-relogin acct-relogin" onClick={() => Api.loginAccount(a.id).catch(() => {})}>Đăng nhập lại</button></>}</div>}
+      {a.authExpired && <div className="acct-msg">{t('account.loginExpired2')}{a.loginPending
+        ? <> · <span data-testid="account-card-pending">{t('account.pending')}</span></>
+        : <> · <button type="button" className="account-relogin acct-relogin" onClick={() => Api.loginAccount(a.id).catch(() => {})}>{t('account.relogin')}</button></>}</div>}
       {a.loginError && !a.loginPending && <div className="acct-msg" data-testid="account-card-login-error" title={a.loginError}>⚠ {a.loginError}</div>}
       {limited
         ? <div className="lim">{limitedText(a, now)}</div>
@@ -145,7 +145,7 @@ export function AccountDock({ accounts, settings, now: nowProp, currentId, curre
   return (
     <div className="adock-wrap">
       {cur && (
-        <div className={`adock-cur${current ? ' has-chip' : ''}`} data-testid="dock-current" title={current ? undefined : `Session đang dùng ${VENDOR[cur.vendor].name} · ${cur.label}`}>
+        <div className={`adock-cur${current ? ' has-chip' : ''}`} data-testid="dock-current" title={current ? undefined : t('account.sessionUses', { vendor: VENDOR[cur.vendor].name, label: cur.label })}>
           {current ?? <><VendorMark vendor={cur.vendor} compact /><span className="account-name">{cur.label}</span></>}
           {caretX !== null && <i className="adock-caret" data-testid="dock-caret" aria-hidden style={{ left: caretX }} />}
         </div>
@@ -160,8 +160,8 @@ export function AccountDock({ accounts, settings, now: nowProp, currentId, curre
             data-current={a.id === cur?.id || undefined}
             ref={(el) => { if (el) items.current.set(a.id, el); else items.current.delete(a.id); }}>
           <svg className={`ring mini lvl-${level(rem)}${i === 0 ? ' active' : ''}${a.authExpired ? ' expired' : ''}`}
-            width={32} height={32} viewBox="0 0 32 32" role="img" aria-label={`${a.label} 5h còn ${pct}`}>
-            <title>{`${VENDOR[a.vendor].name} · ${a.label}${i === 0 ? ' (active)' : ''} · 5h còn ${pct}`}</title>
+            width={32} height={32} viewBox="0 0 32 32" role="img" aria-label={t('account.fiveHLeft', { label: a.label, pct })}>
+            <title>{t('account.fiveHTitle', { name: VENDOR[a.vendor].name, label: a.label, active: i === 0 ? ' (active)' : '', pct })}</title>
             <circle className="ring-bg" cx={16} cy={16} r={r} fill="none" strokeWidth={3} />
             {rem !== null && <circle className="ring-fg" cx={16} cy={16} r={r} fill="none" strokeWidth={3} strokeLinecap="round"
               strokeDasharray={`${c * rem} ${c}`} transform="rotate(-90 16 16)" />}

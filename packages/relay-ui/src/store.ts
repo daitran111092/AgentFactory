@@ -10,8 +10,13 @@ export interface UiState {
   projects: RelayProject[]; groups: SessionGroupDTO[];
   /** A live snapshot arrived in this page load (until then the list may come from the phone cache). */
   synced: boolean;
+  /** Replies to createSession, by reqId (`new:*`): the new session id, or the error text. */
+  created: Record<string, string>; createErrors: Record<string, string>;
 }
-const empty = (): UiState => ({ sessions: [], interactions: [], messages: {}, bridgeOnline: false, lastSeq: 0, hasMore: {}, historyTick: {}, projects: [], groups: [], synced: false });
+const empty = (): UiState => ({ sessions: [], interactions: [], messages: {}, bridgeOnline: false, lastSeq: 0, hasMore: {}, historyTick: {}, projects: [], groups: [], synced: false, created: {}, createErrors: {} });
+
+/** The session the Mac created for our createSession request, once its reply arrived (other phones' replies are ignored). */
+export const createdSessionFor = (st: UiState, reqId: string): string | undefined => st.created[reqId];
 
 export function createStore() {
   let state = empty();
@@ -31,6 +36,7 @@ export function createStore() {
     }
     if (e.t === 'session.removed') return { ...st, lastSeq, sessions: st.sessions.filter(s => s.id !== e.sessionId) };
     if (e.t === 'interaction.raised') { const rest = st.interactions.filter(i => i.id !== e.interaction.id); return { ...st, lastSeq, interactions: [...rest, e.interaction] }; }
+    if (e.t === 'groups.updated') return { ...st, lastSeq, groups: [...st.groups.filter((g) => g.projectId !== e.projectId), ...e.groups] };
     if (e.t === 'interaction.resolved') return { ...st, lastSeq, interactions: st.interactions.filter(i => i.id !== e.interaction.id) };
     return { ...st, lastSeq };
   }
@@ -64,6 +70,8 @@ export function createStore() {
         const next = msg.beforeSeq === undefined ? msg.events : [...msg.events.filter((e) => !have.has(e.seq)), ...cur];
         set({ ...state, messages: { ...state.messages, [msg.sessionId]: next }, hasMore: { ...state.hasMore, [msg.sessionId]: !!msg.hasMore }, historyTick: tick });
       }
+      else if (msg.t === 'created') set({ ...state, created: { ...state.created, [msg.reqId]: msg.sessionId } });
+      else if (msg.t === 'error' && msg.reqId?.startsWith('new:')) set({ ...state, createErrors: { ...state.createErrors, [msg.reqId]: msg.message } });
       else if (msg.t === 'error' && msg.reqId) {
         // History reqIds are "<sessionId>" or "<sessionId>:<beforeSeq>": an error ends that session's pending page.
         const sid = msg.reqId.split(':')[0]!;

@@ -68,7 +68,7 @@ describe('ChatView · pin messages', () => {
   it('shows a pinned message as pinned and unpins it on click', () => {
     mount([pin(3, { role: 'user', text: 'Làm task 1' })]);
     const msg = screen.getByText('Làm task 1', { selector: '.bubble' }).closest('.msg') as HTMLElement;
-    const btn = within(msg).getByRole('button', { name: 'Bỏ pin' });
+    const btn = within(msg).getByRole('button', { name: 'Unpin' });
     expect(btn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(btn);
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/pins/3', expect.objectContaining({ method: 'DELETE' }));
@@ -88,22 +88,22 @@ describe('ChatView · pin messages', () => {
     expect(screen.getByTestId('task-list')).toBeInTheDocument();
   });
 
-  it('"Đi tới" expands the collapsed turn and scrolls to the message', async () => {
+  it('"Go to" expands the collapsed turn and scrolls to the message', async () => {
     mountWithColumn([pin(2, { text: 'Danh sách task' })]);
     expect(document.querySelector('[data-seq="2"]')).toBeNull(); // first turn is collapsed
     openPinned();
-    fireEvent.click(within(screen.getByTestId('pins-panel')).getByRole('button', { name: 'Đi tới' }));
+    fireEvent.click(within(screen.getByTestId('pins-panel')).getByRole('button', { name: 'Go to' }));
     await waitFor(() => expect(document.querySelector('[data-seq="2"]')).toHaveClass('pin-flash'));
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
-  it('disables "Đi tới" when the message is no longer in the chat, and unpins from the panel', () => {
+  it('disables "Go to" when the message is no longer in the chat, and unpins from the panel', () => {
     mountWithColumn([pin(99, { text: 'Tin cũ đã prune' })]);
     openPinned();
     const panel = within(screen.getByTestId('pins-panel'));
     expect(panel.getByText('Tin cũ đã prune')).toBeInTheDocument();
-    expect(panel.getByRole('button', { name: 'Đi tới' })).toBeDisabled();
-    fireEvent.click(panel.getByRole('button', { name: 'Bỏ pin' }));
+    expect(panel.getByRole('button', { name: 'Go to' })).toBeDisabled();
+    fireEvent.click(panel.getByRole('button', { name: 'Unpin' }));
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/pins/99', expect.objectContaining({ method: 'DELETE' }));
   });
 
@@ -111,7 +111,7 @@ describe('ChatView · pin messages', () => {
     const { unmount } = mountWithColumn();
     expect(screen.getByTestId('rc-tab-pins')).toHaveTextContent(/^Pinned$/);
     openPinned();
-    expect(screen.getByTestId('pins-panel')).toHaveTextContent('Chưa pin');
+    expect(screen.getByTestId('pins-panel')).toHaveTextContent('Nothing pinned');
     unmount();
     mountWithColumn();
     expect(screen.getByTestId('rc-tab-pins')).toHaveAttribute('aria-selected', 'true');

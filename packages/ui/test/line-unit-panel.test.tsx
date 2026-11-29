@@ -34,7 +34,7 @@ describe('LineUnitPanel · PRs (spec ci-status §5)', () => {
       P(64, 'success', { since: '2026-10-01T08:10:30Z', finishedAt: '2026-10-01T08:15:11Z', buildUrl: 'http://jenkins/job/x/79/display/redirect' }),
       P(65, 'failure', { since: '2026-10-01T08:10:00Z', finishedAt: '2026-10-01T08:12:10Z', desc: 'This commit has test failures', buildUrl: 'http://jenkins/job/x/80/' }),
     ]));
-    expect(screen.getByTestId('wf-pr-63')).toHaveTextContent('PR #63 ↗ ○ chờ merge vào release/staging');
+    expect(screen.getByTestId('wf-pr-63')).toHaveTextContent('PR #63 ↗ ○ awaiting merge into release/staging');
     expect(screen.getByTestId('wf-pr-64')).toHaveTextContent('PR #64 ↗ ✓ CI (4m 41s) #79 ↗');
     expect(screen.getByTestId('wf-pr-65')).toHaveTextContent('✗ CI (2m 10s) "This commit has test failures" #80 ↗');
     expect(screen.getByTestId('wf-pr-link-64')).toHaveAttribute('href', 'https://github.com/acme/x/pull/64');

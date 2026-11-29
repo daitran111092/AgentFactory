@@ -1,4 +1,4 @@
-import type { AppEvent, BridgeSync, BridgeToRelay, RelayCmd, RelayToBridge } from '@af/shared';
+import type { AppEvent, BridgeSync, CompanionState, BridgeToRelay, RelayCmd, RelayToBridge } from '@af/shared';
 import { redactForRelay } from '@af/shared';
 import type { EventBus } from '../events/bus.ts';
 import type { RelayClientConfig } from './config.ts';
@@ -18,6 +18,8 @@ interface Deps {
   onCmd: (cmd: RelayCmd) => void;
   /** Full state sent after hello on every connect, so a restarted relay knows every live session. */
   sync?: () => BridgeSync;
+  /** Companion state changes (Ignition Companion): each change is sent as a `companion` frame while connected. */
+  companion?: { subscribe(fn: (s: CompanionState) => void): () => void };
   now?: () => number;
   schedule?: (fn: () => void, ms: number) => unknown;
 }
@@ -25,6 +27,7 @@ interface Deps {
 export class BridgeClient {
   private sock: RelaySocket | null = null;
   private off: (() => void) | null = null;
+  private offCompanion: (() => void) | null = null;
   private lastAcked = 0;
   private attempt = 0;
   private stopped = false;
@@ -40,7 +43,7 @@ export class BridgeClient {
   stop(): void {
     this.stopped = true;
     if (this.timer) { clearTimeout(this.timer as ReturnType<typeof setTimeout>); this.timer = null; }
-    this.off?.(); this.off = null; this.sock?.close(); this.sock = null;
+    this.off?.(); this.off = null; this.offCompanion?.(); this.offCompanion = null; this.sock?.close(); this.sock = null;
   }
 
   backoffMs(attempt: number): number {
@@ -49,7 +52,7 @@ export class BridgeClient {
   }
 
   /** Send a frame on the live socket; no-op when not connected. */
-  sendToRelay(m: BridgeToRelay | { t: 'error'; message: string }): void { this.sock?.send(JSON.stringify(m)); }
+  sendToRelay(m: BridgeToRelay): void { this.sock?.send(JSON.stringify(m)); }
 
   private sendSync(sock: RelaySocket): void {
     if (!this.d.sync) return;
@@ -91,6 +94,8 @@ export class BridgeClient {
           for (const ev of this.d.bus.since(this.lastAcked)) this.push(ev);
           this.off?.();
           this.off = this.d.bus.subscribe((ev) => this.push(ev));
+          this.offCompanion?.();
+          this.offCompanion = this.d.companion?.subscribe((state) => this.sendToRelay({ t: 'companion', state })) ?? null;
         } catch (err) { console.error('[bridge] onOpen failed', err); }
       });
       sock.onMessage((raw) => {
@@ -102,7 +107,7 @@ export class BridgeClient {
       });
       sock.onClose(() => {
         if (this.sock !== sock) return;
-        this.off?.(); this.off = null; this.sock = null;
+        this.off?.(); this.off = null; this.offCompanion?.(); this.offCompanion = null; this.sock = null;
         if (this.stopped) return;
         this.timer = this.schedule(() => this.open(), this.backoffMs(this.attempt++));
       });

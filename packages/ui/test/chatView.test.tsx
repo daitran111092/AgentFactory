@@ -7,7 +7,7 @@ vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSess
 
 import { store } from '../src/state/store.ts';
 import { initialState } from '../src/state/reduce.ts';
-import { ChatView } from '../src/components/ChatView.tsx';
+import { ChatView, looksUninstalledOrLoggedOut } from '../src/components/ChatView.tsx';
 import { question, session, uiState } from './helpers/world.ts';
 import type { ChatItem } from '../src/state/reduce.ts';
 import { clearDraftsForTest } from '../src/state/draft.ts';
@@ -92,7 +92,7 @@ describe('ChatView · turn interrupted by a daemon restart', () => {
 
     const box = screen.getByTestId('interrupted-box');
     expect(box).toHaveTextContent('Lượt trả lời bị ngắt vì daemon khởi động lại');
-    await act(async () => { screen.getByRole('button', { name: 'Gửi lại' }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Resend' }).click(); });
     const sent = fetchMock.mock.calls.find(([url]) => url.includes('/api/sessions/s1/messages'));
     expect(sent).toBeDefined();
     expect(JSON.parse(String(sent![1]?.body))).toEqual({ text: 'Câu hỏi bị mất' });
@@ -115,7 +115,7 @@ describe('ChatView · reuse an old prompt in the composer', () => {
   it('puts a transcript prompt into the composer without toggling its turn', () => {
     store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items } }));
     render(<ChatView sessionId="s1" />);
-    act(() => { screen.getByRole('button', { name: 'Đưa vào khung chat' }).click(); });
+    act(() => { screen.getByRole('button', { name: 'Put in input' }).click(); });
     expect(input().value).toBe('Prompt cũ\nhai dòng');
     expect(screen.getByText('Trả lời 1')).toBeInTheDocument(); // turn stayed expanded
   });
@@ -124,7 +124,7 @@ describe('ChatView · reuse an old prompt in the composer', () => {
     store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items } }));
     render(<ChatView sessionId="s1" />);
     fireEvent.change(input(), { target: { value: 'nháp' } });
-    act(() => { screen.getByRole('button', { name: 'Đưa vào khung chat' }).click(); });
+    act(() => { screen.getByRole('button', { name: 'Put in input' }).click(); });
     expect(input().value).toBe('nháp\n\nPrompt cũ\nhai dòng');
   });
 
@@ -133,7 +133,7 @@ describe('ChatView · reuse an old prompt in the composer', () => {
     store.set(() => ({ ...uiState({ sessions: [session('s1', { state: 'suspended', lastError: 'bị ngắt' })] }), items: { s1: lost } }));
     render(<ChatView sessionId="s1" />);
     const box = screen.getByTestId('interrupted-box');
-    act(() => { within(box).getByRole('button', { name: 'Đưa vào khung chat' }).click(); });
+    act(() => { within(box).getByRole('button', { name: 'Put in input' }).click(); });
     expect(input().value).toBe('Câu hỏi bị mất');
   });
 
@@ -202,12 +202,12 @@ describe('ChatView · /clear divider', () => {
     const items: ChatItem[] = [
       { kind: 'user', seq: 1, text: 'Câu hỏi cũ', imageCount: 0 },
       { kind: 'assistant', seq: 2, agentRef: 'main', text: 'Trả lời cũ' },
-      { kind: 'divider', seq: 3, text: '— context đã xoá —' },
+      { kind: 'divider', seq: 3, text: '— context cleared —' },
     ];
     store.set(() => ({ ...uiState({ sessions: [session('s1')] }), items: { s1: items } }));
     render(<ChatView sessionId="s1" />);
     const divider = screen.getByTestId('chat-divider');
-    expect(divider).toHaveTextContent('— context đã xoá —');
+    expect(divider).toHaveTextContent('— context cleared —');
     const old = screen.getByText('Câu hỏi cũ');
     expect(old.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('Trả lời cũ')).toBeInTheDocument();
@@ -220,5 +220,16 @@ describe('ChatView · context meter', () => {
     render(<ChatView sessionId="s1" />);
     expect(within(screen.getByTestId('hud-bar')).getByTestId('hud-ctx')).toHaveTextContent('CTX 31%');
     expect(document.querySelector('.chat-head [data-testid="ctx-meter"]')).toBeNull();
+  });
+});
+
+describe('ChatView · not installed / not logged in hint', () => {
+  it('fires for the CLI failures, not for the daemon\'s own account errors', () => {
+    expect(looksUninstalledOrLoggedOut('spawn claude ENOENT')).toBe(true);
+    expect(looksUninstalledOrLoggedOut('Not logged in · Please run /login')).toBe(true);
+    expect(looksUninstalledOrLoggedOut('Account is not logged in')).toBe(false);
+    expect(looksUninstalledOrLoggedOut('Account login has expired')).toBe(false);
+    expect(looksUninstalledOrLoggedOut('Login not completed')).toBe(false);
+    expect(looksUninstalledOrLoggedOut(null)).toBe(false);
   });
 });

@@ -104,7 +104,7 @@ describe('buildLineScene', () => {
     expect(n['unit:rocket:q'].x).toBeGreaterThan(LX.finish);
     expect(n['machine:ln-implement'].sublabel).toBe('Task 2 · Two · 2m 30s');
     expect(n['machine:ln-cut'].label).toBe('✂ SPLITTER');
-    expect(n['machine:ln-assemble']).toMatchObject({ label: '🔧 ASSEMBLER', sublabel: '1 plan đang lắp ráp' });
+    expect(n['machine:ln-assemble']).toMatchObject({ label: '🔧 ASSEMBLER', sublabel: '1 plans assembling' });
     expect(n['machine:ln-brainstorm']).toMatchObject({ badge: 2, tone: 'ask' }); // yellow = needs you wins over running
     expect(Object.keys(n).some((k) => k.startsWith('agent:worker-sub'))).toBe(false); // subagents aren't drawn
     expect(n['unit:task:p#2'].select).toEqual({ kind: 'unit', sessionId: 's1', id: 'task:p#2' });
@@ -116,7 +116,7 @@ describe('buildLineScene', () => {
     const tasks = Array.from({ length: 9 }, (_, i) => U(`task:p#${i + 1}`, 'task', 'queued', 'waiting', { parentId: 'plan:p' }));
     const q = buildLineScene(L(tasks), NOW).nodes.filter((x) => x.kind === 'unit');
     expect(q.map((x) => x.tag)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', '+4']);
-    expect(byId(buildLineScene(L(tasks), NOW))['machine:ln-assemble'].sublabel).toBe('rảnh');
+    expect(byId(buildLineScene(L(tasks), NOW))['machine:ln-assemble'].sublabel).toBe('idle');
     const rockets = Array.from({ length: 8 }, (_, i) => U(`rocket:${i}`, 'rocket', 'delivered', 'done', { outcome: 'merged' }));
     const d = byId(buildLineScene(L(rockets), NOW));
     expect(d['unit:rocket:6'].y).toBeGreaterThan(d['unit:rocket:0'].y);
@@ -204,13 +204,13 @@ describe('source units', () => {
       U('task:/r/docs/plans/a.md#3', 'task', 'implement', 'active', { title: 'Three', since: '2026-09-30T10:03:00Z' }),
       U('task:/r/docs/plans/a.md#5', 'task', 'implement', 'active', { title: 'Five', since: '2026-09-30T10:00:00Z' }),
     ]), NOW));
-    expect(plan['machine:ln-implement'].sublabel).toBe('Task 3, 5 · 2 song song · 5m 0s');
+    expect(plan['machine:ln-implement'].sublabel).toBe('Task 3, 5 · 2 in parallel · 5m 0s');
     // Review Focus 5: reported-line ids have no plan number — the reported id, never "Task null".
     const rep = byId(buildLineScene(L([
       U('task:W1:G2', 'task', 'implement', 'active', { title: 'Configure a metric (342-350)' }),
       U('task:W1:G4', 'task', 'implement', 'active', { title: 'Publish/versions/lifecycle (364-376)' }),
     ]), NOW));
-    expect(rep['machine:ln-implement'].sublabel).toBe('G2, G4 · 2 song song');
+    expect(rep['machine:ln-implement'].sublabel).toBe('G2, G4 · 2 in parallel');
     const one = byId(buildLineScene(L([U('task:/r/docs/plans/a.md#3', 'task', 'implement', 'active', { title: 'Three' })]), NOW));
     expect(one['machine:ln-implement'].sublabel).toBe('Task 3 · Three');            // one: unchanged
   });
@@ -245,10 +245,10 @@ describe('awaiting your approval (👋)', () => {
   const awaiting = { station: 'brainstorm' as const, unitId: 'idea:1', since: '2026-09-30T10:00:00Z', text: 'Bạn thấy thiết kế này ổn chưa?' };
   const main = { ref: 'main', role: 'Orchestration', description: 'Chờ bạn duyệt', station: 'brainstorm' as const, active: false };
   const l = L([U('idea:1', 'idea', 'brainstorm', 'waiting')], { workers: [main], awaiting });
-  it('the machine at that station gets the 👋 badge (its own tone, not ❓), sublabel "chờ duyệt"; the unit a 👋 marker', () => {
+  it('the machine at that station gets the 👋 badge (its own tone, not ❓), sublabel "awaiting approval"; the unit a 👋 marker', () => {
     const s = buildLineScene(l, NOW);
     const n = byId(s);
-    expect(n['machine:ln-brainstorm']).toMatchObject({ tone: 'wait', sublabel: 'chờ duyệt', wait: awaiting.text, badge: 0 });
+    expect(n['machine:ln-brainstorm']).toMatchObject({ tone: 'wait', sublabel: 'awaiting approval', wait: awaiting.text, badge: 0 });
     expect(n['machine:ln-plan'].wait).toBeUndefined();
     expect(n['unit:idea:1'].wait).toBe(awaiting.text);
     expect(n['agent:worker-main']).toMatchObject({ tone: 'wait', sublabel: 'Chờ bạn duyệt' });
@@ -258,7 +258,7 @@ describe('awaiting your approval (👋)', () => {
   });
   it('without awaiting nothing changes', () => {
     const n = byId(buildLineScene(L([U('idea:1', 'idea', 'brainstorm', 'waiting')]), NOW));
-    expect(n['machine:ln-brainstorm']).toMatchObject({ tone: 'idle', sublabel: 'rảnh' });
+    expect(n['machine:ln-brainstorm']).toMatchObject({ tone: 'idle', sublabel: 'idle' });
     expect(n['machine:ln-brainstorm'].wait).toBeUndefined();
   });
   it('no unit (chat session, all done): the machine at the coordinator\'s station carries the 👋 alone', () => {
@@ -266,7 +266,7 @@ describe('awaiting your approval (👋)', () => {
     expect(n['machine:ln-implement']).toMatchObject({ tone: 'wait', wait: 'Chạy release không?' });
     expect(Object.values(n).filter((x) => x.wait)).toHaveLength(1);
   });
-  it('sidebar chip: "duyệt" (the row\'s waving 👋 is by the title)', () => {
-    expect(lineChip(l)).toEqual({ text: 'duyệt', tone: 'wait' });
+  it('sidebar chip: "approve" (the row\'s waving 👋 is by the title)', () => {
+    expect(lineChip(l)).toEqual({ text: 'approve', tone: 'wait' });
   });
 });

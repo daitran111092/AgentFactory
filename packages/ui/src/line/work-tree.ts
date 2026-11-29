@@ -1,3 +1,4 @@
+import { t as tr } from '@af/shared';
 import type { LineStation, LineUnit, SessionLineDTO } from '@af/shared';
 import { rootColor } from './line-scene.ts';
 
@@ -10,11 +11,11 @@ export interface TreeNode {
   unit: LineUnit;
   color: string;
   steps: TreeStep[];
-  /** Label of the furthest current step ('chờ' when nothing started; all done: last step, 'xong' for a task). */
+  /** Label of the furthest current step ('waiting' when nothing started; all done: last step, 'done' for a task). */
   current: string;
   /** Root: the tasks listed under its Implement step. Task: none. */
   children: TreeNode[];
-  /** The branch waits for your approval (👋): the asking sentence; `current` then reads "👋 chờ duyệt". */
+  /** The branch waits for your approval (👋): the asking sentence; `current` then reads "👋 awaiting approval". */
   wait?: string;
 }
 
@@ -47,7 +48,7 @@ function withStatus(keys: StepKey[], current: Set<StepKey>, allDone: boolean, ow
     station: k, label: LABEL[k],
     status: allDone ? 'done' : own.get(k) ?? (current.has(k) ? 'current' : rank(k) < far ? 'done' : 'todo'),
   }));
-  const label = allDone ? LABEL[keys.at(-1)!] : far >= 0 ? LABEL[ORDER[far]] : 'chờ';
+  const label = allDone ? LABEL[keys.at(-1)!] : far >= 0 ? LABEL[ORDER[far]] : tr('worktree.waiting');
   return { steps, current: label };
 }
 
@@ -57,7 +58,7 @@ function taskNode(t: LineUnit, inPlan: boolean): TreeNode {
   if (inPlan) keys.push('assemble');
   const at = t.state === 'done' || t.station === 'queued' ? null : placeIn(keys, STEP_OF[t.station]);
   const st = withStatus(keys, new Set(at ? [at] : []), t.state === 'done');
-  return { unit: t, color: rootColor(t.rootId), children: [], ...st, current: t.state === 'done' ? 'xong' : st.current };
+  return { unit: t, color: rootColor(t.rootId), children: [], ...st, current: t.state === 'done' ? tr('worktree.done') : st.current };
 }
 
 /**
@@ -114,7 +115,7 @@ export function buildWorkTree(line: SessionLineDTO): TreeNode[] {
     const at = aw ? placeIn(shown, STEP_OF[aw.station]) : null;
     if (!aw || !at) return { unit: root, color: rootColor(root.rootId), ...st, children };
     return {
-      unit: root, color: rootColor(root.rootId), children, wait: aw.text, current: '👋 chờ duyệt',
+      unit: root, color: rootColor(root.rootId), children, wait: aw.text, current: tr('worktree.awaiting'),
       steps: st.steps.map((s) => (s.station === at ? { ...s, status: 'current' as const, wait: true } : s)),
     };
   });

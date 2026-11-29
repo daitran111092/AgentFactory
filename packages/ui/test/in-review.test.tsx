@@ -27,7 +27,7 @@ describe('In Review (green 🔍 instead of the dot)', () => {
   it('a parked In Review session shows the magnifier; running / waiting / error keep their dot', () => {
     const { rerender } = render(row({ state: 'idle', needsReview: true, inReview: true }));
     expect(dot()).toHaveClass('in-review');
-    expect(dot()).toHaveAttribute('aria-label', 'In Review · chờ verify');
+    expect(dot()).toHaveAttribute('aria-label', 'In Review · awaiting verify');
     expect(dot().querySelector('svg[data-icon="search"]')).not.toBeNull();
     rerender(row({ state: 'suspended', needsReview: false, inReview: true }));
     expect(dot()).toHaveClass('in-review');

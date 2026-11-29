@@ -14,7 +14,7 @@ test('Codex session: approve a command, see result and answer, send a second tur
   await page.getByTestId('project-root').fill(process.env.E2E_CODEX_PROJECT!);
   await page.getByRole('radio', { name: 'Codex' }).click();
   await page.getByTestId('composer-input').fill('codex e2e');
-  await page.getByRole('button', { name: 'Bắt đầu' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByTestId('chat-title')).toContainText('codex e2e');
   const card = page.getByTestId('chat-pending').getByTestId('inbox-card');
   await expect(card).toContainText('ls');

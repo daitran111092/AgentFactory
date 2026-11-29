@@ -1,12 +1,12 @@
-import type { UsageWindow, Vendor } from '@af/shared';
+import { t, type UsageWindow, type Vendor } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
 
 export const DEFAULT_ACCOUNT_ID = 'default';
-export const DEFAULT_ACCOUNT_LABEL = 'Mặc định (~/.claude)';
+export const DEFAULT_ACCOUNT_LABEL = t('account.defaultLabel');
 /** The Codex CLI's own login (~/.codex); only present when a codex binary was found. */
 export const CODEX_DEFAULT_ID = 'codex-default';
-export const CODEX_DEFAULT_LABEL = 'Mặc định (~/.codex)';
+export const CODEX_DEFAULT_LABEL = t('account.codexDefaultLabel');
 
 export interface AccountRow {
   id: string; vendor: Vendor; label: string; configDir: string | null; email: string | null; plan: string | null;

@@ -33,14 +33,29 @@ describe('InteractionCard', () => {
   });
   it('spawn: one compact line, no buttons (approve on the computer)', () => {
     const { container } = render(<InteractionCard interaction={{ ...base, kind: 'spawn', payload: { kind: 'spawn', projectId: 'p', projectName: 'kdrive', title: 'Fix KDrive', prompt: 'x', permissionMode: 'default' } }} onAnswer={vi.fn()} />);
-    expect(screen.getByText('Duyệt trên máy tính: tạo session Fix KDrive')).toBeInTheDocument();
+    expect(screen.getByText('Approve on desktop: create session Fix KDrive')).toBeInTheDocument();
     expect(container.querySelector('button')).toBeNull();
   });
 
   it('spawn_batch: read-only line, no buttons', () => {
     const row = { projectId: 'p', projectName: 'k', title: 't', prompt: 'x', items: [], vendor: 'claude', permissionMode: 'default' };
     const { container } = render(<InteractionCard interaction={{ ...base, kind: 'spawn_batch', payload: { kind: 'spawn_batch', rows: [row, row, row] } }} onAnswer={vi.fn()} />);
-    expect(screen.getByText('Duyệt trên máy tính: chia 3 session')).toBeInTheDocument();
+    expect(screen.getByText('Approve on desktop: split into 3 sessions')).toBeInTheDocument();
     expect(container.querySelector('button')).toBeNull();
+  });
+
+  describe('disabled until synced', () => {
+    const perm = { ...base, kind: 'permission', payload: { kind: 'permission', toolName: 'Bash', input: {}, toolUseId: null } };
+    const q = { ...base, kind: 'question', payload: { kind: 'question', input: {}, toolUseId: null, questions: [{ question: 'Which?', options: [{ label: 'A' }] }] } };
+    const gate = { ...base, kind: 'gate', payload: { kind: 'gate', text: 'Go?', options: ['ok'] } };
+    it.each([['permission', perm], ['question', q], ['gate', gate]])('%s: buttons disabled, no answer sent, syncing label shown', (_k, inter) => {
+      const onAnswer = vi.fn();
+      const { container } = render(<InteractionCard interaction={inter as any} onAnswer={onAnswer} disabled />);
+      const buttons = [...container.querySelectorAll('button')];
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const b of buttons) { expect(b).toBeDisabled(); fireEvent.click(b); }
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByText('Syncing…')).toBeInTheDocument();
+    });
   });
 });

@@ -483,7 +483,7 @@ describe('titleFrom', () => {
   it('uses the first line, max 60 chars', () => {
     expect(titleFrom('  hello\nworld')).toBe('hello');
     expect(titleFrom('x'.repeat(80))).toBe('x'.repeat(59) + '…');
-    expect(titleFrom('   ')).toBe('Session mới');
+    expect(titleFrom('   ')).toBe('New session');
   });
 });
 
@@ -581,7 +581,7 @@ describe('SessionManager.clear', () => {
 
   it('refuses while running / busy (409) and 404 for an unknown session', async () => {
     const s = mgr.create({ projectId, prompt: { text: 'a' } });
-    await expect(mgr.clear(s.id)).rejects.toMatchObject({ status: 409, message: 'Đang chạy — chờ xong rồi /clear' });
+    await expect(mgr.clear(s.id)).rejects.toMatchObject({ status: 409, message: 'Running — wait until it finishes, then /clear' });
     finish(s.id);
     await tick();
     const busy = vi.spyOn(mgr, 'isBusy').mockReturnValue(true); // e.g. a background subagent

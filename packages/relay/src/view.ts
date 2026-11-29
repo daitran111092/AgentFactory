@@ -1,4 +1,4 @@
-import type { AppEvent, BridgeSync, Interaction, RelayProject, SessionDTO, SessionGroupDTO } from '@af/shared';
+import type { AppEvent, BridgeSync, CompanionState, Interaction, RelayProject, SessionDTO, SessionGroupDTO } from '@af/shared';
 
 export const MESSAGE_BUFFER = 50;
 
@@ -10,8 +10,13 @@ export class RelayView {
   private projects: RelayProject[] = [];
   private groups: SessionGroupDTO[] = [];
   private synced = false;
+  /** The daemon's companion state (Ignition Mobile); null until a bridge sends one. */
+  companion: CompanionState | null = null;
 
   get lastSeq(): number { return this._lastSeq; }
+  get isSynced(): boolean { return this.synced; }
+
+  setCompanion(state: CompanionState): void { this.companion = state; }
 
   /** Apply one redacted event. Returns false (no-op) if seq <= lastSeq. */
   apply(ev: AppEvent): boolean {
@@ -25,6 +30,7 @@ export class RelayView {
       case 'message.assistant': this.push(ev.sessionId, ev); break;
       case 'interaction.raised': this.interactions.set(ev.interaction.id, ev.interaction); break;
       case 'interaction.resolved': this.interactions.delete(ev.interaction.id); break;
+      case 'groups.updated': this.groups = [...this.groups.filter((g) => g.projectId !== ev.projectId), ...ev.groups]; break;
       // session.reviewed / turn.finished: no view mutation, just advances lastSeq & relays live.
     }
     return true;
@@ -43,6 +49,7 @@ export class RelayView {
     this.interactions = new Map(sync.interactions.map((x) => [x.id, x]));
     this.projects = sync.projects;
     this.groups = sync.groups;
+    this.companion = sync.companion ?? null;
     this.synced = true;
   }
 

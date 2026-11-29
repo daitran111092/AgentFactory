@@ -62,3 +62,10 @@ describe('redactForRelay', () => {
     expect(redactInteraction(g)).toEqual(g);
   });
 });
+
+describe('relay allowlist', () => {
+  it('lets groups.updated through (phone shows new groups)', async () => {
+    const { RELAY_EVENT_TYPES } = await import('@af/shared');
+    expect(RELAY_EVENT_TYPES.has('groups.updated')).toBe(true);
+  });
+});

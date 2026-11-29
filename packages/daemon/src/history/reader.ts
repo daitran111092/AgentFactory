@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import readline from 'node:readline';
-import type { AppEventBody, HistoryEntry } from '@af/shared';
+import { t, type AppEventBody, type HistoryEntry } from '@af/shared';
 import type { Repo } from '../store/repo.ts';
 import { StreamTranslator, isNoiseText, type CliLine } from '../runner/translate.ts';
 import { titleFrom } from '../sessions/manager.ts';
@@ -34,7 +34,7 @@ export async function parseHistoryFile(file: string): Promise<HistoryEntry | nul
     }
   }
   if (!cwd) return null;
-  return { claudeSessionId: sessionId ?? basename(file, '.jsonl'), projectRoot: cwd, title: title || '(không có tiêu đề)',
+  return { claudeSessionId: sessionId ?? basename(file, '.jsonl'), projectRoot: cwd, title: title || t('history.untitled'),
     lastAt: lastAt || new Date(statSync(file).mtimeMs).toISOString(), turns, file };
 }
 
@@ -100,10 +100,10 @@ export function projectSuggestions(repo: Repo): string[] {
 export function buildContinuationPrompt(bodies: AppEventBody[], next: string, maxChars = 8000): string {
   const lines: string[] = [];
   for (const b of bodies) {
-    if (b.t === 'message.user') lines.push(`Người dùng: ${b.text}`);
+    if (b.t === 'message.user') lines.push(`${t('history.userPrefix')} ${b.text}`);
     else if (b.t === 'message.assistant' && b.agentRef === 'main') lines.push(`Claude: ${b.text}`);
   }
   let context = lines.join('\n\n');
   if (context.length > maxChars) context = '…' + context.slice(-maxChars);
-  return `Đây là phần cuối của một cuộc hội thoại trước đó trong dự án này, để bạn nắm ngữ cảnh:\n\n<previous-conversation>\n${context}\n</previous-conversation>\n\nTiếp tục từ đó:\n\n${next}`;
+  return t('history.continuation', { context, next });
 }

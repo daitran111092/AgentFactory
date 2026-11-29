@@ -75,7 +75,7 @@ describe('Sidebar tree', () => {
 
   it('empty tree hint points at the Folder button', () => {
     render(<Sidebar state={state({})} dispatch={() => {}} />);
-    expect(screen.getByText(/Chưa có session\. Bấm '\+ Thư mục'/)).toBeInTheDocument();
+    expect(screen.getByText(/No sessions yet\. Click '\+ Folder'/)).toBeInTheDocument();
   });
 
   it('renders projects; an aidlc project with slices shows no Zone/SLICE chrome', () => {
@@ -135,7 +135,7 @@ describe('Sidebar tree', () => {
     const s = state({ projects: { P: project() } });
     render(<Sidebar state={s} dispatch={dispatch} />);
     fireEvent.contextMenu(screen.getByText('Playground'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ẩn project' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Hide project' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'hideProject', id: 'P' });
   });
 
@@ -178,7 +178,7 @@ describe('Sidebar tree', () => {
     render(<Sidebar state={s} dispatch={dispatch} />);
     openTop('Playground');
     fireEvent.contextMenu(screen.getByText('kill me'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete session' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'deleteSession', id: 's1' });
   });
 
@@ -193,7 +193,7 @@ describe('Sidebar · git branch', () => {
     render(<Sidebar state={state({ projects: { P: project({ branch: 'feat/git-branch' }) } })} dispatch={() => {}} />);
     const chip = screen.getByTestId('project-branch');
     expect(chip).toHaveTextContent('feat/git-branch');
-    expect(chip).toHaveAttribute('title', 'Nhánh Git: feat/git-branch');
+    expect(chip).toHaveAttribute('title', 'Git branch: feat/git-branch');
   });
 
   it('shows no branch chip for a non-git project or before the daemon has read it', () => {
@@ -319,10 +319,10 @@ describe('Sidebar · permission mode icon', () => {
     expect(icon('manual')).toBeNull();
     // acceptEdits → ✎
     expect(icon('edits')?.textContent).toBe('✎');
-    expect(icon('edits')?.getAttribute('title')).toBe('tự sửa file');
+    expect(icon('edits')?.getAttribute('title')).toBe('auto-edit');
     // plan → 📋
     expect(icon('planning')?.textContent).toBe('📋');
-    expect(icon('planning')?.getAttribute('title')).toBe('kế hoạch');
+    expect(icon('planning')?.getAttribute('title')).toBe('plan');
     // auto is not mapped → no icon
     expect(icon('autopilot')).toBeNull();
     // bypassPermissions → no icon
@@ -338,11 +338,11 @@ describe('Sidebar · permission mode icon', () => {
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
     const row = screen.getByText('my-session').closest('[data-testid="session-item"]') as HTMLElement;
-    // STATE_LABEL for 'running' is 'Đang chạy' — must NOT appear in the row
-    expect(within(row).queryByText('Đang chạy')).toBeNull();
+    // STATE_LABEL for 'running' is 'Running' — must NOT appear in the row
+    expect(within(row).queryByText('Running')).toBeNull();
     // State should be conveyed only via aria-label on the dot
     const dot = row.querySelector('.dot');
-    expect(dot?.getAttribute('aria-label')).toBe('Đang chạy');
+    expect(dot?.getAttribute('aria-label')).toBe('Running');
   });
 
   it('bypassPermissions session renders no .mode-icon', () => {
@@ -516,7 +516,7 @@ describe('Sidebar · hubs and members are plain projects', () => {
     fireEvent.click(within(el).getByText('+ Session'));
     expect(dispatch).toHaveBeenCalledWith({ type: 'newSession', projectId: 'O' });
     fireEvent.contextMenu(within(el).getByRole('button', { name: /Web Portal/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ẩn project' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Hide project' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'hideProject', id: 'O' });
   });
 });
@@ -618,12 +618,12 @@ describe('Sidebar · inactive header', () => {
     });
     const { container, rerender } = render(<Sidebar state={s} dispatch={() => {}} />);
     const names = [...container.querySelectorAll('.side-tree > *')].map((e) => e.textContent);
-    expect(names[0]).toBe('Hoạt động');
+    expect(names[0]).toBe('Active');
     expect(names[1]).toContain('Playground');
-    expect(names[2]).toBe('Không hoạt động');
+    expect(names[2]).toBe('Inactive');
     expect(names[3]).toContain('Old');
     rerender(<Sidebar state={state({ projects: { P: project() }, sessions: { s1: session({ id: 's1', updatedAt: recent }) } })} dispatch={() => {}} />);
-    expect(screen.queryByText('Không hoạt động')).toBeNull();
+    expect(screen.queryByText('Inactive')).toBeNull();
   });
 });
 
@@ -637,9 +637,9 @@ describe('Sidebar · time tick', () => {
       sessions: { s1: session({ id: 's1', updatedAt: '2026-10-01T11:00:00Z' }) },
     });
     render(<Sidebar state={s} dispatch={() => {}} />);
-    expect(screen.queryByText('Không hoạt động')).toBeNull();
+    expect(screen.queryByText('Inactive')).toBeNull();
     act(() => { vi.advanceTimersByTime(25 * 3_600_000); });
-    expect(screen.getByText('Không hoạt động')).toBeInTheDocument();
+    expect(screen.getByText('Inactive')).toBeInTheDocument();
   });
 });
 

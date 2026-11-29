@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AccountService } from '../accounts/service.ts';
 import type { UsagePoller } from '../accounts/probe.ts';
 import type { SessionManager } from '../sessions/manager.ts';
+import { t } from '@af/shared';
 import { AppError, bad, obj } from '../util/errors.ts';
 
 type P = { Params: { id: string } };
@@ -20,7 +21,7 @@ export function registerAccountRoutes(app: FastifyInstance, d: { accounts: Accou
   app.post<P>('/api/accounts/:id/refresh-usage', async (req, reply) => {
     must(req.params.id);
     // Spec §4.4: a manual refresh only makes sense for a logged-in account (a probe would just fail).
-    if (!d.accounts.get(req.params.id)!.loggedIn) throw new AppError(409, 'Account chưa đăng nhập');
+    if (!d.accounts.get(req.params.id)!.loggedIn) throw new AppError(409, t('account.notLoggedIn'));
     void d.poller.refresh(req.params.id);
     return reply.code(202).send();
   });

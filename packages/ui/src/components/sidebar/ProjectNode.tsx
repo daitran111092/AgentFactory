@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useState, type DragEvent } from 'react';
 import type { AccountDTO } from '@af/shared';
 import type { GroupItem, ProjectItem } from '../../sidebar/tree.ts';
@@ -45,12 +46,12 @@ function GroupNode({ g, projectId, ctx }: { g: GroupItem; projectId: string; ctx
         <Chevron open={open} size={12} />
         <span className="name">{g.group.name}</span>
         <span className="side-count">{g.sessions.length}</span>
-        {g.running && <i className="dot running" aria-label="Có session đang chạy" />}
+        {g.running && <i className="dot running" aria-label={t('sidebar.hasRunning')} />}
       </button>
       {menu && (
         <PopMenu x={menu.x} y={menu.y} rows={2} testId="group-menu" onClose={() => setMenu(null)}>
-          <button type="button" role="menuitem" onClick={run(() => ctx.onRenameGroup(g.group))}>Đổi tên…</button>
-          <button type="button" role="menuitem" className="danger" onClick={run(() => ctx.onDeleteGroup(g.group))}>Xoá group</button>
+          <button type="button" role="menuitem" onClick={run(() => ctx.onRenameGroup(g.group))}>{t('sidebar.rename')}</button>
+          <button type="button" role="menuitem" className="danger" onClick={run(() => ctx.onDeleteGroup(g.group))}>{t('sidebar.deleteGroup')}</button>
         </PopMenu>
       )}
       {open && <div className="side-group-body">{g.sessions.map((s) => ctx.renderSession(s))}</div>}
@@ -95,7 +96,7 @@ export function ProjectNode({ item, ctx, active = true }: { item: ProjectItem; c
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const run = (fn: () => void) => () => { setMenu(null); fn(); };
   const acc = p.accountId ? ctx.accounts.find((a) => a.id === p.accountId) : undefined;
-  const accLine = `Account: ${acc ? acc.label : p.accountId ? '(đã xoá) → mặc định chung' : 'mặc định chung'}`;
+  const accLine = t('sidebar.accountLine', { name: acc ? acc.label : p.accountId ? t('sidebar.accountDeleted') : t('sidebar.accountShared') });
   return (
     <div className="project-node top-node project" data-testid="sidebar-project">
       <button
@@ -109,26 +110,26 @@ export function ProjectNode({ item, ctx, active = true }: { item: ProjectItem; c
       >
         <Chevron open={open} />
         <span className="name">{item.label}</span>
-        {p.branch && <span className="branch sz-chip" data-testid="project-branch" title={`Nhánh Git: ${p.branch}`}>⎇ {p.branch}</span>}
+        {p.branch && <span className="branch sz-chip" data-testid="project-branch" title={t('sidebar.gitBranch', { branch: p.branch })}>⎇ {p.branch}</span>}
         {item.asking
-          ? <Flag kind="ask" testId="project-attention" label="Có session đang hỏi bạn" clearLabel="Clear all" onClear={() => ctx.onDismiss(item.flagged)} />
-          : item.awaiting && <Flag kind="wave" testId="project-wave" label="Có session chờ bạn trả lời" clearLabel="Clear all" onClear={() => ctx.onDismiss(item.flagged)} />}
+          ? <Flag kind="ask" testId="project-attention" label={t('sidebar.flagAsk')} clearLabel="Clear all" onClear={() => ctx.onDismiss(item.flagged)} />
+          : item.awaiting && <Flag kind="wave" testId="project-wave" label={t('sidebar.flagWave')} clearLabel="Clear all" onClear={() => ctx.onDismiss(item.flagged)} />}
       </button>
       {menu && (
         <PopMenu x={menu.x} y={menu.y} rows={7} testId="project-menu" onClose={() => setMenu(null)}>
-          <div className="side-menu-label">Account mặc định</div>
+          <div className="side-menu-label">{t('sidebar.defaultAccount')}</div>
           <button type="button" role="menuitemradio" aria-checked={!acc} data-testid="menu-account-follow" className={!acc ? 'on' : ''}
-            disabled={!acc} onClick={run(() => ctx.onSetAccount(p.id, null))}>{!acc ? '✓ ' : ''}Theo account mặc định</button>
-          <SubMenu label={acc ? <>Đổi account · {acc.label}</> : 'Đổi account'} rows={ctx.accounts.length + 2} testId="menu-accounts">
+            disabled={!acc} onClick={run(() => ctx.onSetAccount(p.id, null))}>{!acc ? '✓ ' : ''}{t('sidebar.followDefault')}</button>
+          <SubMenu label={acc ? <>{t('sidebar.changeAccountCur', { label: acc.label })}</> : t('sidebar.changeAccount')} rows={ctx.accounts.length + 2} testId="menu-accounts">
             <AccountRows accounts={ctx.accounts} current={acc?.id ?? null} onPick={(id) => { setMenu(null); ctx.onSetAccount(p.id, id); }} />
           </SubMenu>
           <hr />
           {active
             ? <button type="button" role="menuitem" data-testid="menu-inactive" disabled={item.running}
-                title={item.running ? 'Dừng hết session đang chạy trước' : undefined}
-                onClick={run(() => ctx.onSetInactive(p.id, true))}>Chuyển sang Không hoạt động</button>
-            : p.inactiveAt && <button type="button" role="menuitem" data-testid="menu-active" onClick={run(() => ctx.onSetInactive(p.id, false))}>Chuyển về Hoạt động</button>}
-          <button type="button" role="menuitem" className="danger" onClick={run(() => { if (confirm(`Ẩn project ${p.name}?`)) ctx.onHide(p.id); })}>Ẩn project</button>
+                title={item.running ? t('sidebar.stopFirst') : undefined}
+                onClick={run(() => ctx.onSetInactive(p.id, true))}>{t('sidebar.moveInactive')}</button>
+            : p.inactiveAt && <button type="button" role="menuitem" data-testid="menu-active" onClick={run(() => ctx.onSetInactive(p.id, false))}>{t('sidebar.moveActive')}</button>}
+          <button type="button" role="menuitem" className="danger" onClick={run(() => { if (confirm(t('sidebar.hideProjectConfirm', { name: p.name }))) ctx.onHide(p.id); })}>{t('sidebar.hideProject')}</button>
         </PopMenu>
       )}
       {open && (

@@ -87,7 +87,7 @@ test('stop interrupts a long turn', async ({ page }) => {
   await newSession(page, 'long task');
   await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'running');
   await page.getByTestId('stop-button').click();
-  await expect(page.getByText('Lượt bị dừng')).toBeVisible({ timeout: 6000 });
+  await expect(page.getByText('Turn stopped')).toBeVisible({ timeout: 6000 });
   await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'idle');
   await say(page, 'still alive?');
   await expect(page.getByText('echo: still alive?')).toBeVisible();
@@ -98,8 +98,8 @@ test('a crashed session shows the error and can run again', async ({ page }) => 
   await newSession(page, 'boom now');
   await expect(page.getByTestId('chat-head')).toHaveAttribute('data-state', 'error');
   await expect(page.getByText('claude process died')).toBeVisible();
-  await page.getByRole('button', { name: 'Chạy lại' }).click();
-  await expect(page.getByText('echo: Tiếp tục công việc đang dở.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('echo: Continue the unfinished work.')).toBeVisible();
 });
 
 test('subagent work is nested under its spawn', async ({ page }) => {
@@ -118,11 +118,11 @@ test('pasting an image attaches it to the message', async ({ page }) => {
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
     dt.items.add(new File([png], 'dot.png', { type: 'image/png' }));
-    document.getElementById('composer-input')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    document.querySelector('[data-testid="composer-input"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await expect(page.locator('.thumbs img')).toHaveCount(1);
   await say(page, 'look at this');
-  await expect(page.getByText('(kèm 1 ảnh)')).toBeVisible();
+  await expect(page.getByText('(images: 1)')).toBeVisible();
 });
 
 test('closing a session suspends it and the next message resumes it', async ({ page }) => {
@@ -138,7 +138,7 @@ test('closing a session suspends it and the next message resumes it', async ({ p
 
 test('a rotated token shows the reconnect banner and a pasted link reconnects', async ({ page }) => {
   await page.goto('/?token=stale-token');
-  await expect(page.getByTestId('reauth')).toContainText('Daemon đã khởi động lại');
+  await expect(page.getByTestId('reauth')).toContainText('The daemon restarted');
   await page.getByTestId('reauth-input').fill(`Agent Factory ready: http://127.0.0.1:4898/?token=${token()}`);
   await page.getByTestId('reauth-submit').click();
   await expect(page.getByTestId('brand')).toHaveAttribute('data-conn', 'on');

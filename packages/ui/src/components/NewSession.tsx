@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { t } from '@af/shared';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { EffortLevel, PermissionMode, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
 import { store, useStore } from '../state/store.ts';
+import { paneDrafts } from '../state/paneDrafts.ts';
 import { loadNewSessionDefaults, saveNewSessionDefaults, type NewSessionDefaults } from '../state/settings.ts';
 import { Composer, COMPOSER_PLACEHOLDER } from './Composer.tsx';
 import { VendorMark } from './AccountCard.tsx';
@@ -10,13 +12,16 @@ import { EffortOptions, ModeOptions } from './SessionControls.tsx';
 
 export interface NewSessionPreset { root?: string }
 
-export function NewSession({ onCreated, preset }: { onCreated(id: string): void; preset?: NewSessionPreset }) {
+export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { onCreated(id: string): void; preset?: NewSessionPreset; autoFocus?: boolean; draftKey?: string }) {
+  const uid = useId();
+  const rootId = `${uid}-root`, rootsId = `${uid}-roots`, modeId = `${uid}-mode`, effortId = `${uid}-effort`;
+  const saved = useMemo(() => (draftKey ? paneDrafts.get(draftKey) : undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
   const projects = useStore((s) => s.projects);
   // Hidden projects are not offered (M7): hiding is undone from "+ Thư mục" (I5), or explicitly
   // below when the user types a hidden project's folder anyway.
   const list = useMemo(() => Object.values(projects).filter((p) => p.visible).sort((a, b) => a.name.localeCompare(b.name)), [projects]);
   const hiddenByRoot = useMemo(() => new Map(Object.values(projects).filter((p) => !p.visible).map((p) => [p.root, p] as const)), [projects]);
-  const [root, setRoot] = useState(preset?.root ?? list[0]?.root ?? '');
+  const [root, setRoot] = useState(saved?.root ?? preset?.root ?? list[0]?.root ?? '');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   useEffect(() => { Api.suggestions().then(setSuggestions).catch(() => {}); }, []);
   const options = useMemo(
@@ -28,8 +33,10 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
   const accounts = useStore((s) => s.accounts);
   const defaultVendor = useStore((s) => s.settings?.defaultVendor ?? 'claude');
   const hasCodex = useMemo(() => Object.values(accounts).some((a) => a.vendor === 'codex' && a.loggedIn && !a.authExpired && !isLimited(a)), [accounts]);
-  const [picked, setPicked] = useState<Vendor | null>(null);
+  const [picked, setPicked] = useState<Vendor | null>(saved?.vendor ?? null);
   const vendor: Vendor = hasCodex ? picked ?? defaultVendor : 'claude';
+  const [text, setText] = useState(saved?.text ?? '');
+  useEffect(() => { if (draftKey) paneDrafts.set(draftKey, { text, root, vendor: picked ?? undefined }); }, [draftKey, text, root, picked]);
   const hiddenPick = hiddenByRoot.get(root.trim());
   const [settings, setSettings] = useState<NewSessionDefaults>(loadNewSessionDefaults);
   const pick = (patch: Partial<NewSessionDefaults>) => {
@@ -40,14 +47,14 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
 
   return (
     <section className="panel-page">
-      <h1>Session mới</h1>
-      <label htmlFor="project-root">Thư mục dự án</label>
-      <input id="project-root" data-testid="project-root" list="project-roots" value={root} onChange={(e) => setRoot(e.target.value)} placeholder="/Users/…/Projects/tên-dự-án" />
-      <datalist id="project-roots">{options.map((o) => <option key={o} value={o} />)}</datalist>
-      <p className="hint">Gợi ý lấy từ các thư mục bạn từng chạy Claude Code.</p>
+      <h1>{t('session.new')}</h1>
+      <label htmlFor={rootId}>{t('project.folder')}</label>
+      <input id={rootId} data-testid="project-root" list={rootsId} value={root} onChange={(e) => setRoot(e.target.value)} placeholder={t('project.folderPlaceholder')} />
+      <datalist id={rootsId}>{options.map((o) => <option key={o} value={o} />)}</datalist>
+      <p className="hint">{t('project.folderHint')}</p>
       {hiddenPick && (
         <p className="hint warn" data-testid="unhide-note">
-          Project <b>{hiddenPick.name}</b> đang bị ẩn. Bắt đầu session sẽ hiện lại project này trong danh sách.
+          {t('project.hiddenNote', { name: hiddenPick.name })}
         </p>
       )}
       {hasCodex && (
@@ -61,18 +68,18 @@ export function NewSession({ onCreated, preset }: { onCreated(id: string): void;
         </div>
       )}
       {vendor === 'claude' && <div className="new-session-settings">
-        <label htmlFor="new-mode">Chế độ quyền</label>
-        <select id="new-mode" data-testid="new-mode-select" value={settings.permissionMode}
+        <label htmlFor={modeId}>{t('session.permissionMode')}</label>
+        <select id={modeId} data-testid="new-mode-select" value={settings.permissionMode}
           onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
           <ModeOptions />
         </select>
-        <label htmlFor="new-effort">Effort</label>
-        <select id="new-effort" data-testid="new-effort-select" value={settings.effort ?? ''}
+        <label htmlFor={effortId}>Effort</label>
+        <select id={effortId} data-testid="new-effort-select" value={settings.effort ?? ''}
           onChange={(e) => pick({ effort: e.target.value === '' ? null : (e.target.value as EffortLevel) })}>
           <EffortOptions />
         </select>
       </div>}
-      <Composer autoFocus placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel="Bắt đầu" onSubmit={async (input) => {
+      <Composer autoFocus={autoFocus} initialText={saved?.text} onTextChange={draftKey ? setText : undefined} placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel={t('session.start')} onSubmit={async (input) => {
         const p = await Api.addProject(root.trim());
         store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
         const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, ...(vendor === 'claude' ? { permissionMode: settings.permissionMode, effort: settings.effort } : {}) });

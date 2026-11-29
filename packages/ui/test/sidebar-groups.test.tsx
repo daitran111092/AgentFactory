@@ -88,7 +88,7 @@ describe('Sidebar · groups', () => {
     render(<Sidebar state={state()} dispatch={() => {}} />);
     openProject();
     fireEvent.contextMenu(screen.getByText('loose'));
-    fireEvent.click(screen.getByRole('menuitem', { name: '+ Group mới…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '+ New group…' }));
     expect(Api.createGroup).toHaveBeenCalledWith('P', 'New');
     await waitFor(() => expect(Api.patchSession).toHaveBeenLastCalledWith('b', { groupId: 'NEW' }));
   });
@@ -100,10 +100,10 @@ describe('Sidebar · groups', () => {
     openProject();
     const head = within(screen.getByTestId('sidebar-group')).getByRole('button', { name: /Margin/ });
     fireEvent.contextMenu(head);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Đổi tên…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
     expect(Api.renameGroup).toHaveBeenCalledWith('G', 'Bugs');
     fireEvent.contextMenu(head);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá group' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete group' }));
     expect(Api.deleteGroup).toHaveBeenCalledWith('G');
   });
 

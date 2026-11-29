@@ -33,7 +33,7 @@ describe('reducer · session.cleared', () => {
     s = reduce(s, ev(3, { t: 'session.cleared', sessionId: 's1' }));
     s = reduce(s, ev(4, { t: 'turn.finished', sessionId: 's1', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 5, isError: false }));
     expect(s.items.s1.map((i) => i.kind)).toEqual(['user', 'assistant', 'divider']);
-    expect(s.items.s1[2]).toEqual({ kind: 'divider', seq: 3, text: '— context đã xoá —' });
+    expect(s.items.s1[2]).toEqual({ kind: 'divider', seq: 3, text: '— context cleared —' });
   });
 
   it('keeps an error result after a divider (only the empty /clear result is dropped)', () => {
@@ -62,19 +62,19 @@ describe('Composer · /clear command', () => {
   });
 
   it('shows the busy message on 409 and keeps the text', async () => {
-    vi.mocked(Api.clearSession).mockRejectedValue(new ApiError(409, 'Đang chạy — chờ xong rồi /clear'));
+    vi.mocked(Api.clearSession).mockRejectedValue(new ApiError(409, 'Running — wait until it finishes, then /clear'));
     render(<Composer sessionId="sess-1" onSubmit={vi.fn()} />);
     const input = screen.getByTestId('composer-input');
     fireEvent.change(input, { target: { value: '/clear' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(screen.getByText('Đang chạy — chờ xong rồi /clear')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Running — wait until it finishes, then /clear')).toBeInTheDocument());
     expect(input).toHaveValue('/clear');
   });
 
   it('describes /clear as clearing the Claude context', async () => {
     render(<Composer sessionId="sess-1" onSubmit={vi.fn()} />);
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: '/cl' } });
-    await waitFor(() => expect(screen.getByTestId('slash-hint-item-clear')).toHaveTextContent('Xoá ngữ cảnh Claude (giữ tin nhắn cũ)'));
+    await waitFor(() => expect(screen.getByTestId('slash-hint-item-clear')).toHaveTextContent('Clear Claude context (keeps old messages)'));
   });
 });
 

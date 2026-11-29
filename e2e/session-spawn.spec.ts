@@ -1,5 +1,5 @@
 // Session spawn e2e (spec 2026-11-28 session-spawn): a parent asks for a child session → the spawn card in the parent's
-// chat → "Tạo & chạy" → the child shows in the sidebar (↳, family-colored dot) and in the parent's "Session con" strip →
+// chat → "Create & run" → the child shows in the sidebar (↳, family-colored dot) and in the parent's "Session con" strip →
 // the child finishes → the parent's transcript gets the `[Agent Factory] Child session …` notice.
 // The parent's spawn_session MCP call is played by POSTing /internal/spawn directly (what the factory MCP bridge does),
 // held in the background until the card is answered, like the bridge's request.

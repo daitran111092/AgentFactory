@@ -22,6 +22,8 @@ import { registerAccountRoutes } from './accountRoutes.ts';
 import { registerMcpRoutes } from './mcpRoutes.ts';
 import type { McpLoginService } from '../mcp/login.ts';
 import { registerFsRoutes } from './fsRoutes.ts';
+import { registerCompanionRoutes } from './companion-routes.ts';
+import type { CompanionStore } from '../companion/store.ts';
 import { openTerminalSocket } from './terminal.ts';
 import { routeGateAnswer } from '../interactions/gateRouter.ts';
 import { scanHistory, readTranscript, projectSuggestions, buildContinuationPrompt } from '../history/reader.ts';
@@ -53,6 +55,8 @@ export interface ServerDeps {
   mcpLogins?: McpLoginService;
   /** UI presence (docs/ui-presence.md). Defaults to one writing app_settings.ui_presence via repo. */
   presence?: PresenceService;
+  /** Ignition Companion state; routes are registered only when given. */
+  companion?: CompanionStore;
 }
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -607,6 +611,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
   if (d.accounts && d.poller) registerAccountRoutes(app, { accounts: d.accounts, poller: d.poller, sessions: d.sessions });
   if (d.mcpLogins) registerMcpRoutes(app, { repo: d.repo, logins: d.mcpLogins, sessions: d.sessions });
   registerFsRoutes(app, { repo: d.repo });
+  if (d.companion) registerCompanionRoutes(app, { companion: d.companion });
 
   app.post('/api/interactions/:id/answer', async (req: FastifyRequest<{ Params: { id: string } }>) => {
     // Validate + answer FIRST: a 404/409/400 here must never trigger a routed message

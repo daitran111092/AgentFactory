@@ -1,4 +1,4 @@
-import { agentKey, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
+import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
 import { loadAllCleared } from '../line/line-clear.ts';
 
 export type ChatItem =
@@ -11,8 +11,8 @@ export type ChatItem =
   /** A full-width rule in the transcript, e.g. after `/clear` (the messages above it stay). */
   | { kind: 'divider'; seq: number; text: string };
 
-export const CLEARED_DIVIDER = '— context đã xoá —';
-export const COMPACTED_DIVIDER = '— đã compact ngữ cảnh —';
+export const CLEARED_DIVIDER = (): string => t('session.cleared');
+export const COMPACTED_DIVIDER = (): string => t('session.compacted');
 
 export interface ChatNode { item: ChatItem; children: ChatNode[] }
 
@@ -67,17 +67,16 @@ export const initialState: UiState = {
   accounts: {}, settings: null,
 };
 
-const WINDOW_LABEL: Record<LimitWindow, string> = { five_hour: ' 5h', seven_day: ' tuần' };
-
 /** Wording for the "auto-switched to another account" system notice — worded per limit window
  *  (5h vs weekly), or with no window suffix when the daemon didn't attribute a specific window. */
 export function switchNoticeText(b: { fromLabel: string; toLabel: string; window: LimitWindow | null }): string {
-  return `Đã chuyển sang ${b.toLabel} vì ${b.fromLabel} hết limit${b.window ? WINDOW_LABEL[b.window] : ''}`;
+  const key = b.window === 'five_hour' ? 'notice.switched5h' : b.window === 'seven_day' ? 'notice.switchedWeek' : 'notice.switched';
+  return t(key, { to: b.toLabel, from: b.fromLabel });
 }
 
 /** A pinned account unusable at launch: the session ran on the default instead (spec session-controls §5). */
 export function fallbackNoticeText(b: { fromLabel: string; toLabel: string; reason: 'limited' | 'logged-out' }): string {
-  return `⚠ Account ${b.fromLabel} ${b.reason === 'limited' ? 'hết limit' : 'đã đăng xuất'} — chạy bằng ${b.toLabel}`;
+  return t(b.reason === 'limited' ? 'notice.fallbackLimited' : 'notice.fallbackLoggedOut', { from: b.fromLabel, to: b.toLabel });
 }
 
 let noticeSeq = 0;
@@ -157,14 +156,14 @@ function applyItem(items: ChatItem[], b: AppEventBody, seq: number): ChatItem[] 
       if (items.some((i) => i.kind === 'agent' && i.agentRef === b.agentRef)) return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: false } : i));
       return [...items, { kind: 'agent', seq, agentRef: b.agentRef, parentRef: b.parentRef, description: b.description, agentKind: b.kind, finished: false }];
     case 'agent.finished': return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: true } : i));
-    case 'session.compacted': return [...items, { kind: 'divider', seq, text: COMPACTED_DIVIDER }];
-    case 'session.cleared': return [...items, { kind: 'divider', seq, text: CLEARED_DIVIDER }];
+    case 'session.compacted': return [...items, { kind: 'divider', seq, text: COMPACTED_DIVIDER() }];
+    case 'session.cleared': return [...items, { kind: 'divider', seq, text: CLEARED_DIVIDER() }];
     // The empty result the CLI sends for `/clear` itself: no "Xong lượt" footer under the divider.
     case 'turn.finished':
       if (items.at(-1)?.kind === 'divider' && !b.isError && b.usage.input + b.usage.output === 0) return items;
       return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError }];
     case 'account.switched': return [...items, { kind: 'notice', seq, text: switchNoticeText(b) }];
-    case 'account.expired': return [...items, { kind: 'notice', seq, text: `⚠ Account ${b.label} hết hạn đăng nhập — bấm Đăng nhập lại` }];
+    case 'account.expired': return [...items, { kind: 'notice', seq, text: t('notice.accountExpired', { label: b.label }) }];
     case 'account.fallback': return [...items, { kind: 'notice', seq, text: fallbackNoticeText(b) }];
     default: return items;
   }

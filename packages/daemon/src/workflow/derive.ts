@@ -1,4 +1,4 @@
-import { agentKey, applyAgentEvent, roleOf, type AgentMap, type AppEvent, type WorkflowDTO, type WorkflowFinal, type WorkflowStation, type WorkflowTask } from '@af/shared';
+import { t, agentKey, applyAgentEvent, roleOf, type AgentMap, type AppEvent, type WorkflowDTO, type WorkflowFinal, type WorkflowStation, type WorkflowTask } from '@af/shared';
 
 /** Everything deriveWorkflow reads — file contents are passed in so this stays pure (spec §4.2). */
 export interface DeriveInput {
@@ -135,7 +135,7 @@ export function deriveWorkflow(i: DeriveInput): WorkflowDTO {
     mode: subagentMode ? 'subagent' : 'inline',
     tasks: [...tasks.values()].sort((a, b) => a.n - b.n),
     final, finalActive, recent: recent.slice(-3), complete: false,
-    warning: i.ledgerMd === null ? 'Không đọc được ledger' : i.planMd === null ? 'Không đọc được plan' : null,
+    warning: i.ledgerMd === null ? t('line.ledgerUnreadable') : i.planMd === null ? t('line.planUnreadable') : null,
     updatedAt: i.now,
   };
 }

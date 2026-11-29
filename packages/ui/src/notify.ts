@@ -1,4 +1,4 @@
-import type { AppEvent } from '@af/shared';
+import { t, type AppEvent } from '@af/shared';
 import { store } from './state/store.ts';
 
 export function notifyOnEvent(e: AppEvent): void {
@@ -8,8 +8,8 @@ export function notifyOnEvent(e: AppEvent): void {
   const s = e.interaction.sessionId ? store.get().sessions[e.interaction.sessionId] : undefined;
   if (!s) return;
   const p = e.interaction.payload;
-  const body = p.kind === 'permission' ? `Xin quyền dùng ${p.toolName}` : p.kind === 'question' ? p.questions[0]?.question ?? 'Có câu hỏi mới' : p.kind === 'spawn' ? `Tạo session mới: ${p.title}` : p.kind === 'spawn_batch' ? `Chia thành ${p.rows.length} session` : p.text;
-  const n = new Notification(`Claude cần bạn · ${s.title}`, { body, tag: e.interaction.id });
+  const body = p.kind === 'permission' ? t('notify.permission', { tool: p.toolName }) : p.kind === 'question' ? p.questions[0]?.question ?? t('notify.question') : p.kind === 'spawn' ? t('notify.spawn', { title: p.title }) : p.kind === 'spawn_batch' ? t('notify.spawnBatch', { n: p.rows.length }) : p.text;
+  const n = new Notification(t('notify.title', { title: s.title }), { body, tag: e.interaction.id });
   n.onclick = () => { window.focus(); n.close(); };
 }
 

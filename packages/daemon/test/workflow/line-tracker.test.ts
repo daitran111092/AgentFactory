@@ -517,7 +517,7 @@ describe('LineTracker · confirm', () => {
     t.confirm('s1', 'bl:abc123');
     expect(readFileSync(f, 'utf8')).toBe('## 📥 Inbox\n- Other idea <!-- af:zzz999 -->\n\n## ✅ Done\n');
     expect(readFileSync(join(dir, 'archive', 'ui.md'), 'utf8'))
-      .toBe('# Archive: ui\n\n## ✅ Done\n- ✅ Fix sidebar collapse → commit abc1234 <!-- af:abc123 -->\n  - (bản cũ) Fix sidebar collapse\n    old note\n');
+      .toBe('# Archive: ui\n\n## ✅ Done\n- ✅ Fix sidebar collapse → commit abc1234 <!-- af:abc123 -->\n  - (old copy) Fix sidebar collapse\n    old note\n');
     expect(t.get('s1')!.units.some((u) => u.id === 'bl:abc123')).toBe(false);
   });
 

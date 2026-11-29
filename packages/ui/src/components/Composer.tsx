@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useState, useRef, useEffect, useLayoutEffect, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageInput, UserInput, Vendor } from '@af/shared';
 import { Api, ApiError } from '../api.ts';
@@ -6,21 +7,20 @@ import { loadDraft, onFillComposer, saveDraft } from '../state/draft.ts';
 type Pasted = ImageInput & { preview: string };
 const MAX_IMAGES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
-const CLEAR_BUSY = 'Đang chạy — chờ xong rồi /clear';
 
 interface SlashCommand {
   name: string;
   description: string;
 }
 
-const SLASH_COMMANDS: SlashCommand[] = [
-  { name: '/clear', description: 'Xoá ngữ cảnh Claude (giữ tin nhắn cũ)' },
-  { name: '/compact', description: 'Nén ngữ cảnh để tiết kiệm token (Claude CLI xử lý)' },
+const slashCommandList = (): SlashCommand[] => [
+  { name: '/clear', description: t('composer.clearDesc') },
+  { name: '/compact', description: t('composer.compactDesc') },
 ];
 
 export const COMPOSER_PLACEHOLDER: Record<Vendor, string> = {
-  claude: 'Nhập yêu cầu cho Claude… (Enter để gửi, Shift+Enter xuống dòng)',
-  codex: 'Nhập yêu cầu cho Codex… (Enter để gửi, Shift+Enter xuống dòng)',
+  get claude() { return t('composer.placeholderClaude'); },
+  get codex() { return t('composer.placeholderCodex'); },
 };
 
 interface Props {
@@ -36,12 +36,16 @@ interface Props {
   controls?: ReactNode;
   /** `/clear` and `/compact` (Claude only: a Codex session answers 400 for them). Default true. */
   slashCommands?: boolean;
+  /** Draft without a session (empty pane): seeds the text and reports every change. */
+  initialText?: string;
+  onTextChange?(text: string): void;
 }
 
-export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabel = 'Gửi', onSubmit, autoFocus, onShiftTab, sessionId, controls, slashCommands = true }: Props) {
+export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabel = t('composer.send'), onSubmit, autoFocus, onShiftTab, sessionId, controls, slashCommands = true, initialText, onTextChange }: Props) {
   // A session's composer starts from its saved draft and keeps it up to date, so switching away
   // (ChatView remounts per session) and coming back finds the prompt where you left it.
-  const [text, setText] = useState(() => (sessionId ? loadDraft(sessionId).text : ''));
+  const [text, setText] = useState(() => (sessionId ? loadDraft(sessionId).text : initialText ?? ''));
+  useEffect(() => { if (!sessionId) onTextChange?.(text); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const [images, setImages] = useState<Pasted[]>(() => (sessionId ? loadDraft(sessionId).images : []));
   // Where the caret was, so coming back resumes typing at the same spot (not at the start).
   const selection = useRef<[number, number] | undefined>(sessionId ? loadDraft(sessionId).selection : undefined);
@@ -85,7 +89,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
 
   // Filter slash command hints based on current text
   const filteredCommands = slashCommands && text.startsWith('/')
-    ? SLASH_COMMANDS.filter((c) => c.name.startsWith(text.trim()))
+    ? slashCommandList().filter((c) => c.name.startsWith(text.trim()))
     : [];
 
   // Derived: only show the dropdown if showHint=true AND there are matching commands
@@ -111,7 +115,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
     // Open the hint whenever the text starts with "/" and there are matches;
     // close it when text no longer matches any command.
     const matches = slashCommands && newText.startsWith('/')
-      ? SLASH_COMMANDS.filter((c) => c.name.startsWith(newText.trim()))
+      ? slashCommandList().filter((c) => c.name.startsWith(newText.trim()))
       : [];
     if (matches.length > 0) {
       setShowHint(true);
@@ -130,7 +134,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
     if (empty || busy) return;
     setBusy(true); setError(null);
     try { await fn(input()); setText(''); setImages([]); }
-    catch (e) { setError((e as Error).message || 'Gửi không được. Thử lại.'); }
+    catch (e) { setError((e as Error).message || t('composer.sendFailed')); }
     finally { setBusy(false); }
   }
 
@@ -144,7 +148,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
       // The daemon resets the conversation; the transcript gets a divider from session.cleared.
       setBusy(true); setError(null);
       try { await Api.clearSession(sessionId); setText(''); }
-      catch (e) { setError(e instanceof ApiError && e.status === 409 ? CLEAR_BUSY : (e as Error).message || 'Không xoá được ngữ cảnh. Thử lại.'); }
+      catch (e) { setError(e instanceof ApiError && e.status === 409 ? t('session.busyClear') : (e as Error).message || t('composer.clearFailed')); }
       finally { setBusy(false); }
       return;
     }
@@ -164,7 +168,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
     if (!files.length) return;
     e.preventDefault();
     for (const f of files) {
-      if (f.size > MAX_BYTES) { setError(`Ảnh ${f.name || ''} lớn hơn 5 MB.`); continue; }
+      if (f.size > MAX_BYTES) { setError(t('composer.imageTooBig', { name: f.name || '' })); continue; }
       const reader = new FileReader();
       reader.onload = () => {
         const url = String(reader.result);
@@ -223,18 +227,18 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
       {images.length > 0 && (
         <div className="thumbs">
           {images.map((img, i) => (
-            <figure key={i}><img src={img.preview} alt={`Ảnh dán ${i + 1}`} />
-              <button type="button" aria-label="Bỏ ảnh" onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}>×</button></figure>
+            <figure key={i}><img src={img.preview} alt={t('composer.pastedAlt', { n: i + 1 })} />
+              <button type="button" aria-label={t('composer.removeImage')} onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}>×</button></figure>
           ))}
         </div>
       )}
-      <textarea ref={textareaRef} data-testid="composer-input" id="composer-input" value={text} placeholder={placeholder} autoFocus={autoFocus}
+      <textarea ref={textareaRef} data-testid="composer-input" value={text} placeholder={placeholder} autoFocus={autoFocus}
         onChange={(e) => onChangeText(e.target.value)} onSelect={onSelect} onPaste={onPaste} onKeyDown={onKeyDown} rows={3} disabled={busy} />
       <div className="composer-row">
-        <span className="hint">Dán ảnh bằng ⌘V · tối đa {MAX_IMAGES} ảnh{onShiftTab ? ' · Shift+Tab: đổi chế độ' : ''}</span>
+        <span className="hint">{t('composer.hint', { max: MAX_IMAGES })}{onShiftTab ? t('composer.hintShiftTab') : ''}</span>
         {error && <span className="error">{error}</span>}
         {controls}
-        <button type="button" className="btn primary" data-testid="composer-send" disabled={empty || busy} onClick={() => void handleSubmit()}>{busy ? 'Đang gửi…' : submitLabel}</button>
+        <button type="button" className="btn primary" data-testid="composer-send" disabled={empty || busy} onClick={() => void handleSubmit()}>{busy ? t('composer.sending') : submitLabel}</button>
       </div>
     </div>
   );

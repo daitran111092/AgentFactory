@@ -54,6 +54,27 @@ describe('relay server', () => {
     expect(got.t).toBe('event'); expect(got.event.text).toBe('hi');
     bridge.close(); phone.close();
   });
+  it('forwards created and reqId errors from the bridge to phones', async () => {
+    const bridge = await open('/bridge?secret=bsec');
+    const phone = await open('/ws?access_token=ptok');
+    await next(phone); // snapshot
+    bridge.send(JSON.stringify({ t: 'created', reqId: 'new:1', sessionId: 's9' }));
+    expect(await next(phone)).toEqual({ t: 'created', reqId: 'new:1', sessionId: 's9' });
+    bridge.send(JSON.stringify({ t: 'error', message: 'empty prompt', reqId: 'new:2' }));
+    expect(await next(phone)).toEqual({ t: 'error', message: 'empty prompt', reqId: 'new:2' });
+    bridge.close(); phone.close();
+  });
+  it('groups.updated replaces that project\'s groups in later snapshots', async () => {
+    const bridge = await open('/bridge?secret=bsec');
+    bridge.send(JSON.stringify({ t: 'sync', sessions: [], interactions: [], projects: [{ id: 'p1', name: 'P' }, { id: 'p2', name: 'Q' }],
+      groups: [{ id: 'g1', projectId: 'p1', name: 'old', createdAt: '' }, { id: 'g2', projectId: 'p2', name: 'keep', createdAt: '' }] }));
+    bridge.send(JSON.stringify({ t: 'event', event: ev({ t: 'groups.updated', projectId: 'p1', groups: [{ id: 'g3', projectId: 'p1', name: 'new', createdAt: '' }] }, 1) }));
+    expect(await next(bridge)).toEqual({ t: 'ack', seq: 1 });
+    const phone = await open('/ws?access_token=ptok');
+    const snap = await next(phone);
+    expect(snap.groups.map((g: any) => g.id).sort()).toEqual(['g2', 'g3']);
+    bridge.close(); phone.close();
+  });
   it('rejects a phone command when no bridge is connected', async () => {
     const phone = await open('/ws?access_token=ptok');
     await next(phone); // snapshot

@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useMemo, useRef, useState } from 'react';
 import type { AccountDTO, AppSettingsDTO, PinnedMessageDTO, SessionLineDTO, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
@@ -45,7 +46,7 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
     Api.createAccount(vendor).then((a) => Api.loginAccount(a.id)).catch((e: Error) => setError(e.message));
   };
   return (
-    <aside className="right-col" data-testid="right-col" aria-label="Tasks và Accounts">
+    <aside className="right-col" data-testid="right-col" aria-label={t('hud.tasksAccounts')}>
       <div className="rc-title rc-tabs" role="tablist" aria-label="Tasks / Pinned">
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-tasks" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>{tasksLabel(line)}</button>
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>
@@ -54,7 +55,7 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
         {tab === 'tasks' ? <TaskList line={line} />
           : sessionId ? <PinnedPanel pins={pins} visibleSeqs={visibleSeqs} onJump={(seq) => requestPinJump(sessionId, seq)}
             onUnpin={(seq) => { void Api.unpinMessage(sessionId, seq).catch(() => {}); }} />
-          : <p className="rc-empty">Chưa mở session</p>}
+          : <p className="rc-empty">{t('hud.noSession')}</p>}
       </div>
       <section className="rc-accounts" onMouseEnter={() => { hover.current = true; setOpen(true); }}
         onMouseLeave={(e) => {
@@ -70,13 +71,13 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
             <h3 className="rc-title">
               <span>Accounts</span>
               <span className="rc-actions">
-                <button type="button" className="icon-btn sm" aria-label="Thêm account" title="Thêm account" aria-expanded={picking}
+                <button type="button" className="icon-btn sm" aria-label={t('account.add')} title={t('account.add')} aria-expanded={picking}
                   onClick={() => setPicking((v) => !v)}>+</button>
-                <button type="button" className="icon-btn sm" aria-label="Quản lý account" title="Quản lý account" onClick={onManage}>⚙</button>
+                <button type="button" className="icon-btn sm" aria-label={t('account.manage')} title={t('account.manage')} onClick={onManage}>⚙</button>
               </span>
             </h3>
             {picking && (
-              <div className="rc-add" role="menu" aria-label="Thêm account">
+              <div className="rc-add" role="menu" aria-label={t('account.add')}>
                 {(['claude', 'codex'] as const).map((v) => (
                   <button key={v} type="button" role="menuitem" className="btn xs" onClick={() => add(v)}><VendorMark vendor={v} /></button>
                 ))}
@@ -86,7 +87,7 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
               <label className="rc-toggle">
                 <input type="checkbox" checked={settings.autoSwitch}
                   onChange={(e) => Api.patchAppSettings({ autoSwitch: e.target.checked }).catch(() => {})} />
-                <span>Tự chuyển account khi hết limit</span>
+                <span>{t('account.autoSwitch')}</span>
               </label>
             )}
             {error && <p className="error rc-error" role="alert">{error}</p>}

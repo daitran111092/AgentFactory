@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useState } from 'react';
 import type { AccountDTO, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
@@ -6,7 +7,7 @@ import { VendorMark } from './AccountCard.tsx';
 
 interface Props { open: boolean; onClose: () => void; accounts: Record<string, AccountDTO>; activeAccountId: string | null }
 
-const status = (a: AccountDTO) => (a.loginPending ? 'Đang chờ đăng nhập…' : a.authExpired ? 'Hết hạn' : a.loggedIn ? 'Đã đăng nhập' : 'Chưa đăng nhập');
+const status = (a: AccountDTO) => (a.loginPending ? t('account.statusPending') : a.authExpired ? t('account.statusExpired') : a.loggedIn ? t('account.statusLoggedIn') : t('account.statusLoggedOut'));
 
 /** "Quản lý account" (spec accounts §5.4). Rows update live through account.updated events. */
 export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Props) {
@@ -25,10 +26,10 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
 
   return (
     <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog accounts-dialog" role="dialog" aria-modal="true" aria-label="Quản lý account"
+      <div className="dialog accounts-dialog" role="dialog" aria-modal="true" aria-label={t('account.manage')}
         onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} tabIndex={-1}>
-        <h2>Quản lý account</h2>
-        <p className="hint">Thứ tự trong mỗi nhóm là thứ tự ưu tiên khi tự chuyển account. Account Codex hiện chỉ để xem quota. Đăng nhập mở trình duyệt; dialog tự cập nhật khi xong.</p>
+        <h2>{t('account.manage')}</h2>
+        <p className="hint">{t('account.manageHint')}</p>
         <ul className="account-list">
           {list.map((a, i) => {
             const removable = !a.isDefault && a.id !== activeAccountId;
@@ -44,20 +45,20 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
                     <span className={`status${a.authExpired && !a.loginPending ? ' expired' : ''}`}>{status(a)}</span>
                     {a.loginPending && <span className="spinner" aria-hidden />}
                   </small>
-                  {a.id === activeAccountId && <small className="badge">Đang dùng</small>}
+                  {a.id === activeAccountId && <small className="badge">{t('account.inUse')}</small>}
                   {a.loginError && <small className="error">{a.loginError}</small>}
                 </div>
                 <div className="account-actions">
-                  <button type="button" className="icon-btn" aria-label="Lên" disabled={!sameVendor(i, i - 1)} onClick={() => run(Api.patchAccount(a.id, { move: 'up' }))}>↑</button>
-                  <button type="button" className="icon-btn" aria-label="Xuống" disabled={!sameVendor(i, i + 1)} onClick={() => run(Api.patchAccount(a.id, { move: 'down' }))}>↓</button>
-                  {!a.loggedIn && !a.loginPending && <button type="button" className="btn" onClick={() => run(Api.loginAccount(a.id))}>Đăng nhập</button>}
-                  {a.loggedIn && !a.loginPending && <button type="button" className={a.authExpired ? 'btn primary' : 'btn link'} onClick={() => run(Api.loginAccount(a.id))}>Đăng nhập lại</button>}
+                  <button type="button" className="icon-btn" aria-label={t('account.up')} disabled={!sameVendor(i, i - 1)} onClick={() => run(Api.patchAccount(a.id, { move: 'up' }))}>↑</button>
+                  <button type="button" className="icon-btn" aria-label={t('account.down')} disabled={!sameVendor(i, i + 1)} onClick={() => run(Api.patchAccount(a.id, { move: 'down' }))}>↓</button>
+                  {!a.loggedIn && !a.loginPending && <button type="button" className="btn" onClick={() => run(Api.loginAccount(a.id))}>{t('account.login')}</button>}
+                  {a.loggedIn && !a.loginPending && <button type="button" className={a.authExpired ? 'btn primary' : 'btn link'} onClick={() => run(Api.loginAccount(a.id))}>{t('account.relogin')}</button>}
                   {a.loggedIn && (a.isDefault && confirmingLogout === a.id
-                    ? <button type="button" className="btn danger" onClick={() => { setConfirmingLogout(null); run(Api.logoutAccount(a.id)); }}>Xác nhận đăng xuất (cả {cli} CLI trên máy)</button>
-                    : <button type="button" className="btn" onClick={() => (a.isDefault ? setConfirmingLogout(a.id) : run(Api.logoutAccount(a.id)))}>Đăng xuất</button>)}
+                    ? <button type="button" className="btn danger" onClick={() => { setConfirmingLogout(null); run(Api.logoutAccount(a.id)); }}>{t('account.logoutConfirm', { cli })}</button>
+                    : <button type="button" className="btn" onClick={() => (a.isDefault ? setConfirmingLogout(a.id) : run(Api.logoutAccount(a.id)))}>{t('account.logout')}</button>)}
                   {removable && (confirming === a.id
-                    ? <button type="button" className="btn danger" onClick={() => { setConfirming(null); run(Api.deleteAccount(a.id)); }}>Xác nhận xoá</button>
-                    : <button type="button" className="btn" onClick={() => setConfirming(a.id)}>Xoá</button>)}
+                    ? <button type="button" className="btn danger" onClick={() => { setConfirming(null); run(Api.deleteAccount(a.id)); }}>{t('account.deleteConfirm')}</button>
+                    : <button type="button" className="btn" onClick={() => setConfirming(a.id)}>{t('account.delete')}</button>)}
                 </div>
               </li>
             );
@@ -67,7 +68,7 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={() => add('claude')}>+ Claude</button>
           <button type="button" className="btn" onClick={() => add('codex')}>+ Codex</button>
-          <button type="button" className="btn primary" onClick={onClose}>Xong</button>
+          <button type="button" className="btn primary" onClick={onClose}>{t('common.done')}</button>
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSess
 vi.mock('../src/line/draw.ts', async (orig) => ({ ...(await orig<typeof import('../src/line/draw.ts')>()), drawScene: vi.fn() }));
 
 import { App } from '../src/App.tsx';
+import { defaultDesks, desks } from '../src/state/desks.ts';
 import { store } from '../src/state/store.ts';
 import { initialNav, nav } from '../src/state/nav.ts';
 import { installCanvasStubs } from './helpers/canvas.ts';
@@ -24,6 +25,7 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).includes('/roots') ? { roots: [] } : []) }));
   vi.stubGlobal('fetch', fetchMock);
   localStorage.clear();
+  desks.replace(defaultDesks());
   nav.replace(initialNav());
   Element.prototype.scrollIntoView = vi.fn();
 });

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { t } from '@af/shared';
 
 export interface Tab { path: string; preview: boolean }
 export interface RootView { expanded: string[]; tabs: Tab[]; active: string | null }
@@ -144,11 +145,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', (e) => { if (anyDirty()) { e.preventDefault(); e.returnValue = ''; } });
 }
 
-export const DISCARD_PROMPT = 'Bỏ thay đổi chưa lưu?';
+export const DISCARD_PROMPT = (): string => t('files.discardPrompt');
 
 /** Closes a tab; a dirty one only after the user agrees to drop the edits. */
 export function requestCloseTab(root: string, path: string): void {
-  if (getBuffer(root, path)?.dirty && !window.confirm(DISCARD_PROMPT)) return;
+  if (getBuffer(root, path)?.dirty && !window.confirm(DISCARD_PROMPT())) return;
   dropBuffer(root, path);
   updateView(root, (v) => closeTab(v, path));
 }

@@ -114,7 +114,7 @@ describe('account routes', () => {
     const id = (await call('POST', '/api/accounts')).json().id;
     const res = await call('POST', `/api/accounts/${id}/refresh-usage`);
     expect(res.statusCode).toBe(409);
-    expect(res.json().error).toMatch(/Account chưa đăng nhập/);
+    expect(res.json().error).toMatch(/Account is not logged in/);
     await wait(10);
     expect(probes).toBe(0);
   });
@@ -127,7 +127,7 @@ describe('sessions × vendor routes', () => {
     expect(bad.statusCode).toBe(400);
     const none = await call('POST', '/api/sessions', { projectId: p.id, text: 'hi', vendor: 'codex' });
     expect(none.statusCode).toBe(400);
-    expect(none.json().error).toBe('Chưa có account Codex đăng nhập');
+    expect(none.json().error).toBe('No logged-in Codex account');
     const ok = await call('POST', '/api/sessions', { projectId: p.id, text: 'hi', vendor: 'claude' });
     expect(ok.statusCode).toBe(201);
     expect(ok.json().vendor).toBe('claude');
@@ -196,7 +196,7 @@ describe('Codex accounts × sessions routes', () => {
     expect(caccounts.active('codex').id).toBe(c2.id);
     const cross = await ccall('PATCH', '/api/settings', { activeCodexAccountId: 'default' });
     expect(cross.statusCode).toBe(400);
-    expect(cross.json().error).toBe('Account không cùng vendor');
+    expect(cross.json().error).toBe('Account belongs to a different vendor');
     expect((await ccall('PATCH', '/api/settings', { activeCodexAccountId: 'nope' })).statusCode).toBe(404);
     expect((await ccall('PATCH', '/api/settings', { activeCodexAccountId: 3 })).statusCode).toBe(400);
     const v = await ccall('PATCH', '/api/settings', { defaultVendor: 'codex' });

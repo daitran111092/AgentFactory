@@ -40,10 +40,10 @@ test('pin an answer, reopen it from the panel after more turns, jump to it, unpi
   const panel = page.getByTestId('pins-panel');
   await expect(panel.getByText('echo: pins: list tasks')).toBeVisible();
 
-  await panel.getByRole('button', { name: 'Đi tới' }).click();
+  await panel.getByRole('button', { name: 'Go to' }).click();
   await expect(answer).toBeInViewport();
 
-  await panel.getByRole('button', { name: 'Bỏ pin' }).click();
-  await expect(panel).toContainText('Chưa pin');
+  await panel.getByRole('button', { name: 'Unpin' }).click();
+  await expect(panel).toContainText('Nothing pinned');
   await expect(page.getByTestId('rc-tab-pins')).toHaveText('Pinned');
 });

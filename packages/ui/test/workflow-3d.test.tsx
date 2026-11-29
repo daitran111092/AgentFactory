@@ -39,10 +39,10 @@ describe('Workflow3D overlay', () => {
     const fin = line([U('idea:1', 'idea', 'brainstorm', 'done'), U('plan:p', 'plan', 'planned', 'done', { parentId: 'idea:1', total: 1 }),
       U('task:p#1', 'task', 'assemble', 'done', { parentId: 'plan:p', title: 'One' }), U('rocket:1', 'rocket', 'finish', 'active', { parentId: 'plan:p', total: 1 })]);
     await act(async () => { render(<Workflow3D line={fin} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
-    expect(screen.getByTestId('w3d-status').textContent).toContain('Finish · lên bệ phóng');
+    expect(screen.getByTestId('w3d-status').textContent).toContain('Finish · to the launch pad');
     cleanup();
     await act(async () => { render(<Workflow3D line={fin} hero="gundam" onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
-    expect(screen.getByTestId('w3d-status').textContent).toContain('Finish · cất cánh');
+    expect(screen.getByTestId('w3d-status').textContent).toContain('Finish · take off');
   });
   it('panel frames: one per task, current framed, done coloured; hidden before split; status label', async () => {
     const { create } = fakeWorld();
@@ -53,7 +53,7 @@ describe('Workflow3D overlay', () => {
     await act(async () => { render(<Workflow3D line={line([U('idea:1', 'idea', 'brainstorm', 'active')])} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
     expect(screen.queryAllByTestId('w3d-cell')).toHaveLength(0);
   });
-  it('chips only with ≥ 2 ideas; a chip pins, Tự động unpins', async () => {
+  it('chips only with ≥ 2 ideas; a chip pins, Auto unpins', async () => {
     const { create } = fakeWorld();
     const two = line([U('idea:1', 'idea', 'brainstorm', 'active'), U('idea:2', 'idea', 'brainstorm', 'waiting', { rootId: 'idea:2' })]);
     let r!: ReturnType<typeof render>;
@@ -64,7 +64,7 @@ describe('Workflow3D overlay', () => {
     fireEvent.click(chips[1]); expect(chips[1].getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByTestId('w3d-chip-auto')); expect(screen.getByTestId('w3d-chip-auto').getAttribute('aria-pressed')).toBe('true');
   });
-  it('a pinned idea that goes away falls back to Tự động on the next frame', async () => {
+  it('a pinned idea that goes away falls back to Auto on the next frame', async () => {
     const cbs: FrameRequestCallback[] = [];
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cbs.push(cb); return cbs.length; });
     let now = 1000; const perf = vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -102,13 +102,13 @@ describe('Workflow3D overlay', () => {
     await act(async () => { render(<Workflow3D line={build('review', 'active')} onOpenChat={() => {}} onFallback={() => {}} onFocus={onFocus} createWorld={create} />); });
     expect(onFocus).toHaveBeenLastCalledWith('idea:1');
   });
-  it('lag label + ⏭ Bắt kịp after a jump; clicking catches up', async () => {
+  it('lag label + ⏭ Catch up after a jump; clicking catches up', async () => {
     const { create } = fakeWorld();
     let r!: ReturnType<typeof render>;
     await act(async () => { r = render(<Workflow3D line={build('queued', 'waiting')} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
     await act(async () => { r.rerender(<Workflow3D line={build('assemble', 'done')} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
-    expect(screen.getByTestId('w3d-lag').textContent).toMatch(/⏱ trễ \d+s/);
-    fireEvent.click(screen.getByRole('button', { name: /Bắt kịp/ }));
+    expect(screen.getByTestId('w3d-lag').textContent).toMatch(/⏱ lag \d+s/);
+    fireEvent.click(screen.getByRole('button', { name: /Catch up/ }));
     expect(screen.queryByTestId('w3d-lag')).toBeNull();
   });
   it('speed scales how fast the queue plays (demo ×4)', async () => {
@@ -120,7 +120,7 @@ describe('Workflow3D overlay', () => {
       let r!: ReturnType<typeof render>;
       await act(async () => { r = render(<Workflow3D line={build('queued', 'waiting')} speed={speed} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
       await act(async () => { r.rerender(<Workflow3D line={build('assemble', 'done')} speed={speed} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
-      const lag = () => Number(/trễ (\d+)s/.exec(screen.getByTestId('w3d-lag').textContent ?? '')?.[1]);
+      const lag = () => Number(/lag (\d+)s/.exec(screen.getByTestId('w3d-lag').textContent ?? '')?.[1]);
       for (let i = 0; i < 2; i++) await act(async () => { now += 100; cbs.at(-1)!(now); });   // prime the clock + one overlay refresh
       const before = lag();
       for (let i = 0; i < 20; i++) await act(async () => { now += 100; cbs.at(-1)!(now); });   // 2 s of frames
@@ -179,7 +179,7 @@ describe('Workflow3D overlay', () => {
     await act(async () => { r.rerender(<Workflow3D line={two('assemble', 'done')} onOpenChat={() => {}} onFallback={() => {}} createWorld={create} />); });
     expect(screen.getAllByTestId('w3d-cell').map((c) => c.getAttribute('data-state'))).toEqual(['current', 'todo']);
     expect(screen.getByTestId('w3d-status').textContent).toContain('Task 1/2 · Implement');
-    fireEvent.click(screen.getByRole('button', { name: /Bắt kịp/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Catch up/ }));
     expect(screen.getAllByTestId('w3d-cell').map((c) => c.getAttribute('data-state'))).toEqual(['done', 'todo']);
   });
   it('👋 shows for any waiting stage, not only the focused one (final review #6)', async () => {

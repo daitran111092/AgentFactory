@@ -32,7 +32,7 @@ beforeEach(() => { seed(); vi.mocked(Api.setSessionAccount).mockResolvedValue({}
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('<AccountChip>', () => {
-  it('on a Codex session: Codex accounts are selectable, Claude ones disabled "khác vendor"', () => {
+  it('on a Codex session: Codex accounts are selectable, Claude ones disabled "other vendor"', () => {
     store.set((st) => ({ ...st, accounts: { ...accounts, x: acc('x', { vendor: 'codex' }), y: acc('y', { vendor: 'codex' }) } }));
     render(<AccountChip session={session('s1', { vendor: 'codex', accountId: 'x' })} now={NOW} />);
     fireEvent.click(chip());
@@ -40,20 +40,20 @@ describe('<AccountChip>', () => {
     expect(screen.getByText('Codex')).toHaveClass('account-group');
     expect(opt('y@x')).toBeEnabled();
     expect(opt('b@x')).toBeDisabled();
-    expect(opt('b@x')).toHaveTextContent('khác vendor');
+    expect(opt('b@x')).toHaveTextContent('other vendor');
     fireEvent.click(opt('b@x'));
     expect(Api.setSessionAccount).not.toHaveBeenCalled();
     fireEvent.click(opt('y@x'));
     expect(Api.setSessionAccount).toHaveBeenCalledWith('s1', 'y');
   });
 
-  it('on a Claude session: Claude accounts selectable, Codex ones disabled "khác vendor"', () => {
+  it('on a Claude session: Claude accounts selectable, Codex ones disabled "other vendor"', () => {
     store.set((st) => ({ ...st, accounts: { ...accounts, x: acc('x', { vendor: 'codex' }) } }));
     render(<AccountChip session={session('s1', { accountId: 'default' })} now={NOW} />);
     fireEvent.click(chip());
     const cx = screen.getAllByRole('option').find((o) => o.textContent?.includes('x@x'))!;
     expect(cx).toBeDisabled();
-    expect(cx).toHaveTextContent('khác vendor');
+    expect(cx).toHaveTextContent('other vendor');
     expect(cx.querySelector('[data-testid="vendor-codex"]')).not.toBeNull();
     fireEvent.click(cx);
     expect(Api.setSessionAccount).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('<AccountChip>', () => {
   it.each(['running', 'waiting'] as const)('is disabled with a tooltip while %s', (state) => {
     render(<AccountChip session={session('s1', { accountId: 'b', state })} now={NOW} />);
     expect(chip()).toBeDisabled();
-    expect(chip()).toHaveAttribute('title', 'Đang chạy — đổi account sau');
+    expect(chip()).toHaveAttribute('title', 'Running — switch account later');
   });
 
   it.each([
@@ -105,7 +105,7 @@ describe('<AccountChip>', () => {
     store.set((s) => ({ ...s, agents: { [agentKey('s1', 'sub:t1')]: a } }));
     render(<AccountChip session={session('s1', { accountId: 'b', state: 'idle' })} now={NOW} />);
     expect(chip()).toBeDisabled();
-    expect(chip()).toHaveAttribute('title', 'Đang chạy — đổi account sau');
+    expect(chip()).toHaveAttribute('title', 'Running — switch account later');
   });
 
   it('stays enabled when the subagent finished over 120 s ago, or belongs to another session, or is main', () => {
@@ -120,12 +120,12 @@ describe('<AccountChip>', () => {
   });
 
   it("shows the daemon's 409 inline when the switch is refused", async () => {
-    vi.mocked(Api.setSessionAccount).mockRejectedValue(new ApiError(409, 'Đang chạy — đổi account sau'));
+    vi.mocked(Api.setSessionAccount).mockRejectedValue(new ApiError(409, 'Running — switch account later'));
     render(<AccountChip session={session('s1', { accountId: 'default' })} now={NOW} />);
     fireEvent.click(chip());
     fireEvent.click(screen.getByRole('option', { name: /b@x/ }));
     // A short marker with the message as its tooltip: a long inline text would crowd the chat header.
-    expect(await screen.findByTestId('account-chip-error')).toHaveAttribute('title', 'Đang chạy — đổi account sau');
+    expect(await screen.findByTestId('account-chip-error')).toHaveAttribute('title', 'Running — switch account later');
   });
 
   it("session's own expired account: red chip, menu has Đăng nhập lại on top that calls loginAccount", () => {
@@ -134,7 +134,7 @@ describe('<AccountChip>', () => {
     render(<AccountChip session={session('s1', { accountId: 'b' })} now={NOW} />);
     expect(chip()).toHaveClass('expired');
     fireEvent.click(chip());
-    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('b');
   });
 
@@ -145,7 +145,7 @@ describe('<AccountChip>', () => {
     expect(chip()).not.toHaveClass('expired');
     fireEvent.click(chip());
     expect(screen.getByRole('option', { name: /b@x/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('b');
   });
 
@@ -166,17 +166,17 @@ describe('<AccountChip>', () => {
     expect(chip()).not.toBeDisabled();
     fireEvent.click(chip());
     expect(screen.getByRole('option', { name: /b@x/ })).toBeDisabled();
-    expect(screen.getByRole('option', { name: /b@x/ })).toHaveAttribute('title', 'Đang chạy — đổi account sau');
-    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập lại' }));
+    expect(screen.getByRole('option', { name: /b@x/ })).toHaveAttribute('title', 'Running — switch account later');
+    fireEvent.click(screen.getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('default');
   });
 
-  it('loginPending shows Đang chờ… and hides Đăng nhập lại; loginError shows on the chip', () => {
+  it('loginPending shows Waiting… and hides Đăng nhập lại; loginError shows on the chip', () => {
     store.set((s) => ({ ...s, accounts: { ...accounts, b: acc('b', { authExpired: true, loginPending: true }) } }));
     render(<AccountChip session={session('s1', { accountId: 'b' })} now={NOW} />);
-    expect(screen.getByTestId('account-chip-pending')).toHaveTextContent('Đang chờ…');
+    expect(screen.getByTestId('account-chip-pending')).toHaveTextContent('Waiting…');
     fireEvent.click(chip());
-    expect(screen.queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Log in again' })).toBeNull();
     cleanup();
     store.set((s) => ({ ...s, accounts: { ...accounts, b: acc('b', { authExpired: true, loginError: 'timeout' }) } }));
     render(<AccountChip session={session('s1', { accountId: 'b' })} now={NOW} />);
@@ -188,18 +188,18 @@ describe('<AccountChip>', () => {
     render(<AccountChip session={session('s1', { accountId: 'default' })} now={NOW} />);
     fireEvent.click(chip());
     expect(screen.getByRole('option', { name: /d@x/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Đăng nhập lại' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log in again' })).toBeInTheDocument();
   });
 });
 
 describe('account.fallback notice', () => {
   it('limited / logged-out copy', () => {
-    expect(fallbackNoticeText({ fromLabel: 'A', toLabel: 'B', reason: 'limited' })).toBe('⚠ Account A hết limit — chạy bằng B');
-    expect(fallbackNoticeText({ fromLabel: 'A', toLabel: 'B', reason: 'logged-out' })).toBe('⚠ Account A đã đăng xuất — chạy bằng B');
+    expect(fallbackNoticeText({ fromLabel: 'A', toLabel: 'B', reason: 'limited' })).toBe('⚠ Account A hit its limit — running on B');
+    expect(fallbackNoticeText({ fromLabel: 'A', toLabel: 'B', reason: 'logged-out' })).toBe('⚠ Account A is logged out — running on B');
   });
   it('becomes a notice chat item', () => {
     const s = withItems(initialState, 's1', [ev(7, { t: 'account.fallback', sessionId: 's1', fromLabel: 'A', toLabel: 'B', reason: 'limited' })]);
-    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 7, text: '⚠ Account A hết limit — chạy bằng B' }]);
+    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 7, text: '⚠ Account A hit its limit — running on B' }]);
   });
 });
 

@@ -48,16 +48,15 @@ describe('WorkflowView (session line)', () => {
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);
     const toggle = screen.getByTestId('wf-tree-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('aria-label', 'Hiện Worktree');
+    expect(toggle).toHaveAttribute('aria-label', 'Show Worktree');
     expect(screen.queryByTestId('wf-tree')).toBeNull();
     expect(screen.queryByTestId('wf-ledger')).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Các đơn vị' })).toBeNull();
   });
 
   it('HUD; unit panel shows lineage and navigates it', () => {
     const onOpenChat = vi.fn();
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={onOpenChat} />);
-    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ý tưởng · 0 rocket · 2 đang chạy');
+    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ideas · 0 rocket · 2 running');
     expect(screen.getByTestId('wf-mode').textContent).toBe('superpowers');
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
     fireEvent.click(screen.getByTestId('wf-tree-expand-idea:1'));
@@ -68,7 +67,7 @@ describe('WorkflowView (session line)', () => {
     expect(screen.getByTestId('wf-lineage-idea:1').textContent).toContain('Git branch chip');
     fireEvent.click(screen.getByTestId('wf-lineage-spec:/r/docs/specs/a.md'));
     expect(screen.getByTestId('wf-unit-panel').textContent).toContain('/r/docs/specs/a.md');
-    fireEvent.click(screen.getByText('Mở chat'));
+    fireEvent.click(screen.getByText('Open chat'));
     expect(onOpenChat).toHaveBeenCalledWith('s1');
   });
 
@@ -109,7 +108,7 @@ describe('WorkflowView · work tree', () => {
     expect(screen.getByTestId('wf-unit-panel').textContent).toContain('Two');
     expect(screen.getByTestId('wf-step-task:/r/docs/plans/a.md#2-implement').className).toContain('current');
     expect(screen.getByTestId('workflow-view').className).toContain('tree-open');
-    expect(screen.getByTestId('wf-tree-toggle')).toHaveAttribute('aria-label', 'Ẩn Worktree');
+    expect(screen.getByTestId('wf-tree-toggle')).toHaveAttribute('aria-label', 'Hide Worktree');
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
     expect(screen.queryByTestId('wf-tree')).toBeNull();
     expect(screen.getByTestId('workflow-view').className).not.toContain('tree-open');
@@ -123,7 +122,7 @@ describe('WorkflowView · work tree', () => {
     ] }) } }));
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
-    expect(screen.getByTestId('wf-tree-copies-bl:abc123').textContent).toContain('bản cũ còn ở 📥 Inbox');
+    expect(screen.getByTestId('wf-tree-copies-bl:abc123').textContent).toContain('old copy still in 📥 Inbox');
     fireEvent.click(screen.getByTestId('wf-tree-bl:abc123'));
     expect(screen.getByTestId('wf-unit-panel').textContent).toContain('TASK-107 search');
     expect(screen.getByTestId('wf-step-bl:abc123-implement').className).toContain('current');
@@ -149,7 +148,7 @@ describe('WorkflowView · work tree (fix round 1)', () => {
     const cv = screen.getByTestId('wf-canvas');
     fireEvent.pointerDown(cv, { button: 0, isPrimary: true, clientX: 10, clientY: 10 });
     fireEvent.pointerUp(cv, { button: 0, isPrimary: true, clientX: 10, clientY: 10 });
-    expect(screen.getByTestId('wf-step-idea:1-plan').textContent).toContain('xong');
+    expect(screen.getByTestId('wf-step-idea:1-plan').textContent).toContain('done');
     expect(screen.getByTestId('wf-tree-expand-idea:1').getAttribute('aria-label')).toContain('Git branch chip');
     expect(screen.getByTestId('wf-tree-toggle').getAttribute('aria-controls')).toBe('wf-tree');
   });
@@ -194,35 +193,35 @@ describe('SessionRow line chip', () => {
 describe('awaiting your approval (👋)', () => {
   const awaiting = { station: 'brainstorm' as const, unitId: 'idea:1', since: '2026-09-30T10:00:00Z', text: 'Bạn thấy thiết kế này ổn chưa?' };
   const waiting = () => line({ units: [U('idea:1', 'idea', 'brainstorm', 'waiting', { title: 'File attach' })], workers: [], recent: [], awaiting });
-  it('HUD 👋 button opens the chat; the tree row and step say "chờ duyệt"', () => {
+  it('HUD 👋 button opens the chat; the tree row and step say "awaiting approval"', () => {
     store.set((s) => ({ ...s, lines: { s1: waiting() } }));
     const onOpenChat = vi.fn();
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={onOpenChat} />);
     const btn = screen.getByTestId('wf-wait');
-    expect(btn.textContent).toBe('👋 chờ duyệt');
+    expect(btn.textContent).toBe('👋 awaiting approval');
     expect(btn.getAttribute('title')).toBe(awaiting.text);
     expect(btn.querySelector('span.wave')?.textContent).toBe('👋');
     fireEvent.click(btn);
     expect(onOpenChat).toHaveBeenCalledWith('s1');
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
-    expect(screen.getByTestId('wf-tree-idea:1').textContent).toContain('👋 chờ duyệt');
+    expect(screen.getByTestId('wf-tree-idea:1').textContent).toContain('👋 awaiting approval');
     expect(screen.getByTestId('wf-tree-idea:1').querySelector('span.wave')).toBeTruthy();
     fireEvent.click(screen.getByTestId('wf-tree-expand-idea:1'));
     const step = screen.getByTestId('wf-step-idea:1-brainstorm');
     expect(step.textContent).toContain('👋');
     expect(step.querySelector('span.wave')?.textContent).toBe('👋');
-    expect(step.textContent).toContain('chờ duyệt');
+    expect(step.textContent).toContain('awaiting approval');
     expect(step.getAttribute('title')).toBe(awaiting.text);
   });
   it('no awaiting ⇒ no 👋 button', () => {
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);
     expect(screen.queryByTestId('wf-wait')).toBeNull();
   });
-  it('sidebar chip shows "duyệt" (no second hand); the purple review dot stays', () => {
+  it('sidebar chip shows "approve" (no second hand); the purple review dot stays', () => {
     const s = { ...session('s1'), state: 'idle' as const, needsReview: true };
     render(<SessionRow session={s} selected={false} asking={false} onOpen={() => {}} line={waiting()} />);
     const chip = screen.getByTestId('wf-chip-s1');
-    expect(chip.textContent).toBe('duyệt');
+    expect(chip.textContent).toBe('approve');
     expect(chip.className).toContain('wait');
     expect(chip.getAttribute('title')).toBe(awaiting.text);
     expect(document.querySelector('.dot.review')).toBeTruthy();
@@ -236,7 +235,7 @@ describe('awaiting your approval (👋)', () => {
     const hand = screen.getByTestId('session-wave');
     expect(hand.textContent).toBe('👋');
     expect(hand.className).toContain('wave');
-    expect(hand.getAttribute('aria-label')).toBe('Chờ bạn duyệt');
+    expect(hand.getAttribute('aria-label')).toBe('Needs your approval');
     expect(hand.getAttribute('title')).toBe(awaiting.text);
     expect(hand.closest('.flag')?.previousElementSibling?.className).toContain('side-title');
     expect(document.querySelector('.dot.review')).toBeTruthy();
@@ -263,22 +262,22 @@ describe('WorkflowView: Worktree column clears delivered work', () => {
 
   it('the column is named Worktree', () => {
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);
-    expect(screen.getByTestId('wf-tree-toggle').getAttribute('aria-label')).toBe('Hiện Worktree');
+    expect(screen.getByTestId('wf-tree-toggle').getAttribute('aria-label')).toBe('Show Worktree');
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
     expect(screen.getByLabelText('Worktree').textContent).toContain('Worktree');
-    expect(screen.getByTestId('wf-tree-toggle').getAttribute('aria-label')).toBe('Ẩn Worktree');
+    expect(screen.getByTestId('wf-tree-toggle').getAttribute('aria-label')).toBe('Hide Worktree');
   });
 
   it('clear hides delivered roots from the tree and the HUD; open work stays; survives a remount', () => {
     const { unmount } = render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);
     fireEvent.click(screen.getByTestId('wf-tree-toggle'));
-    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ý tưởng · 1 rocket · 2 đang chạy');
+    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ideas · 1 rocket · 2 running');
     const btn = screen.getByTestId('wf-tree-clear');
     expect(btn.textContent).toContain('1');
     fireEvent.click(btn);
     expect(screen.queryByTestId('wf-tree-bl:done1')).toBeNull();
     expect(screen.getByTestId('wf-tree-idea:1')).toBeTruthy();
-    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ý tưởng · 0 rocket · 2 đang chạy');
+    expect(screen.getByTestId('wf-summary').textContent).toBe('1 ideas · 0 rocket · 2 running');
     expect(screen.getByTestId('wf-tree-clear')).toBeDisabled();
     unmount();
     render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />);

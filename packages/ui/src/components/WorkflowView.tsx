@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useStore, store } from '../state/store.ts';
 import { Api } from '../api.ts';
@@ -183,27 +184,27 @@ export function WorkflowView({ sessionId, onBack, onOpenChat, chat }: { sessionI
     <section className={`map wf-view${treeOpen ? ' tree-open' : ''}`} data-testid="workflow-view">
       <div className="map-stage" style={{ ['--wf-chat-w' as string]: chatWidthCss }}>
         {scene && !show3d && (
-          <canvas ref={canvasRef} className="map-canvas" data-testid="wf-canvas" aria-label="Dây chuyền của session"
+          <canvas ref={canvasRef} className="map-canvas" data-testid="wf-canvas" aria-label={t('workflow.canvasAria')}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             onPointerCancel={() => { loop.current.drag = null; }} />
         )}
         {line && show3d && (
-          <Suspense fallback={<p className="map-empty">Đang tải xưởng 3D…</p>}>
+          <Suspense fallback={<p className="map-empty">{t('workflow.loading3d')}</p>}>
             <Workflow3D key={hero} hero={hero} line={line} selectedRoot={selectedRoot} onOpenChat={() => onOpenChat(sessionId)} onFallback={setFallback} onFocus={setFocused3d} />
           </Suspense>
         )}
-        {fallback && <p className="wf-warning" data-testid="w3d-fallback">Không mở được 3D ({fallback}) — đang hiện 2D.</p>}
-        <nav className="map-crumbs" aria-label="Vị trí">
+        {fallback && <p className="wf-warning" data-testid="w3d-fallback">{t('workflow.no3d2d', { reason: fallback })}</p>}
+        <nav className="map-crumbs" aria-label={t('workflow.locationAria')}>
           <button type="button" data-testid="wf-back" onClick={onBack}>← Chat</button>
           <span aria-hidden>›</span>
           <span className="wf-crumb">Workflow · {session?.title ?? ''}</span>
-          <span className="wf-skin" role="group" aria-label="Kiểu hiển thị">
+          <span className="wf-skin" role="group" aria-label={t('workflow.skinAria')}>
             <button type="button" data-testid="wf-skin-2d" aria-pressed={!show3d} onClick={() => pickSkin('2d')}>2D</button>
             <button type="button" data-testid="wf-skin-3d" aria-pressed={show3d} onClick={() => pickSkin('3d')}>3D</button>
           </span>
           {/* Also over the 2D fallback: a Gundam that failed to load can be switched back to the rocket. */}
           {skin === '3d' && (
-            <span className="wf-skin wf-hero" role="group" aria-label="Mô hình">
+            <span className="wf-skin wf-hero" role="group" aria-label={t('workflow.modelAria')}>
               {HEROES.map((h) => <button key={h.key} type="button" data-testid={`wf-hero-${h.key}`} aria-pressed={hero === h.key} title={h.label} onClick={() => pickHero(h.key)}>{h.icon}</button>)}
             </span>
           )}
@@ -212,16 +213,16 @@ export function WorkflowView({ sessionId, onBack, onOpenChat, chat }: { sessionI
           {line && c && (
             <div className="wf-hud">
               <span className="wf-badge" data-testid="wf-mode">{line.mode}</span>
-              <span data-testid="wf-summary">{c.ideas} ý tưởng · {c.rockets} rocket · {c.active} đang chạy</span>
+              <span data-testid="wf-summary">{t('workflow.summary', { ideas: c.ideas, rockets: c.rockets, active: c.active })}</span>
               {line.awaiting && (
-                <button type="button" className="wf-wait" data-testid="wf-wait" title={line.awaiting.text} onClick={() => onOpenChat(sessionId)}><Wave /> chờ duyệt</button>
+                <button type="button" className="wf-wait" data-testid="wf-wait" title={line.awaiting.text} onClick={() => onOpenChat(sessionId)}><Wave /> {t('line.subAwaiting')}</button>
               )}
             </div>
           )}
         </nav>
         {chat && <div className="wf-chat" data-testid="wf-chat">{chat}</div>}
         {line?.warning && <p className="wf-warning" data-testid="wf-warning">{line.warning}</p>}
-        {!line && <p className="map-empty" data-testid="wf-missing">Chưa có dữ liệu dây chuyền cho session này.</p>}
+        {!line && <p className="map-empty" data-testid="wf-missing">{t('workflow.missing')}</p>}
         {scene?.empty && <p className="map-empty">{scene.empty}</p>}
       </div>
       <aside className="wf-tree-col" aria-label="Worktree">
@@ -229,10 +230,10 @@ export function WorkflowView({ sessionId, onBack, onOpenChat, chat }: { sessionI
           {treeOpen && <b>Worktree</b>}
           {treeOpen && (
             <button type="button" className="wf-tree-clear" data-testid="wf-tree-clear" disabled={delivered.length === 0}
-              title="Ẩn việc Ready to launch" aria-label={`Ẩn ${delivered.length} việc Ready to launch`} onClick={clearDelivered}>🧹 {delivered.length}</button>
+              title={t('workflow.hideDelivered')} aria-label={t('workflow.hideDeliveredN', { n: delivered.length })} onClick={clearDelivered}>🧹 {delivered.length}</button>
           )}
           <button type="button" className="ghost-icon" data-testid="wf-tree-toggle" aria-expanded={treeOpen} aria-controls="wf-tree"
-            aria-label={treeOpen ? 'Ẩn Worktree' : 'Hiện Worktree'} onClick={() => setTreeOpen((o) => !o)}>{treeOpen ? '»' : '«'}</button>
+            aria-label={treeOpen ? t('workflow.hideTree') : t('workflow.showTree')} onClick={() => setTreeOpen((o) => !o)}>{treeOpen ? '»' : '«'}</button>
         </header>
         {treeOpen && line && <WorkTreePanel line={line} selected={selected} onSelect={setSelected} />}
       </aside>

@@ -139,7 +139,7 @@ describe('edit buffers', () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
     requestCloseTab('/r', 'a');
-    expect(confirm).toHaveBeenCalledWith('Bỏ thay đổi chưa lưu?');
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes?');
     expect(filesStore.get().byRoot['/r'].tabs).toHaveLength(1);
     expect(buf('/r', 'a')?.dirty).toBe(true);
     confirm.mockReturnValue(true);

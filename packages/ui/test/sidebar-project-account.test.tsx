@@ -41,7 +41,7 @@ describe('Sidebar · project default account', () => {
 
   it('no default: hover says it follows the global account', () => {
     render(<Sidebar state={state()} dispatch={() => {}} />);
-    expect(header().title).toContain('Account: mặc định chung');
+    expect(header().title).toContain('Account: shared default');
   });
 
   it('right-click: "Theo account mặc định" then "Đổi account ▸", whose hover submenu lists accounts by vendor', () => {
@@ -52,7 +52,7 @@ describe('Sidebar · project default account', () => {
     const menu = screen.getByTestId('project-menu');
     expect(menu.parentElement).toBe(document.body);                    // portalled: never under the chat pane
     const rows = Array.from(menu.querySelectorAll(':scope > button, :scope > .side-sub > button')).map((b) => b.textContent);
-    expect(rows.slice(0, 2)).toEqual(['Theo account mặc định', 'Đổi account · acc-A▸']);
+    expect(rows.slice(0, 2)).toEqual(['Use default account', 'Change account · acc-A▸']);
     expect(screen.queryByTestId('menu-accounts')).toBeNull();
     fireEvent.mouseEnter(screen.getByTestId('menu-accounts-trigger').parentElement!);
     const items = screen.getAllByTestId('menu-account');
@@ -88,7 +88,7 @@ describe('Sidebar · project default account', () => {
     cleanup();
     render(<Sidebar state={state()} dispatch={() => {}} />);
     fireEvent.contextMenu(header());
-    expect(screen.getByTestId('menu-account-follow')).toHaveTextContent('✓ Theo account mặc định');
+    expect(screen.getByTestId('menu-account-follow')).toHaveTextContent('✓ Use default account');
     expect(screen.getByTestId('menu-account-follow')).toBeDisabled();
   });
 

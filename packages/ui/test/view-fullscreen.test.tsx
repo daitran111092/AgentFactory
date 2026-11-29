@@ -59,7 +59,7 @@ describe('fullscreen for rendered views', () => {
     open('docs/spec.md', '# Spec');
     await screen.findByTestId('fs-md-view');
     const btn = screen.getByTestId('fs-fullscreen');
-    expect(btn.getAttribute('title')).toBe('Toàn màn hình (Esc để thoát)');
+    expect(btn.getAttribute('title')).toBe('Full screen (Esc to exit)');
     await act(async () => { fireEvent.click(btn); });
     expect(req).toHaveBeenCalledTimes(1);
     const target = req.mock.contexts[0] as Element;
@@ -95,7 +95,7 @@ describe('fullscreen for rendered views', () => {
     expect(btn.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('switching to Mã while fullscreen leaves fullscreen first', async () => {
+  it('switching to Code while fullscreen leaves fullscreen first', async () => {
     const { exit } = stubFullscreenApi();
     open('b.md', '# B');
     await screen.findByTestId('fs-md-view');
@@ -166,7 +166,7 @@ describe('fullscreen for rendered views', () => {
     fsRead.mockResolvedValue({ content: '# Big', size: 14_680_064, truncated: true, binary: false });
     render(<FileViewer root={root} />);
     await screen.findByTestId('fs-md-view');
-    const trunc = screen.getByText(/Đang xem 1 MB đầu/);
+    const trunc = screen.getByText(/Showing the first 1 MB/);
     expect(trunc.closest('.fs-render')).toBeTruthy();
   });
 

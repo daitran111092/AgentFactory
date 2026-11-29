@@ -24,7 +24,7 @@ describe('needs review (purple dot + Mark Done)', () => {
   it('purple dot for a finished session waiting to be looked at; running / error keep their colour', () => {
     const { rerender } = render(<SessionRow session={session('s1', { state: 'idle', needsReview: true })} selected={false} asking={false} onOpen={() => {}} />);
     expect(dot()).toHaveClass('review');
-    expect(dot()).toHaveAttribute('aria-label', 'Xong · cần xem');
+    expect(dot()).toHaveAttribute('aria-label', 'Done · needs a look');
     rerender(<SessionRow session={session('s1', { state: 'suspended', needsReview: true })} selected={false} asking={false} onOpen={() => {}} />);
     expect(dot()).toHaveClass('review');
     rerender(<SessionRow session={session('s1', { state: 'running', needsReview: false })} selected={false} asking={false} onOpen={() => {}} />);
@@ -57,6 +57,6 @@ describe('needs review (purple dot + Mark Done)', () => {
   it('a done session shows a grey "done" dot and the Xong pill', () => {
     render(<SessionRow session={session('s1', { state: 'done', needsReview: false })} selected={false} asking={false} onOpen={() => {}} />);
     expect(dot()).toHaveClass('done');
-    expect(dot()).toHaveAttribute('aria-label', 'Xong');
+    expect(dot()).toHaveAttribute('aria-label', 'Done');
   });
 });

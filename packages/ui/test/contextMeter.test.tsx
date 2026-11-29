@@ -27,6 +27,6 @@ describe('reducer · session.compacted', () => {
   it('appends the compact divider', () => {
     let s = { ...withItems(initialState, 's1', []), lastSeq: 0 };
     s = reduce(s, { seq: 1, at: 'x', t: 'session.compacted', sessionId: 's1' } as any);
-    expect(s.items.s1).toEqual([{ kind: 'divider', seq: 1, text: '— đã compact ngữ cảnh —' }]);
+    expect(s.items.s1).toEqual([{ kind: 'divider', seq: 1, text: '— context compacted —' }]);
   });
 });

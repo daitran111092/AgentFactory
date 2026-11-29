@@ -61,7 +61,7 @@ describe('AccountService', () => {
   it('setSettings refuses an expired account as active', async () => {
     const b = await addLoggedIn('b@x.com');
     svc.markExpired(b.id);
-    expect(() => svc.setSettings({ activeAccountId: b.id })).toThrow('Account hết hạn đăng nhập');
+    expect(() => svc.setSettings({ activeAccountId: b.id })).toThrow('Account login has expired');
   });
 
   it('markExpired flags once, publishes, makes the account logged-out and skipped by pickTarget', async () => {
@@ -93,7 +93,7 @@ describe('AccountService', () => {
     const a = svc.create();
     svc.login(a.id);
     expect(svc.get(a.id)!.loginPending).toBe(true);
-    expect(() => svc.login(a.id)).toThrow(/đang đăng nhập/i);
+    expect(() => svc.login(a.id)).toThrow(/already logging in/i);
     auth.signIn(svc.configDirOf(a.id), 'second@x.com');
     await wait(40);
     expect(svc.get(a.id)).toMatchObject({ loggedIn: true, email: 'second@x.com', plan: 'pro', label: 'second@x.com', loginPending: false });
@@ -105,8 +105,8 @@ describe('AccountService', () => {
     const a = svc.create();
     svc.login(a.id);
     await wait(260);
-    expect(svc.get(a.id)).toMatchObject({ loggedIn: false, loginPending: false, loginError: 'Đăng nhập chưa hoàn tất' });
-    expect(events.some((e) => e.t === 'account.updated' && e.account.id === a.id && e.account.loginError === 'Đăng nhập chưa hoàn tất')).toBe(true);
+    expect(svc.get(a.id)).toMatchObject({ loggedIn: false, loginPending: false, loginError: 'Login not completed' });
+    expect(events.some((e) => e.t === 'account.updated' && e.account.id === a.id && e.account.loginError === 'Login not completed')).toBe(true);
   });
 
   it('loginError is cleared when a new login starts and stays null once it succeeds', async () => {
@@ -114,7 +114,7 @@ describe('AccountService', () => {
     expect(svc.get(a.id)!.loginError).toBeNull();
     svc.login(a.id);
     await wait(260);
-    expect(svc.get(a.id)!.loginError).toBe('Đăng nhập chưa hoàn tất');
+    expect(svc.get(a.id)!.loginError).toBe('Login not completed');
     svc.login(a.id);
     expect(svc.get(a.id)).toMatchObject({ loginPending: true, loginError: null });
     auth.signIn(svc.configDirOf(a.id), 'a@x.com');
@@ -162,7 +162,7 @@ describe('AccountService', () => {
       await wait(30);
       auth.finish(false);
       await wait(20);
-      expect(svc.get(id)).toMatchObject({ loginPending: false, authExpired: true, loginError: 'Đăng nhập chưa hoàn tất' });
+      expect(svc.get(id)).toMatchObject({ loginPending: false, authExpired: true, loginError: 'Login not completed' });
       expect(loggedInCalls).toEqual([]);
     });
 
@@ -171,11 +171,11 @@ describe('AccountService', () => {
       auth.withDone = true;
       svc.login(id);
       await wait(260);
-      expect(svc.get(id)).toMatchObject({ loginPending: false, authExpired: true, loginError: 'Đăng nhập chưa hoàn tất' });
+      expect(svc.get(id)).toMatchObject({ loginPending: false, authExpired: true, loginError: 'Login not completed' });
       expect(auth.cancelled).toBe(1);
       auth.finish(true);
       await wait(20);
-      expect(svc.get(id)).toMatchObject({ authExpired: true, loginError: 'Đăng nhập chưa hoàn tất' });
+      expect(svc.get(id)).toMatchObject({ authExpired: true, loginError: 'Login not completed' });
       expect(loggedInCalls).toEqual([]);
     });
 
@@ -236,7 +236,7 @@ describe('AccountService', () => {
       expect(svc.markExpired(id)).toBe(true);
       expect(svc.get(id)).toMatchObject({ authExpired: true, loginError: null });
       expect(svc.usability(id)).toBe('logged-out');
-      expect(() => svc.setSettings({ activeAccountId: id })).toThrow('Account hết hạn đăng nhập');
+      expect(() => svc.setSettings({ activeAccountId: id })).toThrow('Account login has expired');
       expect(svc.markExpired(id)).toBe(false);
       // another quiet attempt, then a good turn clears flag + hint
       svc.login(id);
@@ -265,7 +265,7 @@ describe('AccountService', () => {
 
   it('setSettings refuses an account that is not logged in, and publishes settings.updated', async () => {
     const a = svc.create();
-    expect(() => svc.setSettings({ activeAccountId: a.id })).toThrow(/chưa đăng nhập/i);
+    expect(() => svc.setSettings({ activeAccountId: a.id })).toThrow(/not logged in/i);
     const b = await addLoggedIn('b@x.com');
     expect(svc.setSettings({ activeAccountId: b.id, autoSwitch: false })).toEqual({ activeAccountId: b.id, autoSwitch: false, activeCodexAccountId: null, defaultVendor: 'claude' });
     expect(events.at(-1)).toMatchObject({ t: 'settings.updated', settings: { activeAccountId: b.id } });
@@ -292,7 +292,7 @@ describe('AccountService', () => {
     const b = await addLoggedIn('b@x.com');
     expect(() => svc.remove('default', () => false)).toThrow();
     svc.setSettings({ activeAccountId: b.id });
-    expect(() => svc.remove(b.id, () => false)).toThrow(/đang dùng/);
+    expect(() => svc.remove(b.id, () => false)).toThrow(/in use/);
     svc.setSettings({ activeAccountId: 'default' });
     expect(() => svc.remove(b.id, () => true)).toThrow(/session/);
     const dir = svc.configDirOf(b.id)!;
@@ -364,5 +364,21 @@ describe('AccountService', () => {
     clock = Date.parse('2026-09-29T09:30:00Z');                 // b's limit expired
     expect(svc.pickTarget(c.id)!.id).toBe(b.id);
     void d;
+  });
+});
+
+describe('AccountService legacy placeholder labels', () => {
+  it.each(['Account mới', 'Mặc định (~/.claude)'])('replaces old label %s with the email once logged in', async (old) => {
+    const db = openDb(':memory:');
+    const repo = new AccountsRepo(db);
+    const a = new FakeAuth();
+    a.signIn(null, 'legacy@x.com');
+    const bus = new EventBus(new Repo(db));
+    const mk = () => new AccountService({ repo, bus, auth: a, accountsRoot: tmpDir('af-accounts-'), claudeHome: tmpDir('af-home-'), now: () => T0 });
+    await mk().boot(); // creates the default row
+    const id = repo.list()[0]!.id;
+    repo.update(id, { label: old });
+    await mk().boot();
+    expect(repo.get(id)!.label).toBe('legacy@x.com');
   });
 });

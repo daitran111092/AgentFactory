@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
-import type { McpLoginState } from '@af/shared';
+import { t, type McpLoginState } from '@af/shared';
 import type { EventBus } from '../events/bus.ts';
 import type { McpRemoteServer } from '../runner/mcpRemote.ts';
 
@@ -33,9 +33,9 @@ export class McpLoginService {
       this.set(url, state, error);
       if (state === 'ok') this.d.onOk(url);
     };
-    const timer = setTimeout(() => { child.kill(); settle('failed', 'hết thời gian'); }, this.d.timeoutMs ?? 360_000);
+    const timer = setTimeout(() => { child.kill(); settle('failed', t('mcp.loginTimeout')); }, this.d.timeoutMs ?? 360_000);
     child.on('error', (err) => settle('failed', err.message));
-    child.on('exit', (code) => (code === 0 ? settle('ok') : settle('failed', `lỗi đăng nhập (mã ${code})`)));
+    child.on('exit', (code) => (code === 0 ? settle('ok') : settle('failed', t('mcp.loginFailed', { code: String(code) }))));
     return 'running';
   }
 

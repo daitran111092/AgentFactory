@@ -1,6 +1,6 @@
 import { basename, dirname, isAbsolute, normalize, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { agentKey, applyAgentEvent, roleOf, type AgentMap, type AgentRef, type AppEvent, type LineAwaiting, type LineStation, type LineUnit, type LineWorker, type RocketOutcome, type SessionLineDTO, type WorkflowDTO } from '@af/shared';
+import { t, agentKey, applyAgentEvent, roleOf, type AgentMap, type AgentRef, type AppEvent, type LineAwaiting, type LineStation, type LineUnit, type LineWorker, type RocketOutcome, type SessionLineDTO, type WorkflowDTO } from '@af/shared';
 import { deriveWorkflow } from './derive.ts';
 import { reduceReports, reportedUnits, reportWarning } from './derive-reported.ts';
 import { nextShellCwd, shellSteps, parseBacklog, todosOf, type BacklogItem } from './line-sources.ts';
@@ -420,7 +420,7 @@ const EMOJI: Partial<Record<LineUnit['kind'], string>> = { idea: '💡', spec: '
 /** Session Line from events + files + ledgers (spec session-line §4). Pure; never throws. */
 export function deriveSessionLine(i: LineInput): SessionLineDTO {
   try { return derive(i); } catch {
-    return { sessionId: i.sessionId, mode: 'chat', units: [idea0(i.events[0]?.at ?? null)], workers: [], asks: [], recent: [], warning: 'Không dựng được dây chuyền', updatedAt: i.now };
+    return { sessionId: i.sessionId, mode: 'chat', units: [idea0(i.events[0]?.at ?? null)], workers: [], asks: [], recent: [], warning: t('line.buildFailed'), updatedAt: i.now };
   }
 }
 
@@ -733,7 +733,7 @@ function derive(i: LineInput): SessionLineDTO {
   const openIdea = (title: string | null, e: AppEvent) => {
     k++;
     brainstormSeqs.push(e.seq);
-    put({ id: `idea:${k}`, kind: 'idea', title: short(title ?? `Ý tưởng ${k}`), parentId: null, rootId: `idea:${k}`,
+    put({ id: `idea:${k}`, kind: 'idea', title: short(title ?? t('line.idea', { n: k })), parentId: null, rootId: `idea:${k}`,
       station: 'brainstorm', state: 'waiting', since: e.at }, e.seq);
     lastUser = null;
     lastLifecycle = 'brainstorm';
@@ -1306,7 +1306,7 @@ function derive(i: LineInput): SessionLineDTO {
   const handingBack = live && !subRunning && lastAt('agent.finished') > lastAt('turn.finished');
   const steering = !mainRunning && live && (subRunning || handingBack);
   workers.unshift({ ref: 'main', role: 'Orchestration', station: anchorStation, active: mainRunning || steering,
-    description: mainRunning ? 'Đang xử lý' : subRunning && live ? 'Chờ subagent' : handingBack ? 'Nhận kết quả' : awaiting ? 'Chờ bạn duyệt' : 'Rảnh' });
+    description: mainRunning ? t('line.working') : subRunning && live ? t('line.waitSubagent') : handingBack ? t('line.receiving') : awaiting ? t('line.waitApproval') : t('line.idle') });
 
   const recent = buildingRecent ?? ordered
     .filter((x) => EMOJI[x.kind] && x.id !== 'idea:0')

@@ -7,6 +7,7 @@ vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSess
 vi.mock('../src/line/draw.ts', async (orig) => ({ ...(await orig<typeof import('../src/line/draw.ts')>()), drawScene: vi.fn() }));
 
 import { App } from '../src/App.tsx';
+import { defaultDesks, desks } from '../src/state/desks.ts';
 import { store } from '../src/state/store.ts';
 import { NAV_KEY, initialNav, nav } from '../src/state/nav.ts';
 import { filesStore } from '../src/files/state.ts';
@@ -19,6 +20,7 @@ beforeEach(() => {
   installCanvasStubs();
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
   localStorage.clear();
+  desks.replace(defaultDesks());
   nav.replace(initialNav());
   // jsdom has no scrollIntoView (ChatView's autoscroll effect calls it on mount).
   Element.prototype.scrollIntoView = vi.fn();
@@ -41,14 +43,14 @@ describe('App · Session panel', () => {
     render(<App />);
     const toggle = screen.getByTestId('sidebar-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('aria-label', 'Hiện Session');
+    expect(toggle).toHaveAttribute('aria-label', 'Show sessions');
     expect(toggle).toHaveTextContent('»');
     expect(screen.queryByRole('navigation', { name: 'Session' })).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getByRole('navigation', { name: 'Session' })).toBeInTheDocument();
     const hide = screen.getByTestId('sidebar-toggle');
     expect(hide).toHaveAttribute('aria-expanded', 'true');
-    expect(hide).toHaveAttribute('aria-label', 'Ẩn Session');
+    expect(hide).toHaveAttribute('aria-label', 'Hide sessions');
     expect(hide).toHaveTextContent('«');
     expect(hide).toHaveAttribute('aria-controls', 'sidebar');
     fireEvent.click(hide);
@@ -70,11 +72,11 @@ describe('App · Session panel', () => {
     show.focus();
     fireEvent.click(show);
     const hide = screen.getByTestId('sidebar-toggle');
-    expect(hide).toHaveAttribute('aria-label', 'Ẩn Session');
+    expect(hide).toHaveAttribute('aria-label', 'Hide sessions');
     expect(document.activeElement).toBe(hide);
     fireEvent.click(hide);
     const again = screen.getByTestId('sidebar-toggle');
-    expect(again).toHaveAttribute('aria-label', 'Hiện Session');
+    expect(again).toHaveAttribute('aria-label', 'Show sessions');
     expect(document.activeElement).toBe(again);
   });
 
@@ -97,7 +99,7 @@ describe('App · pending questions cue (F4)', () => {
     render(<App />);
     const b = screen.getByTestId('pending-open');
     expect(b).toHaveTextContent('❓ 2');
-    expect(b).toHaveAttribute('aria-label', '2 câu hỏi đang chờ');
+    expect(b).toHaveAttribute('aria-label', '2 questions waiting');
   });
 
   it('opens the chat of the oldest asking session', () => {
@@ -146,7 +148,7 @@ describe('App · modes', () => {
     seed({ projects: [project({ visible: false })] });
     render(<App />);
     expect(pressed('mode-chat')).toBe('true');
-    expect(screen.getByRole('heading', { name: 'Session mới' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument();
   });
 
   it('a saved mode:map (the removed Map) renders Chat', () => {
@@ -229,8 +231,8 @@ describe('App · session list', () => {
     fireEvent.click(screen.getByTestId('mode-chat'));
     openTop();
     fireEvent.contextMenu(screen.getByText('still live'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
-    await waitFor(() => expect(screen.getByText(/Không xoá được session:.*Đóng session trước khi xoá/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete session' }));
+    await waitFor(() => expect(screen.getByText(/Couldn't delete session:.*Đóng session trước khi xoá/)).toBeInTheDocument());
   });
 
   it('right-click on a session dispatches deleteSession → calls Api.deleteSession', async () => {
@@ -249,7 +251,7 @@ describe('App · session list', () => {
     fireEvent.click(screen.getByTestId('mode-chat'));
     openTop();
     fireEvent.contextMenu(screen.getByText('kill me'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Xoá session' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete session' }));
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([u, init]) => String(u).endsWith('/api/sessions/s1') && (init as RequestInit)?.method === 'DELETE');
       expect(call).toBeDefined();
@@ -270,7 +272,7 @@ describe('App · session list', () => {
         return { ...s, sessions: rest };
       });
     });
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Session mới' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument());
   });
 
   it('has no Inbox tab or overlay (spec #3)', () => {
@@ -315,7 +317,7 @@ describe('App · File mode and 📁 panel', () => {
     seed();
     render(<App />);
     expect(screen.queryByTestId('files-toggle')).toBeNull();
-    expect(screen.queryByText(/thông báo/i)).toBeNull();
+    expect(screen.queryByText(/notifications/i)).toBeNull();
     expect(screen.getByTestId('terminal-toggle')).toHaveTextContent(/^▸_$/);
     expect(screen.getByTestId('terminal-toggle')).toHaveAccessibleName('Terminal');
   });
@@ -385,7 +387,7 @@ describe('App · File mode and 📁 panel', () => {
       render(<App />);
       if (!screen.queryByRole('navigation', { name: 'Session' })) fireEvent.click(screen.getByTestId('sidebar-toggle'));
       fireEvent.click(screen.getByTestId('add-project'));
-      await waitFor(() => expect(screen.getByLabelText('Tên:')).toHaveValue('demo'));
+      await waitFor(() => expect(screen.getByLabelText('Name:')).toHaveValue('demo'));
       expect(ctrlP()).toBe(false);
       expect(ctrlP({ metaKey: true })).toBe(false);
       expect(pressed('mode-chat')).toBe('true');

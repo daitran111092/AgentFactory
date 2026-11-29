@@ -17,7 +17,7 @@ test('a brainstorm handed back for approval shows 👋 in the sidebar; the chip 
   await page.getByTestId('mode-chat').click();
   await expandTop(page, root); // an idle session's project starts collapsed
   const chip = page.getByTestId(`wf-chip-${s.id}`);
-  await expect(chip).toHaveText('duyệt');
+  await expect(chip).toHaveText('approve');
   await expect(chip).toHaveClass(/\bwait\b/);
   const hand = page.locator(`[data-session-id="${s.id}"] [data-testid="session-wave"]`);
   await expect(hand).toHaveText('👋');
@@ -44,7 +44,7 @@ test('a chat session (no superpowers) whose turn ends asking shows the waving �
   const hand = page.locator(`[data-session-id="${s.id}"] [data-testid="session-wave"]`);
   await expect(hand).toHaveText('👋');
   await expect(hand).toHaveAttribute('title', 'Bạn có muốn mình chạy release không?');
-  await expect(hand).toHaveAttribute('aria-label', 'Chờ bạn duyệt');
+  await expect(hand).toHaveAttribute('aria-label', 'Needs your approval');
   await page.locator(`[data-session-id="${s.id}"]`).screenshot({ path: '/tmp/af-wave-row.png' });
   await api.dispose();
 });

@@ -207,7 +207,7 @@ describe('ChildNotifier', () => {
     expect(handleOf(child)).toBe(first); // not relaunched
     expect(repo.getSession(child)!.state).toBe('error');
     expect(notices(parent)).toHaveLength(1);
-    expect(notices(parent)[0]).toMatch(/\) failed\.\n\nTất cả account đã hết limit/);
+    expect(notices(parent)[0]).toMatch(/\) failed\.\n\nAll accounts have hit their limit/);
   });
 
   it('marked done notifies even after finished', async () => {
@@ -293,6 +293,47 @@ describe('ChildNotifier', () => {
     expect(notices(parent)).toHaveLength(1);
     expect(runner.starts.filter((s) => s.opts.sessionId === parent)).toHaveLength(parentStarts);
     off3();
+  });
+
+  const LEGACY_VI = 'Lượt trả lời bị ngắt vì daemon khởi động lại (vd. release:local) — câu trả lời đã mất, hãy gửi lại tin nhắn.';
+  const freshNotifier = () => {
+    const m = new SessionManager({ repo, bus, runner, agents: { list: () => [] } });
+    m.boot();
+    const n = new ChildNotifier({ repo, bus, sessions: m });
+    return { n, off: n.start() };
+  };
+
+  it('legacy Vietnamese interrupt is reported once and rewritten to REPORTED', async () => {
+    const { parent, child } = await family();
+    say(child, 'half way');
+    await settle();
+    await mgr.shutdown();
+    repo.updateSession(child, { lastError: LEGACY_VI }, { touch: false });
+    off();
+    events = [];
+    const { n, off: off2 } = freshNotifier();
+    n.notifyInterruptedAtStartup();
+    n.notifyInterruptedAtStartup();
+    await settle();
+    expect(notices(parent)).toHaveLength(1);
+    expect(repo.getSession(child)).toMatchObject({ state: 'suspended', lastError: INTERRUPTED_BY_RESTART_REPORTED });
+    off2();
+  });
+
+  it('legacy "(đã báo session cha)" form is not reported again', async () => {
+    const { parent, child } = await family();
+    say(child, 'half way');
+    await settle();
+    await mgr.shutdown();
+    repo.updateSession(child, { lastError: `${LEGACY_VI} (đã báo session cha)` }, { touch: false });
+    off();
+    events = [];
+    const { n, off: off2 } = freshNotifier();
+    n.notifyInterruptedAtStartup();
+    await settle();
+    expect(notices(parent)).toHaveLength(0);
+    expect(repo.getSession(child)!.lastError).toBe(`${LEGACY_VI} (đã báo session cha)`);
+    off2();
   });
 
   it('a stale interrupt (no turn in flight) does not silence a later settle', async () => {

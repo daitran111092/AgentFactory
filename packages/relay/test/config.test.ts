@@ -11,7 +11,7 @@ describe('loadRelayConfig', () => {
   });
   it('reads overrides', () => {
     const c = loadRelayConfig({ RELAY_PORT: '9000', RELAY_BRIDGE_SECRET: 'x', CF_ACCESS_TEAM_DOMAIN: 'myteam.cloudflareaccess.com', CF_ACCESS_AUD: 'aud123', RELAY_UI_DIR: '/ui' });
-    expect(c).toEqual({ port: 9000, bridgeSecret: 'x', accessTeamDomain: 'myteam.cloudflareaccess.com', accessAud: 'aud123', uiDir: '/ui' });
+    expect(c).toEqual({ port: 9000, bridgeSecret: 'x', accessTeamDomain: 'myteam.cloudflareaccess.com', accessAud: 'aud123', uiDir: '/ui', fcmServiceAccount: null });
   });
   it('throws when bridge secret missing', () => {
     expect(() => loadRelayConfig({})).toThrow(/RELAY_BRIDGE_SECRET/);

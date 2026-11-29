@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { awaitsReloginConfirm, type AccountDTO, type AgentMap, type SessionDTO } from '@af/shared';
+import { awaitsReloginConfirm, type AccountDTO, type AgentMap, type SessionDTO, t } from '@af/shared';
 import { Api } from '../api.ts';
 import { useStore } from '../state/store.ts';
 import { BatteryIcon } from './BatteryIcon.tsx';
 import { VendorMark } from './AccountCard.tsx';
 import { fmtReset, isLimited } from './usageLevel.ts';
 
-export const BUSY_TITLE = 'Đang chạy — đổi account sau';
+const busyTitle = () => t('session.busyAccount');
 /** Same as the daemon's HANDBACK_GRACE_MS (sessions/idle.ts): a subagent that just handed back may wake main up. */
 const HANDBACK_GRACE_MS = 120_000;
 
@@ -64,8 +64,8 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
   /** Re-login must stay reachable mid-turn (an auth failure leaves the session running): only switching is busy-gated. */
   const canOpen = !busy || loggedIn.some((a) => a.authExpired);
   const Relogin = ({ a, cls = 'account-relogin' }: { a: AccountDTO; cls?: string }) => a.loginPending
-    ? <small className="muted account-pending">Đang chờ…</small>
-    : <button type="button" className={cls} onClick={() => relogin(a.id)}>Đăng nhập lại</button>;
+    ? <small className="muted account-pending">{t('account.pending')}</small>
+    : <button type="button" className={cls} onClick={() => relogin(a.id)}>{t('account.relogin')}</button>;
 
   const choose = (to: string) => {
     setOpen(false);
@@ -77,17 +77,17 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
   return (
     <div ref={ref} className={`account-chip${dock ? ' dock' : ''}`} data-testid="account-chip">
       <button type="button" data-testid="account-chip-button" className={`btn account-chip-btn${unset ? ' unset' : ''}${expired ? ' expired' : ''}`} data-expired={expired || undefined}
-        disabled={!canOpen} title={busy ? BUSY_TITLE : session.accountPinned ? 'Account của session (đã chọn) — đổi' : 'Account của session — đổi'}
+        disabled={!canOpen} title={busy ? busyTitle() : session.accountPinned ? t('account.chipPinned') : t('account.chipDefault')}
         aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {dock && <VendorMark vendor={session.vendor} compact />}
         <span className="account-name">{expired && <span aria-hidden>⚠ </span>}{dock ? '' : '👤 '}{account?.label ?? id}</span>
         {dock ? <span className="account-chip-caret" aria-hidden>▾</span> : account && <BatteryIcon account={account} size="sm" now={now} />}
       </button>
-      {pending && <small className="muted account-pending" data-testid="account-chip-pending">Đang chờ…</small>}
+      {pending && <small className="muted account-pending" data-testid="account-chip-pending">{t('account.pending')}</small>}
       {loginError && !pending && <span className="error account-chip-error" data-testid="account-chip-login-error" title={loginError} aria-label={loginError}>⚠</span>}
       {error && <span className="error account-chip-error" data-testid="account-chip-error" role="alert" aria-label={error} title={error}>⚠</span>}
       {open && (
-        <div className="account-chip-menu" role="listbox" aria-label="Account cho session">
+        <div className="account-chip-menu" role="listbox" aria-label={t('account.forSession')}>
           {expired && account && <Relogin a={account} />}
           {other.length > 0 && <div className="account-group">{heading(session.vendor)}</div>}
           {loggedIn.map((a) => {
@@ -98,13 +98,13 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
                 <button type="button" role="option" aria-selected={a.id === session.accountId} disabled className="account-opt-main">
                   <BatteryIcon account={a} size="sm" now={now} />
                   <span className="account-name" title={a.label}>{a.label}</span>
-                  <small className="error">Hết hạn</small>
+                  <small className="error">{t('account.expiredShort')}</small>
                 </button>
                 {a.id !== id && <Relogin a={a} />}
               </div>
             );
             return (
-              <button key={a.id} type="button" role="option" aria-selected={a.id === session.accountId} disabled={limited || busy} title={busy ? BUSY_TITLE : undefined}
+              <button key={a.id} type="button" role="option" aria-selected={a.id === session.accountId} disabled={limited || busy} title={busy ? busyTitle() : undefined}
                 className={`account-option${limited ? ' dim' : ''}`} onClick={() => choose(a.id)}>
                 <BatteryIcon account={a} size="sm" now={now} />
                 <span className="account-name" title={a.label}>{a.label}</span>
@@ -115,11 +115,11 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
           })}
           {other.length > 0 && <div className="account-group">{heading(otherVendor)}</div>}
           {other.map((a) => (
-            <button key={a.id} type="button" role="option" aria-selected={false} disabled title={`Session này chạy bằng ${heading(session.vendor)}`}
+            <button key={a.id} type="button" role="option" aria-selected={false} disabled title={t('session.otherVendor', { vendor: heading(session.vendor) })}
               className="account-option dim">
               <VendorMark vendor={a.vendor} compact />
               <span className="account-name">{a.label}</span>
-              <small className="muted">khác vendor</small>
+              <small className="muted">{t('account.otherVendor')}</small>
             </button>
           ))}
         </div>

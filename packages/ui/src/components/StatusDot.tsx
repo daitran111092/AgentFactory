@@ -1,7 +1,8 @@
+import { t } from '@af/shared';
 import { useMemo } from 'react';
 import type { AgentMap, SessionDTO } from '@af/shared';
 import { useStore } from '../state/store.ts';
-import { STATE_LABEL } from './format.ts';
+import { stateLabel } from './format.ts';
 import { FAMILY_COLORS } from '../familyColors.ts';
 import { FileIcon, UI_ICONS } from '../files/fileIcons.tsx';
 
@@ -18,8 +19,8 @@ export function StatusDot({ session, background = false }: { session: SessionDTO
   const dotLit = inReview || review || bgRunning || session.state === 'running';
   const familyColor = session.familyColor ? FAMILY_COLORS[session.familyColor] : undefined;
   const familyStyle = dotLit && familyColor ? ({ '--dot-color': familyColor } as React.CSSProperties) : undefined;
-  if (inReview) return <i className="dot in-review" style={familyStyle} aria-label="In Review · chờ verify"><FileIcon icon={UI_ICONS.review} /></i>;
-  return <i className={`dot ${review ? 'review' : bgRunning ? 'running' : session.state}`} style={familyStyle} aria-label={review ? 'Xong · cần xem' : bgRunning ? 'Subagent đang chạy' : STATE_LABEL[session.state] ?? session.state} />;
+  if (inReview) return <i className="dot in-review" style={familyStyle} aria-label={t('session.reviewLabel')}><FileIcon icon={UI_ICONS.review} /></i>;
+  return <i className={`dot ${review ? 'review' : bgRunning ? 'running' : session.state}`} style={familyStyle} aria-label={review ? t('session.doneNeedsLook') : bgRunning ? t('session.subagentRunning') : stateLabel(session.state)} />;
 }
 
 /** Sessions whose main may be parked while background subagents keep working. */

@@ -22,14 +22,14 @@ describe('accounts in the UI state', () => {
   });
   it('turns account.switched into a notice chat item', () => {
     const s = withItems(initialState, 's1', [ev(5, { t: 'account.switched', sessionId: 's1', fromLabel: 'A', toLabel: 'B', window: 'five_hour' })]);
-    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 5, text: 'Đã chuyển sang B vì A hết limit 5h' }]);
+    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 5, text: 'Switched to B: A hit its 5h limit' }]);
   });
   it('turns account.expired into a notice chat item', () => {
     const s = withItems(initialState, 's1', [ev(6, { t: 'account.expired', sessionId: 's1', accountId: 'a', label: 'A' })]);
-    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 6, text: '⚠ Account A hết hạn đăng nhập — bấm Đăng nhập lại' }]);
+    expect(s.items.s1).toEqual([{ kind: 'notice', seq: 6, text: '⚠ Account A login expired — click Log in again' }]);
   });
   it('words the notice per window', () => {
-    expect(switchNoticeText({ fromLabel: 'A', toLabel: 'B', window: 'seven_day' })).toBe('Đã chuyển sang B vì A hết limit tuần');
-    expect(switchNoticeText({ fromLabel: 'A', toLabel: 'B', window: null })).toBe('Đã chuyển sang B vì A hết limit');
+    expect(switchNoticeText({ fromLabel: 'A', toLabel: 'B', window: 'seven_day' })).toBe('Switched to B: A hit its weekly limit');
+    expect(switchNoticeText({ fromLabel: 'A', toLabel: 'B', window: null })).toBe('Switched to B: A hit its limit');
   });
 });

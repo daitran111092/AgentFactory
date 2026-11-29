@@ -39,7 +39,7 @@ describe('NewSession · vendor toggle', () => {
     expect(screen.queryByRole('radio', { name: 'Codex' })).toBeNull();
     expect(screen.getByTestId('new-mode-select')).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
     expect(vi.mocked(Api.createSession).mock.calls[0]![0]).toMatchObject({ vendor: 'claude' });
   });
@@ -77,9 +77,9 @@ describe('NewSession · vendor toggle', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
     expect(screen.queryByTestId('new-mode-select')).toBeNull();
     expect(screen.queryByTestId('new-effort-select')).toBeNull();
-    expect(placeholder()).toBe('Nhập yêu cầu cho Codex… (Enter để gửi, Shift+Enter xuống dòng)');
+    expect(placeholder()).toBe('Type a request for Codex… (Enter to send, Shift+Enter for a new line)');
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
     const req = vi.mocked(Api.createSession).mock.calls[0]![0];
     expect(req).toMatchObject({ projectId: 'P', text: 'hi', vendor: 'codex' });
@@ -91,7 +91,7 @@ describe('NewSession · vendor toggle', () => {
     seed(both);
     render(<NewSession onCreated={() => {}} />);
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
     expect(vi.mocked(Api.createSession).mock.calls[0]![0]).toMatchObject({ vendor: 'claude', permissionMode: 'default' });
   });

@@ -23,9 +23,9 @@ describe('McpStatus', () => {
     const chips = screen.getAllByTestId('mcp-chip');
     expect(chips.map((c) => c.textContent)).toEqual(['jira', 'docs', 'figma', 'slow', 'odd']);
     expect(chips.map((c) => c.dataset.level)).toEqual(['ok', 'bad', 'warn', 'warn', 'warn']);
-    expect(chips[1]).toHaveAttribute('title', 'MCP docs: không kết nối được');
-    expect(chips[2]).toHaveAttribute('title', 'MCP figma: cần đăng nhập');
-    expect(screen.getByTestId('mcp-status')).toHaveAttribute('aria-label', 'MCP: 1/5 đã kết nối');
+    expect(chips[1]).toHaveAttribute('title', 'MCP docs: failed');
+    expect(chips[2]).toHaveAttribute('title', 'MCP figma: needs login');
+    expect(screen.getByTestId('mcp-status')).toHaveAttribute('aria-label', 'MCP: 1/5 connected');
   });
 
   describe('server list', () => {
@@ -45,7 +45,7 @@ describe('McpStatus', () => {
     it('groups Dự án (project + local) then Global, green only when connected', async () => {
       vi.spyOn(Api, 'mcpServers').mockResolvedValue(rows);
       await open([{ name: 'a', status: 'connected' }, { name: 'l', status: 'failed' }]);
-      expect(screen.getByTestId('mcp-group-project')).toHaveTextContent('Dự án');
+      expect(screen.getByTestId('mcp-group-project')).toHaveTextContent('Project');
       expect(screen.getByTestId('mcp-group-user')).toHaveTextContent('Global');
       expect([...screen.getByTestId('mcp-group-project').querySelectorAll('[data-testid="mcp-row"]')].map((r) => r.textContent)).toEqual(['a', 'l']);
       expect(row('a').dataset.level).toBe('ok');
@@ -73,7 +73,7 @@ describe('McpStatus', () => {
       expect(screen.queryByTestId('mcp-action')).toBeNull();
       fireEvent.click(row('g'));
       const btn = screen.getAllByTestId('mcp-action')[0];
-      expect(btn).toHaveTextContent('Đăng nhập');
+      expect(btn).toHaveTextContent('Log in');
       fireEvent.click(btn);
       expect(login).toHaveBeenCalledWith('s1', 'g');
     });
@@ -83,7 +83,7 @@ describe('McpStatus', () => {
       const rc = vi.spyOn(Api, 'mcpReconnect').mockResolvedValue({ suspended: [] });
       await open([{ name: 'g', status: 'failed' }]);
       fireEvent.click(row('g'));
-      expect(screen.getAllByTestId('mcp-action').map((b) => b.textContent)).toEqual(['Đăng nhập', 'Kết nối lại']);
+      expect(screen.getAllByTestId('mcp-action').map((b) => b.textContent)).toEqual(['Log in', 'Reconnect']);
       fireEvent.click(screen.getAllByTestId('mcp-action')[1]);
       expect(rc).toHaveBeenCalledWith('s1', 'g');
     });
@@ -94,7 +94,7 @@ describe('McpStatus', () => {
       await open();
       fireEvent.click(row('l'));
       fireEvent.click(screen.getByTestId('mcp-action'));
-      expect(screen.getByTestId('mcp-action')).toHaveTextContent('Kết nối lại');
+      expect(screen.getByTestId('mcp-action')).toHaveTextContent('Reconnect');
       expect(rc).toHaveBeenCalledWith('s1', 'l');
     });
 
@@ -102,7 +102,7 @@ describe('McpStatus', () => {
       vi.spyOn(Api, 'mcpServers').mockResolvedValue(rows);
       await open([], { 'https://g/mcp': { state: 'running' } });
       fireEvent.click(row('g'));
-      expect(row('g')).toHaveTextContent('đang đăng nhập…');
+      expect(row('g')).toHaveTextContent('logging in…');
       expect(screen.getAllByTestId('mcp-action')[0]).toBeDisabled();
       cleanup();
       vi.spyOn(Api, 'mcpServers').mockResolvedValue(rows);
@@ -137,14 +137,14 @@ describe('McpStatus', () => {
       expect(list).toHaveBeenCalledTimes(2);
     });
 
-    it('an empty list says Chưa define MCP (only once loaded)', async () => {
+    it('an empty list says No MCP defined (only once loaded)', async () => {
       let done!: (v: never[]) => void;
       vi.spyOn(Api, 'mcpServers').mockReturnValue(new Promise((r) => { done = r; }));
       render(<McpStatus servers={[]} sessionId="s1" />);
       fireEvent.click(screen.getByTestId('mcp-toggle'));
-      expect(screen.queryByText('Chưa define MCP')).toBeNull();
+      expect(screen.queryByText('No MCP defined')).toBeNull();
       done([]);
-      expect(await screen.findByText('Chưa define MCP')).toBeInTheDocument();
+      expect(await screen.findByText('No MCP defined')).toBeInTheDocument();
     });
 
     it('no sessionId: says so, no fetch', () => {
@@ -152,7 +152,7 @@ describe('McpStatus', () => {
       render(<McpStatus servers={[]} />);
       fireEvent.click(screen.getByTestId('mcp-toggle'));
       expect(f).not.toHaveBeenCalled();
-      expect(screen.getByTestId('mcp-pop')).toHaveTextContent('Chưa mở session');
+      expect(screen.getByTestId('mcp-pop')).toHaveTextContent('No session open');
     });
   });
 });

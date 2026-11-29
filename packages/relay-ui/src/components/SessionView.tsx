@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { AppEvent, InteractionAnswer } from '@af/shared';
+import { t, type AppEvent, type InteractionAnswer } from '@af/shared';
 import type { createStore } from '../store.ts';
 import type { connectRelay } from '../api.ts';
 import { Composer } from './Composer.tsx';
 import { InteractionCard } from './InteractionCard.tsx';
 import { saveSession } from '../cache.ts';
-import { STATE_LABEL } from '../format.ts';
+import { stateLabel } from '../format.ts';
 
 const PAGE = 10;
+/** Links open outside; images are never fetched (an image URL can carry data out): they become a link (alt or URL). */
+const MD_COMPONENTS: Components = {
+  a: ({ node: _n, ...p }) => <a {...p} target="_blank" rel="noreferrer" />,
+  img: ({ src, alt }) => <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || String(src ?? '')}</a>,
+};
 const isMsg = (e: AppEvent): e is Extract<AppEvent, { t: 'message.user' | 'message.assistant' }> => e.t === 'message.user' || e.t === 'message.assistant';
 
 export function SessionView({ store, api, sessionId, onBack }: {
@@ -26,6 +31,10 @@ export function SessionView({ store, api, sessionId, onBack }: {
   const hasMore = !!st.hasMore[sessionId];
   const tick = st.historyTick[sessionId] ?? 0;
   const box = useRef<HTMLDivElement>(null);
+  /** Stop was sent: the button stays disabled until the session's state changes. */
+  const [stopped, setStopped] = useState(false);
+  const state = session?.state;
+  useEffect(() => { setStopped(false); }, [state]);
   const [loading, setLoading] = useState(false);
   /** beforeSeq of the older page we asked for; null when nothing is pending. */
   const inFlight = useRef<number | null>(null);
@@ -70,24 +79,25 @@ export function SessionView({ store, api, sessionId, onBack }: {
       <div className="s-head">
         <button className="back cut" aria-label="Back" onClick={onBack}>‹</button>
         <span className="t">{session?.title || sessionId}</span>
-        {session && <span className={`chip ${session.state}`}>{STATE_LABEL[session.state] ?? session.state}</span>}
+        {state === 'running' && <button className="stop" title={t('chat.stopTitle')} disabled={!api || !st.synced || stopped} onClick={() => { if (stopped) return; setStopped(true); api?.send({ t: 'interrupt', sessionId }); }}>{t('chat.stop')}</button>}
+        {session && <span className={`chip ${session.state}`}>{stateLabel(session.state)}</span>}
       </div>
       <div className="messages" ref={box} onScroll={onScroll}>
-        {loading && <div className="page-note">Đang tải…</div>}
-        {!hasMore && msgs.length > 0 && <div className="page-note">Đầu cuộc trò chuyện</div>}
+        {loading && <div className="page-note">{t('chat.loading')}</div>}
+        {!hasMore && msgs.length > 0 && <div className="page-note">{t('relay.chatStart')}</div>}
         {msgs.map((m) => {
           const sub = m.t === 'message.assistant' && 'agentRef' in m && String(m.agentRef).startsWith('sub:');
           return m.t === 'message.user'
             ? <div key={m.seq} className="msg me cut">{String(m.text)}</div>
             : <div key={m.seq} className={`msg ai cut${sub ? ' sub' : ''}`}>
                 {sub && <span className="who">Subagent</span>}
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: (p) => <a {...p} target="_blank" rel="noreferrer" /> }}>{String(m.text)}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{String(m.text)}</ReactMarkdown>
               </div>;
         })}
-        {session?.state === 'running' && <div className="working"><i />Đang chạy</div>}
+        {session?.state === 'running' && <div className="working"><i />{t('session.state.running')}</div>}
       </div>
       <div className="dock">
-        {pending.map((i) => <InteractionCard key={i.id} interaction={i} onAnswer={(a: InteractionAnswer) => api?.send({ t: 'answer', interactionId: i.id, answer: a })} />)}
+        {pending.map((i) => <InteractionCard key={i.id} interaction={i} disabled={!st.synced} onAnswer={(a: InteractionAnswer) => api?.send({ t: 'answer', interactionId: i.id, answer: a })} />)}
         <Composer disabled={!api} onSend={(text) => api?.send({ t: 'sendMessage', sessionId, text })} />
       </div>
     </div>

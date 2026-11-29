@@ -118,7 +118,7 @@ describe('hub routes', () => {
     let zones = (await call('PATCH', `/api/projects/${id}/zones/sales-core`, { label: 'SALES' })).json();
     expect(zones.find((z: any) => z.key === 'sales-core').label).toBe('SALES');
     zones = (await call('PATCH', `/api/projects/${id}/zones/core-platform`, { mergeInto: 'sales-core' })).json();
-    expect(zones.map((z: any) => [z.key, z.label, z.rawKeys])).toEqual([['~unzoned', 'Chưa phân zone', ['~unzoned']], ['sales-core', 'SALES', ['core-platform', 'sales-core']]]);
+    expect(zones.map((z: any) => [z.key, z.label, z.rawKeys])).toEqual([['~unzoned', 'Unzoned', ['~unzoned']], ['sales-core', 'SALES', ['core-platform', 'sales-core']]]);
     zones = (await call('DELETE', `/api/projects/${id}/zones/sales-core/raw/core-platform`)).json();
     expect(zones.map((z: any) => z.key)).toEqual(['~unzoned', 'core-platform', 'sales-core']);
     expect((await call('PATCH', `/api/projects/${id}/zones/nope`, { label: 'x' })).statusCode).toBe(404);

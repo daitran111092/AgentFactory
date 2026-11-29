@@ -1,10 +1,11 @@
+import { t } from '@af/shared';
 import { useEffect, useState } from 'react';
 import type { ProjectDTO } from '@af/shared';
 import { Api, ApiError } from '../api.ts';
 
-const PATH_ERROR = 'Thư mục không hợp lệ.';
-const GENERIC_ERROR = 'Không thêm được thư mục. Vui lòng thử lại.';
-const PICK_ERROR = 'Không mở được Finder.';
+const PATH_ERROR = () => t('project.pathError');
+const GENERIC_ERROR = () => t('project.addError');
+const PICK_ERROR = () => t('project.pickError');
 
 export interface AddProjectDialogProps {
   open: boolean;
@@ -34,7 +35,7 @@ export function AddProjectDialog({ open, onClose, onAdded }: AddProjectDialogPro
         setRoot(picked);
         setName(baseName(picked));
       })
-      .catch(() => { if (live) setError(PICK_ERROR); });
+      .catch(() => { if (live) setError(PICK_ERROR()); });
     return () => { live = false; };
     // onClose is a fresh closure every App render — re-running would reopen Finder.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,7 +70,7 @@ export function AddProjectDialog({ open, onClose, onAdded }: AddProjectDialogPro
       onAdded(project);
       onClose();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 400 ? PATH_ERROR : GENERIC_ERROR);
+      setError(e instanceof ApiError && e.status === 400 ? PATH_ERROR() : GENERIC_ERROR());
     } finally {
       setBusy(false);
     }
@@ -77,21 +78,21 @@ export function AddProjectDialog({ open, onClose, onAdded }: AddProjectDialogPro
 
   return (
     <div className="dialog-backdrop" onMouseDown={onClose}>
-      <div className="dialog" role="dialog" aria-label="Thêm thư mục" onMouseDown={(e) => e.stopPropagation()}>
-        <h2>Thêm thư mục</h2>
+      <div className="dialog" role="dialog" aria-label={t('project.addFolder')} onMouseDown={(e) => e.stopPropagation()}>
+        <h2>{t('project.addFolder')}</h2>
         {!root ? (
           <>
-            {!error && <p className="hint">Chọn thư mục trong Finder…</p>}
+            {!error && <p className="hint">{t('project.choosing')}</p>}
             {error && <div className="error" role="alert">{error}</div>}
             <div className="dialog-actions">
-              <button type="button" className="btn" onClick={onClose}>Huỷ</button>
+              <button type="button" className="btn" onClick={onClose}>{t('project.cancel')}</button>
             </div>
           </>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); void add(); }}>
             <p className="hint muted">{root}</p>
             <div className="custom-path">
-              <label htmlFor="add-project-name">Tên:</label>
+              <label htmlFor="add-project-name">{t('project.name')}</label>
               <input
                 id="add-project-name"
                 type="text"
@@ -103,8 +104,8 @@ export function AddProjectDialog({ open, onClose, onAdded }: AddProjectDialogPro
             </div>
             {error && <div className="error" role="alert">{error}</div>}
             <div className="dialog-actions">
-              <button type="button" className="btn" onClick={onClose} disabled={busy}>Huỷ</button>
-              <button type="submit" className="btn primary" disabled={busy}>Thêm</button>
+              <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('project.cancel')}</button>
+              <button type="submit" className="btn primary" disabled={busy}>{t('project.add')}</button>
             </div>
           </form>
         )}

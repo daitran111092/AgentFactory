@@ -20,6 +20,7 @@ import { ChildNotifier } from './sessions/child-notifier.ts';
 import { McpLoginService } from './mcp/login.ts';
 import { McpOAuthUrls } from './mcp/oauthUrls.ts';
 import { buildServer } from './http/server.ts';
+import { CompanionStore } from './companion/store.ts';
 import { WorldModel } from './world/model.ts';
 import { WatcherPool } from './watch/watcher.ts';
 import { BranchTracker } from './watch/branch.ts';
@@ -115,7 +116,8 @@ const members = new MemberTracker({ repo, bus });
 members.start();
 
 const mcpLogins = new McpLoginService({ bus, onOk: (url) => { oauthUrls.add(url); sessions.refreshMcp(url).catch((err) => console.error('[mcp] refresh after login failed', err)); } });
-const app = await buildServer({ cfg, token, repo, bus, broker, sessions, permissions, world, watcherPool, agents, lines, accounts, poller, mcpLogins });
+const companion = new CompanionStore(repo);
+const app = await buildServer({ cfg, token, repo, bus, broker, sessions, permissions, world, watcherPool, agents, lines, accounts, poller, mcpLogins, companion });
 let bridgeClient: { stop(): void } | null = null;
 // Remote relay bridge (optional): on only when ~/.agent-factory/relay.json exists. Fail-safe:
 // any error here is logged and swallowed; the daemon is unaffected.
@@ -129,7 +131,7 @@ try {
     const WS = (await import('ws')).WebSocket;
     const client: InstanceType<typeof BridgeClient> = new BridgeClient({
       cfg: relayCfg, bus, onCmd: (c) => { void dispatch(c); },
-      sync: () => buildBridgeSync(repo, broker),
+      sync: () => buildBridgeSync(repo, broker, companion), companion,
       connect: (url, headers) => {
         const ws = new WS(url, { headers });
         ws.on('error', (err) => console.error('[bridge] socket error', err.message));
@@ -140,7 +142,7 @@ try {
         };
       },
     });
-    const dispatch = makeDispatcher({ sessions, broker, repo, reply: (m) => client.sendToRelay(m) });
+    const dispatch = makeDispatcher({ sessions, broker, repo, companion, reply: (m) => client.sendToRelay(m) });
     bridgeClient = client;
     client.start();
     console.log(`[bridge] relay enabled → ${relayCfg.relayUrl}`);

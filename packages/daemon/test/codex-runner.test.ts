@@ -56,8 +56,8 @@ describe('CodexRunner', () => {
     expect(calls(log, 'thread/resume')).toHaveLength(0);
     expect(calls(log, 'turn/start')[0].params).toEqual({ threadId: 'fake-thread-0', input: [{ type: 'text', text: 'hi', text_elements: [] }] });
     expect(h.agentRefOf('anything')).toBe('main');
-    await expect(h.setPermissionMode('plan')).rejects.toThrow('Codex chưa hỗ trợ');
-    await expect(h.setEffort('high')).rejects.toThrow('Codex chưa hỗ trợ');
+    await expect(h.setPermissionMode('plan')).rejects.toThrow('Codex does not support this yet');
+    await expect(h.setEffort('high')).rejects.toThrow('Codex does not support this yet');
   });
 
   it('resume → thread/resume {threadId}, continues in a new process', async () => {
@@ -83,7 +83,7 @@ describe('CodexRunner', () => {
     const evs = await collect(h, isExit);
     const exit = evs.find(isExit) as Extract<RunnerEvent, { kind: 'exit' }>;
     expect(exit.code).toBe(1);
-    expect(exit.stderrTail).toContain('Không mở lại được hội thoại Codex');
+    expect(exit.stderrTail).toContain('Could not resume the Codex conversation');
     expect(calls(f.log(), 'thread/start')).toHaveLength(0);
     expect(calls(f.log(), 'turn/start')).toHaveLength(0);
   });
@@ -165,15 +165,15 @@ describe('CodexRunner', () => {
     const input = calls(f.log(), 'turn/start')[0].params.input;
     expect(input).toHaveLength(1);
     expect(input[0].text.startsWith('look')).toBe(true);
-    expect(input[0].text.endsWith('(ảnh đính kèm chưa hỗ trợ với Codex)')).toBe(true);
+    expect(input[0].text.endsWith('(image attachments are not supported with Codex yet)')).toBe(true);
   });
 
-  it('spawn failure (no codex / bad path) → exit with Không tìm thấy Codex CLI', async () => {
+  it('spawn failure (no codex / bad path) → exit with Codex CLI not found', async () => {
     for (const codex of [null, { command: join(tmpDir(), 'no-such-codex'), args: [] }]) {
       const r = new CodexRunner({ codex, ask: async () => null });
       const h = r.start({ sessionId: 's1', cwd: tmpDir(), prompt: { text: 'a' } });
       const evs = await collect(h, isExit);
-      expect(evs.find(isExit)).toEqual({ kind: 'exit', code: 1, signal: null, stderrTail: ['Không tìm thấy Codex CLI'] });
+      expect(evs.find(isExit)).toEqual({ kind: 'exit', code: 1, signal: null, stderrTail: ['Codex CLI not found'] });
       await expect(h.send({ text: 'x' })).rejects.toThrow();
       await h.stop();
     }

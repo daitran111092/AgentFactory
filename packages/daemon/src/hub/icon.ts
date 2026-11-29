@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { AppError } from '../util/errors.ts';
 
 export const MAX_ICON_BYTES = 262_144;
@@ -21,12 +22,12 @@ const decodeNumericEntities = (s: string): string =>
 
 /** Spec map-v1 §5.1: PNG/JPG/SVG ≤ 256 KB, magic bytes checked, unsafe SVG refused (never sanitised). */
 export function validateIcon(mediaType: string, bytes: Buffer): IconExt {
-  if (bytes.length > MAX_ICON_BYTES) throw new AppError(413, 'Icon quá lớn (tối đa 256 KB)');
+  if (bytes.length > MAX_ICON_BYTES) throw new AppError(413, t('error.iconTooLarge'));
   if (mediaType === 'image/png' && starts(bytes, PNG)) return 'png';
   if (mediaType === 'image/jpeg' && starts(bytes, JPG)) return 'jpg';
   if (mediaType === 'image/svg+xml') {
     const raw = bytes.toString('utf8');
-    if (!/^\s*(?:﻿)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(raw)) throw new AppError(400, 'Không phải file SVG');
+    if (!/^\s*(?:﻿)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(raw)) throw new AppError(400, t('error.notSvg'));
     const text = decodeNumericEntities(raw);
     // A javascript: URI can be split by literal whitespace/control chars inside the word
     // itself (e.g. "java\tscript:"); strip those before testing this one pattern only — the
@@ -38,8 +39,8 @@ export function validateIcon(mediaType: string, bytes: Buffer): IconExt {
       /[\s/"']on[a-z]+\s*=/i.test(text) ||
       /javascript\s*:/i.test(noInnerGaps) ||
       /<foreignObject/i.test(text);
-    if (unsafe) throw new AppError(400, 'SVG chứa script — không nhận');
+    if (unsafe) throw new AppError(400, t('error.svgScript'));
     return 'svg';
   }
-  throw new AppError(400, 'Chỉ nhận PNG, JPG hoặc SVG');
+  throw new AppError(400, t('error.iconType'));
 }

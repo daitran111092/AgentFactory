@@ -1,3 +1,4 @@
+import { t as tr } from '@af/shared';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { DEMO_END, DEMO_STEPS, STAGE_GAP, demoLine } from '../three/demo-script.ts';
 import { StepChain } from './StepChain.tsx';
@@ -45,22 +46,22 @@ export function Demo3D() {
   return (
     <section className="map wf-view demo3d" data-testid="demo3d">
       <div className="map-stage" style={{ ['--wf-chat-w' as string]: chatWidthCss }}>
-        <Suspense fallback={<p className="map-empty">Đang tải xưởng 3D…</p>}>
+        <Suspense fallback={<p className="map-empty">{tr('workflow.loading3d')}</p>}>
           <Workflow3D key={`${hero}:${run}`} hero={hero} line={line} speed={playing ? speed : 0} onOpenChat={() => {}} onFallback={setFallback} onFocus={setFocused} />
         </Suspense>
-        {fallback && <p className="wf-warning" data-testid="w3d-fallback">Không mở được 3D ({fallback}).</p>}
+        {fallback && <p className="wf-warning" data-testid="w3d-fallback">{tr('workflow.no3d', { reason: fallback })}</p>}
         <nav className="map-crumbs" aria-label="Demo">
           <span className="wf-crumb">Demo 3D · {fmt(t)} / {fmt(end)}</span>
           <StepChain line={line} focused={focused} selectedRoot={null} onSelect={() => {}} />
         </nav>
         <div className="wf-chat demo3d-panel" data-testid="demo3d-panel">
           <div className="demo3d-controls">
-            <button type="button" data-testid="demo3d-play" onClick={() => setPlaying((p) => !p)}>{playing ? '⏸ Dừng' : '▶ Chạy'}</button>
-            <button type="button" data-testid="demo3d-restart" onClick={() => restart(0)}>⟲ Phát lại</button>
-            <span role="group" aria-label="Tốc độ">
+            <button type="button" data-testid="demo3d-play" onClick={() => setPlaying((p) => !p)}>{playing ? tr('workflow.pause') : tr('workflow.play')}</button>
+            <button type="button" data-testid="demo3d-restart" onClick={() => restart(0)}>{tr('workflow.replay')}</button>
+            <span role="group" aria-label={tr('workflow.speed')}>
               {SPEEDS.map((x) => <button key={x} type="button" aria-pressed={speed === x} data-testid={`demo3d-speed-${x}`} onClick={() => setSpeed(x)}>×{x}</button>)}
             </span>
-            <span role="group" aria-label="Số stage">
+            <span role="group" aria-label={tr('workflow.stages')}>
               {STAGES.map((n) => <button key={n} type="button" aria-pressed={stages === n} data-testid={`demo3d-stages-${n}`} onClick={() => restart(0, n)}>{n} stage</button>)}
             </span>
           </div>
@@ -73,7 +74,7 @@ export function Demo3D() {
               </li>
             ))}
           </ol>
-          <p className="demo3d-note">Line giả, không gắn session nào. Bấm một bước để xem lại từ đó.</p>
+          <p className="demo3d-note">{tr('workflow.demoNote')}</p>
         </div>
       </div>
     </section>

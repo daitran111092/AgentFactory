@@ -1,0 +1,33 @@
+/* Desks: split panes of sessions ─────────────────────────────────────────── */
+.desk-panes { width: 100%; flex: 1 1 0; min-height: 0; overflow: auto; }
+.desk-panes-area { position: relative; width: 100%; height: 100%; }
+/* Panes and dividers are flat, absolutely placed siblings (DeskPanes computes the boxes), so panes never remount. */
+.desk-pane { position: absolute; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Empty pane: the new-session form scrolls inside a short pane, so the composer and "Bắt đầu" stay reachable. */
+.desk-pane > .panel-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.desk-pane--focused { outline: 2px solid var(--accent); outline-offset: -2px; }
+.desk-divider { position: absolute; background: var(--line); z-index: 1; }
+.desk-divider--row { cursor: col-resize; }
+.desk-divider--col { cursor: row-resize; }
+.desk-divider:hover { background: var(--accent-edge); }
+.pane-split-down .fs-svg { transform: rotate(90deg); }
+/* Empty pane (n>=2): a slim bar holding the pane buttons, since NewSession has no header. */
+.pane-bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+/* Sidebar: open in another pane of the active Desk — lighter than the focused pane's `.sel`. */
+.side-item.row--on-desk { border-color: color-mix(in srgb, var(--hub) 40%, transparent); }
+/* Desk bar: square tabs in the topbar, hanging from its bottom edge. The active tab covers the topbar's bottom border
+   so it joins the session area below; its highlight sits on top. */
+.desk-bar { display: flex; align-items: flex-end; gap: 2px; align-self: stretch; margin: -8px 0 -9px; /* topbar padding 8px; -9px also covers its 1px bottom border */ min-width: 0; flex: 0 1 auto; }
+.desk-tabs { display: flex; align-items: flex-end; gap: 0; min-width: 0; overflow-x: auto; align-self: stretch; }
+.desk-tab { position: relative; display: flex; align-items: center; gap: 4px; max-width: 160px; height: 100%; box-sizing: border-box; padding: 0 10px;
+  border: 1px solid transparent; border-bottom: 0; border-radius: 0; font-size: 12px; color: var(--muted, inherit); cursor: pointer; white-space: nowrap; }
+.desk-tab:hover { background: color-mix(in srgb, var(--line) 50%, transparent); }
+.desk-tab.on { z-index: 1; background: var(--bg); color: inherit; border-color: var(--line); box-shadow: inset 0 2px 0 var(--accent); }
+.desk-tab-name { overflow: hidden; text-overflow: ellipsis; }
+.desk-tab-input { width: 110px; font: inherit; background: transparent; color: inherit; border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+.desk-tab-x, .desk-new { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 2px; opacity: 0.6; line-height: 1; }
+/* Tab ✕ only on hover / keyboard focus inside the tab, or on the active tab (spec). */
+.desk-tab-x { opacity: 0; }
+.desk-tab:hover .desk-tab-x, .desk-tab:focus-within .desk-tab-x, .desk-tab.on .desk-tab-x { opacity: 0.6; }
+.desk-tab .desk-tab-x:hover, .desk-tab .desk-tab-x:focus-visible, .desk-new:hover { opacity: 1; }
+.desk-new { font-size: 16px; padding: 0 6px; align-self: center; margin-top: 1px; }

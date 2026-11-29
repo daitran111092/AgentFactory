@@ -1,4 +1,4 @@
-import type { AccountDTO, UsageWindow } from '@af/shared';
+import { t, type AccountDTO, type UsageWindow } from '@af/shared';
 
 export type Level = 'ok' | 'warn' | 'danger' | 'unknown';
 export interface BatteryState { cells: number; cellLevel: Level; limited: boolean }
@@ -49,17 +49,17 @@ export function fmtCountdown(iso: string, now = Date.now()): string {
 }
 
 export function fmtAgo(iso: string | null, now = Date.now()): string {
-  if (!iso) return 'chưa có';
+  if (!iso) return t('time.none');
   const m = Math.floor((now - Date.parse(iso)) / 60_000);
-  if (m < 1) return 'vừa xong';
-  if (m < 60) return `${m} phút trước`;
-  return `${Math.floor(m / 60)} giờ trước`;
+  if (m < 1) return t('time.justNow');
+  if (m < 60) return t('time.minutesAgo', { n: m });
+  return t('time.hoursAgo', { n: Math.floor(m / 60) });
 }
 
 /** Tooltip / aria text shared by the icon and the card. */
 export function usageSummary(a: AccountDTO, now = Date.now()): string {
   const line = (name: string, w: UsageWindow | null) =>
-    w ? `${name}: Remain ${fmtPct(remaining(w)!)} · reset ${fmtReset(w.resetsAt, now)}` : `${name}: chưa có dữ liệu`;
-  const head = isLimited(a, now) ? `Hết limit · reset ${fmtReset(a.limitedUntil!, now)}\n` : '';
-  return `${head}${line('5h', a.fiveHour)}\n${line('Tuần', a.week)}\nCập nhật ${fmtAgo(a.usageAt, now)}`;
+    w ? `${name}: Remain ${fmtPct(remaining(w)!)} · reset ${fmtReset(w.resetsAt, now)}` : t('usage.noData', { name });
+  const head = isLimited(a, now) ? `${t('usage.limitHit', { time: fmtReset(a.limitedUntil!, now) })}\n` : '';
+  return `${head}${line('5h', a.fiveHour)}\n${line(t('usage.week'), a.week)}\n${t('usage.updated', { ago: fmtAgo(a.usageAt, now) })}`;
 }

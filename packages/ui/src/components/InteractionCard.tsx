@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -13,7 +14,7 @@ import { SpawnModeSelect, SpawnPromptField } from './SpawnFields.tsx';
 /** Sent to Claude when "Chưa, tiếp tục lập kế hoạch" is pressed without a note (the model reads English). */
 const KEEP_PLANNING = 'Not approved yet: keep planning and present a revised plan.';
 const planText = (input: Record<string, unknown>): string =>
-  typeof input.plan === 'string' && input.plan.trim() ? input.plan : '_Claude không gửi nội dung kế hoạch._';
+  typeof input.plan === 'string' && input.plan.trim() ? input.plan : t('interaction.noPlan');
 
 interface Props {
   interaction: Interaction;
@@ -51,7 +52,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
       // The daemon resolves the interaction (removing this card from the inbox) before we
       // learn whether routing failed, so a routing failure can't be shown as local card
       // state — it needs a place that outlives the card. See Notices/pushNotice.
-      if (result.routeError) store.set((s) => pushNotice(s, `Không gửi được cho session: ${result.routeError}`));
+      if (result.routeError) store.set((s) => pushNotice(s, t('interaction.routeError', { reason: String(result.routeError) })));
       return true;
     }
     catch (e) { if (!(e instanceof ApiError && e.status === 409)) setError((e as Error).message); return false; }
@@ -65,7 +66,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
   async function approvePlan(mode: PermissionMode) {
     if (!(await send({ kind: 'permission', decision: 'allow' })) || !i.sessionId) return;
     if (isSettingsBusy(i.sessionId)) {
-      store.set((s) => pushNotice(s, 'Không đổi được chế độ vì đang có thay đổi khác cho session; hãy thử lại.'));
+      store.set((s) => pushNotice(s, t('interaction.modeBusy')));
       return;
     }
     await applySettings(i.sessionId, { permissionMode: mode });
@@ -81,10 +82,10 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
   const permArg = p.kind === 'permission' && p.toolName !== 'ExitPlanMode' ? primaryArg(p.toolName, p.input) : '';
   const headline =
     p.kind === 'gate' ? p.text
-    : p.kind === 'permission' && p.toolName === 'ExitPlanMode' ? 'Claude xin duyệt kế hoạch'
-    : p.kind === 'permission' ? `Xin quyền dùng ${p.toolName}${permArg ? `: ${permArg}` : ''}`
-    : p.kind === 'spawn' ? `Tạo session mới: ${p.title}`
-    : p.kind === 'spawn_batch' ? `Chia thành ${p.rows.length} session`
+    : p.kind === 'permission' && p.toolName === 'ExitPlanMode' ? t('interaction.planTitle')
+    : p.kind === 'permission' ? `${t('notify.permission', { tool: p.toolName })}${permArg ? `: ${permArg}` : ''}`
+    : p.kind === 'spawn' ? t('notify.spawn', { title: p.title })
+    : p.kind === 'spawn_batch' ? t('notify.spawnBatch', { n: p.rows.length })
     : p.questions.map((q) => q.question).join(' · ');
 
   return (
@@ -120,30 +121,30 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
 
       {!collapsed && p.kind === 'permission' && p.toolName === 'ExitPlanMode' && (
         <>
-          <p className="card-q">Claude xin duyệt kế hoạch</p>
+          <p className="card-q">{t('interaction.planTitle')}</p>
           <div className="plan-body" data-testid="plan-body">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" /> }}>{planText(p.input)}</ReactMarkdown>
           </div>
-          <textarea data-testid="plan-note" aria-label="Góp ý cho kế hoạch (không bắt buộc)" placeholder="Góp ý nếu chưa duyệt (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea data-testid="plan-note" aria-label={t('interaction.planNoteAria')} placeholder={t('interaction.planNotePh')} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="card-actions">
-            <button type="button" className="btn primary" data-testid="plan-approve-edits" disabled={busy || settingsBusy} onClick={() => void approvePlan('acceptEdits')}>Duyệt, tự sửa file</button>
-            <button type="button" className="btn" data-testid="plan-approve-manual" disabled={busy || settingsBusy} onClick={() => void approvePlan('default')}>Duyệt, hỏi từng bước</button>
-            <button type="button" className="btn" data-testid="plan-keep-planning" disabled={busy || settingsBusy} onClick={() => void send({ kind: 'permission', decision: 'deny', message: note.trim() || KEEP_PLANNING })}>Chưa, tiếp tục lập kế hoạch</button>
+            <button type="button" className="btn primary" data-testid="plan-approve-edits" disabled={busy || settingsBusy} onClick={() => void approvePlan('acceptEdits')}>{t('interaction.approveEdits')}</button>
+            <button type="button" className="btn" data-testid="plan-approve-manual" disabled={busy || settingsBusy} onClick={() => void approvePlan('default')}>{t('interaction.approveManual')}</button>
+            <button type="button" className="btn" data-testid="plan-keep-planning" disabled={busy || settingsBusy} onClick={() => void send({ kind: 'permission', decision: 'deny', message: note.trim() || KEEP_PLANNING })}>{t('interaction.keepPlanning')}</button>
           </div>
         </>
       )}
 
       {!collapsed && p.kind === 'permission' && p.toolName !== 'ExitPlanMode' && (
         <>
-          <p className="card-q">Xin quyền dùng <b>{p.toolName}</b></p>
+          <p className="card-q">{t('interaction.permAsk')} <b>{p.toolName}</b></p>
           <code className="card-arg">{primaryArg(p.toolName, p.input) || p.toolName}</code>
-          <button type="button" className="link" onClick={() => setDetails(!details)}>{details ? 'Ẩn chi tiết' : 'Xem chi tiết'}</button>
+          <button type="button" className="link" onClick={() => setDetails(!details)}>{details ? t('interaction.hideDetails') : t('interaction.showDetails')}</button>
           {details && <pre className="card-json">{JSON.stringify(p.input, null, 2)}</pre>}
-          <input data-testid="deny-reason" aria-label="Lý do từ chối (không bắt buộc)" placeholder="Lý do nếu từ chối (không bắt buộc)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <input data-testid="deny-reason" aria-label={t('interaction.denyReasonAria')} placeholder={t('interaction.denyReasonPh')} value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="card-actions">
-            <button type="button" className="btn primary" data-testid="allow" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'allow' })}>Cho phép</button>
-            <button type="button" className="btn" data-testid="allow-always" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'allow_always' })}>Luôn cho phép</button>
-            <button type="button" className="btn" data-testid="deny" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'deny', message: reason || undefined })}>Từ chối</button>
+            <button type="button" className="btn primary" data-testid="allow" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'allow' })}>{t('interaction.allow')}</button>
+            <button type="button" className="btn" data-testid="allow-always" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'allow_always' })}>{t('interaction.allowAlways')}</button>
+            <button type="button" className="btn" data-testid="deny" disabled={busy} onClick={() => send({ kind: 'permission', decision: 'deny', message: reason || undefined })}>{t('interaction.deny')}</button>
           </div>
         </>
       )}
@@ -167,7 +168,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
                     </button>
                   ))}
                 </div>
-                <input data-testid="other-answer" aria-label="Câu trả lời khác" placeholder="Khác: tự gõ câu trả lời" value={other[q.question] ?? ''}
+                <input data-testid="other-answer" aria-label={t('interaction.otherAria')} placeholder={t('interaction.otherPh')} value={other[q.question] ?? ''}
                   onChange={(e) => setOther((cur) => ({ ...cur, [q.question]: e.target.value }))} />
               </div>
             );
@@ -176,7 +177,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
             <button type="button" className="btn primary" data-testid="submit-answer"
               disabled={busy || !p.questions.every((q) => (picked[q.question]?.length ?? 0) > 0 || (other[q.question] ?? '').trim())}
               onClick={() => send({ kind: 'question', answers: Object.fromEntries(p.questions.map((q) => [q.question, (other[q.question] ?? '').trim() || (picked[q.question] ?? []).join(', ')])) })}>
-              Gửi câu trả lời
+              {t('interaction.submit')}
             </button>
           </div>
         </>
@@ -186,8 +187,8 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
         <>
           <p className="card-q">{p.text}</p>
           {/* A browser page can't open a local file; show the path so it can be copied. */}
-          <code className="card-arg" data-testid="gate-source" title="File gốc">{p.source}</code>
-          <textarea data-testid="gate-note" aria-label="Ghi chú (tuỳ chọn)" placeholder="Ghi chú (tuỳ chọn)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <code className="card-arg" data-testid="gate-source" title={t('interaction.sourceTitle')}>{p.source}</code>
+          <textarea data-testid="gate-note" aria-label={t('interaction.noteOpt')} placeholder={t('interaction.noteOpt')} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="card-actions">{p.options.map((o) => <button type="button" key={o} className="btn" disabled={busy} onClick={() => send({ kind: 'gate', choice: o, note: note.trim() || undefined })}>{o}</button>)}</div>
         </>
       )}
@@ -204,8 +205,8 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
                 kind: 'spawn', decision: 'create',
                 ...(spawnPrompt !== null && spawnPrompt !== p.prompt ? { prompt: spawnPrompt } : {}),
                 ...(spawnMode !== null && spawnMode !== p.permissionMode ? { permissionMode: spawnMode } : {}),
-              })}>Tạo &amp; chạy</button>
-            <button type="button" className="btn" data-testid="spawn-deny" disabled={busy} onClick={() => send({ kind: 'spawn', decision: 'deny' })}>Từ chối</button>
+              })}>{t('spawn.createRun')}</button>
+            <button type="button" className="btn" data-testid="spawn-deny" disabled={busy} onClick={() => send({ kind: 'spawn', decision: 'deny' })}>{t('interaction.deny')}</button>
           </div>
         </>
       )}
@@ -213,7 +214,7 @@ export function InteractionCard({ interaction: i, onOpenSession, quick = false, 
       {!collapsed && p.kind === 'spawn_batch' && <SpawnBatchCard rows={p.rows} busy={busy} onSend={(a) => void send(a)} />}
 
       {error && <p className="error">{error}</p>}
-      {!collapsed && !inChat && i.sessionId && <button type="button" className="link" data-testid="open-session" onClick={() => onOpenSession(i.sessionId!)}>Mở session →</button>}
+      {!collapsed && !inChat && i.sessionId && <button type="button" className="link" data-testid="open-session" onClick={() => onOpenSession(i.sessionId!)}>{t('interaction.openSession')}</button>}
     </article>
   );
 }

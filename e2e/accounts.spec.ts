@@ -20,7 +20,7 @@ test.describe.serial('accounts', () => {
     const card = page.getByTestId('account-card');
     // Once logged in, the default account is labelled with its email (AccountService.refreshAuth).
     await expect(card).toContainText('default@fake');
-    await page.getByTestId('right-col').getByRole('button', { name: 'Thêm account' }).click();
+    await page.getByTestId('right-col').getByRole('button', { name: 'Add account' }).click();
     await page.getByTestId('right-col').getByRole('menuitem', { name: 'Claude' }).click();
     const second = page.getByTestId('acct-other').filter({ hasText: 'second@fake' });
     await expect(second).toBeVisible({ timeout: 10_000 });
@@ -41,8 +41,8 @@ test.describe.serial('accounts', () => {
     await page.getByTestId('composer-input').fill('accounts auto switch');
     await page.getByTestId('composer-send').click();
     await expect(page.getByTestId('chat-title')).toHaveText('accounts auto switch');
-    await expect(page.getByText('Đã chuyển sang second@fake vì default@fake hết limit 5h')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('echo: Tiếp tục công việc đang dở (đã chuyển account do hết limit).')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Switched to second@fake: default@fake hit its 5h limit')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('echo: Continue the unfinished work (account switched after the limit was hit).')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('account-dock').hover();
     await expect(page.getByTestId('account-card')).toContainText('second@fake');
     const s = await sessionByTitle(request, 'accounts auto switch');

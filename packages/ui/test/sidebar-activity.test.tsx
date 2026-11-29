@@ -33,9 +33,9 @@ describe('Sidebar · Hoạt động / Không hoạt động', () => {
   it('splits projects under the two headers', () => {
     render(<Sidebar state={state([session({ id: 't', projectId: 'Today' }), session({ id: 'o', projectId: 'Old', updatedAt: '2020-01-01T00:00:00Z' })])} dispatch={() => {}} />);
     const text = document.querySelector('.side-tree')!.textContent!;
-    expect(text.indexOf('Hoạt động')).toBeLessThan(text.indexOf('Today'));
-    expect(text.indexOf('Today')).toBeLessThan(text.indexOf('Không hoạt động'));
-    expect(text.indexOf('Không hoạt động')).toBeLessThan(text.indexOf('Old'));
+    expect(text.indexOf('Active')).toBeLessThan(text.indexOf('Today'));
+    expect(text.indexOf('Today')).toBeLessThan(text.indexOf('Inactive'));
+    expect(text.indexOf('Inactive')).toBeLessThan(text.indexOf('Old'));
   });
 
   it('right-click moves an idle project to Không hoạt động', () => {
@@ -59,7 +59,7 @@ describe('Sidebar · Hoạt động / Không hoạt động', () => {
     fireEvent.click(screen.getByTestId('menu-active'));
     expect(Api.patchProject).toHaveBeenCalledWith('Old', { inactive: false });
     fireEvent.contextMenu(header('Old'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ẩn project' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Hide project' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'hideProject', id: 'Old' });
   });
 });

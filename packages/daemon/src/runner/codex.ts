@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import readline from 'node:readline';
-import type { InteractionAnswer, RunnerEvent, UserInput } from '@af/shared';
+import { t, type InteractionAnswer, type RunnerEvent, type UserInput } from '@af/shared';
 import { codexEnv, type Cmd } from '../accounts/codex.ts';
 import type { PermissionRequest } from '../interactions/permission.ts';
 import { AsyncQueue } from '../util/queue.ts';
@@ -17,11 +17,11 @@ export interface CodexRunnerConfig {
   startTimeoutMs?: number;
 }
 
-export const CODEX_NOT_FOUND = 'Không tìm thấy Codex CLI';
-export const CODEX_RESUME_FAILED = 'Không mở lại được hội thoại Codex';
-export const CODEX_START_TIMEOUT = 'Codex không phản hồi khi khởi động';
-export const CODEX_IMAGE_NOTE = '(ảnh đính kèm chưa hỗ trợ với Codex)';
-const UNSUPPORTED = 'Codex chưa hỗ trợ';
+export const CODEX_NOT_FOUND = t('codex.notFound');
+export const CODEX_RESUME_FAILED = t('codex.resumeFailed');
+export const CODEX_START_TIMEOUT = t('codex.startTimeout');
+export const CODEX_IMAGE_NOTE = t('codex.imageNote');
+const UNSUPPORTED = t('codex.unsupported');
 /** Spec §5 default: run inside the project, ask when going outside it. */
 const THREAD_POLICY = { approvalPolicy: 'on-request', sandbox: 'workspace-write' } as const;
 
@@ -178,12 +178,12 @@ export class CodexRunner implements Runner {
           : await request('thread/start', { cwd: opts.cwd, ...THREAD_POLICY });
       } catch (err) {
         // Never fall back to a fresh thread: that would silently lose the conversation (spec §7).
-        if (!exited) fail(opts.resumeId ? CODEX_RESUME_FAILED : `Codex không tạo được hội thoại: ${(err as Error).message}`);
+        if (!exited) fail(opts.resumeId ? CODEX_RESUME_FAILED : t('codex.startFailed', { reason: (err as Error).message }));
         return;
       }
       clearTimeout(startTimer);
       const id = res?.thread?.id;
-      if (typeof id !== 'string') return fail('Codex không tạo được hội thoại: no thread id');
+      if (typeof id !== 'string') return fail(t('codex.startFailed', { reason: 'no thread id' }));
       threadId = id;
       queue.push({ kind: 'event', body: { t: 'session.claudeId', sessionId: opts.sessionId, claudeSessionId: id } });
       pump();

@@ -79,7 +79,7 @@ describe('deriveSessionLine', () => {
   it('idea titles: args, else last user message, else "Ý tưởng k"; latest idea active while running', () => {
     const l = deriveSessionLine(input([running(), skill('superpowers:brainstorming', 'Add git branch'), user('second thing please'),
       skill('superpowers:brainstorming'), skill('superpowers:brainstorming')]));
-    expect(l.units.map((x) => x.title)).toEqual(['Add git branch', 'second thing please', 'Ý tưởng 3']);
+    expect(l.units.map((x) => x.title)).toEqual(['Add git branch', 'second thing please', 'Idea 3']);
     expect(brief(l)).toEqual(['idea:1@brainstorm:waiting', 'idea:2@brainstorm:waiting', 'idea:3@brainstorm:active']);
     expect(l.mode).toBe('superpowers');
     expect(u(deriveSessionLine(input([running(), skill('superpowers:brainstorming'), idle()])), 'idea:1').state).toBe('waiting');
@@ -114,11 +114,11 @@ describe('deriveSessionLine', () => {
     const fin = (r: string) => ev({ t: 'agent.finished', sessionId: 's1', agentRef: `sub:${r}` });
     const base = [running(), spawn('r', 'Review Task 3 (spec + quality)'), turnEnd(), idle()];
     const main = (evs: AppEvent[]) => deriveSessionLine(input(evs)).workers.find((w) => w.ref === 'main')!;
-    expect(main(base)).toMatchObject({ active: true, description: 'Chờ subagent' });
+    expect(main(base)).toMatchObject({ active: true, description: 'Waiting on subagent' });
     // The reviewer handed back; main wakes up on it a few seconds later.
-    expect(main([...base, fin('r')])).toMatchObject({ active: true, description: 'Nhận kết quả' });
+    expect(main([...base, fin('r')])).toMatchObject({ active: true, description: 'Receiving result' });
     // Main took it and ended its turn again: really idle now.
-    expect(main([...base, fin('r'), ev({ t: 'session.updated', session: sess('running') }), turnEnd(), idle()])).toMatchObject({ active: false, description: 'Rảnh' });
+    expect(main([...base, fin('r'), ev({ t: 'session.updated', session: sess('running') }), turnEnd(), idle()])).toMatchObject({ active: false, description: 'Idle' });
     // A suspended session never picks anything up.
     expect(main([...base, fin('r'), ev({ t: 'session.updated', session: sess('suspended') })])).toMatchObject({ active: false });
   });
@@ -410,7 +410,7 @@ describe('final-review fixes', () => {
   it('F4: idea title skips one-word replies', () => {
     const l = deriveSessionLine(input([running(), user('Add a git branch chip to the sidebar'), user('A'), skill('superpowers:brainstorming'),
       user('duyệt'), skill('superpowers:brainstorming')]));
-    expect(l.units.map((x) => x.title)).toEqual(['Add a git branch chip to the sidebar', 'Ý tưởng 2']);
+    expect(l.units.map((x) => x.title)).toEqual(['Add a git branch chip to the sidebar', 'Idea 2']);
   });
 });
 });
@@ -448,14 +448,14 @@ describe('implicit ideas, Bash edits, main worker (session "MCP connect")', () =
   it('a short reply after delivery does not open an idea; the running main agent shows as a worker', () => {
     const l = deriveSessionLine(input([running(), skill('superpowers:brainstorming', 'A'), write('/r/src/a.ts'), bash('pnpm release:local'), user('duyệt')]));
     expect(l.units.filter((x) => x.kind === 'idea')).toHaveLength(1);
-    expect(l.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Đang xử lý', station: 'delivered', active: true }]);
+    expect(l.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Working', station: 'delivered', active: true }]);
   });
 
   it('the coordinator is always a worker; active mirrors whether main is running', () => {
     const busy = deriveSessionLine(input([running(), skill('superpowers:brainstorming', 'A')]));
-    expect(busy.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Đang xử lý', station: 'brainstorm', active: true }]);
+    expect(busy.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Working', station: 'brainstorm', active: true }]);
     const idleLine = deriveSessionLine(input([running(), skill('superpowers:brainstorming', 'A'), idle()]));
-    expect(idleLine.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Rảnh', station: 'brainstorm', active: false }]);
+    expect(idleLine.workers).toEqual([{ ref: 'main', role: 'Orchestration', description: 'Idle', station: 'brainstorm', active: false }]);
   });
 
   it('an implicit idea after finishing without an outcome leaves the previous rocket kept', () => {
@@ -1550,7 +1550,7 @@ describe('awaiting: the session handed control back for your approval (✋)', ()
     const head = brainstorm(), say1 = say(ASK);
     const l = deriveSessionLine(input([...head, say1, turn(), idle()]));
     expect(l.awaiting).toEqual({ station: 'brainstorm', unitId: 'idea:1', since: say1.at, text: 'Bạn thấy thiết kế này ổn chưa?' });
-    expect(l.workers[0]).toMatchObject({ ref: 'main', description: 'Chờ bạn duyệt', active: false });
+    expect(l.workers[0]).toMatchObject({ ref: 'main', description: 'Waiting for your approval', active: false });
   });
 
   it('a trailing question or an English cue counts; the text is that sentence, short', () => {
@@ -1608,7 +1608,7 @@ describe('awaiting: the session handed control back for your approval (✋)', ()
     expect(l.mode).toBe('chat');
     expect(l.awaiting).toMatchObject({ since: say1.at, text: 'Bạn có muốn mình chạy release không?' });
     expect(l.awaiting!.station).toBe(l.workers[0].station);
-    expect(l.workers[0].description).toBe('Chờ bạn duyệt');
+    expect(l.workers[0].description).toBe('Waiting for your approval');
     expect(deriveSessionLine(input([...head, say1])).awaiting ?? null).toBeNull();          // still running
     expect(deriveSessionLine(input([...head, say1, turn(), idle(), user('có, chạy đi')])).awaiting ?? null).toBeNull();
   });
@@ -1622,7 +1622,7 @@ describe('awaiting: the session handed control back for your approval (✋)', ()
     const asked = [...brainstorm(), say(ASK), turn(), idle()];
     expect(deriveSessionLine(input([...asked, user('ok, viết spec đi')])).awaiting ?? null).toBeNull();
     expect(deriveSessionLine(input([...asked, running()])).awaiting ?? null).toBeNull();
-    expect(deriveSessionLine(input([...asked, running()])).workers[0].description).toBe('Đang xử lý');
+    expect(deriveSessionLine(input([...asked, running()])).workers[0].description).toBe('Working');
   });
 
   it('reported line: reports replace the inferred superpowers units; mode superpowers', () => {
@@ -1645,6 +1645,6 @@ describe('awaiting: the session handed control back for your approval (✋)', ()
   it('reported line: warns when main ran writing-plans and reported nothing for 2 minutes', () => {
     // `now` well past every fixture timestamp (ev() stamps 10:MM from a shared seq counter).
     const l = deriveSessionLine(input([running(), rep('step', { step: 'brainstorm', title: 'R', new: true }), skill('superpowers:writing-plans')], { now: '2026-09-30T12:00:00Z' }));
-    expect(l.warning).toBe('Agent chưa báo bước Plan');
+    expect(l.warning).toBe('Agent has not reported step Plan');
   });
 });

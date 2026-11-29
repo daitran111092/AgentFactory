@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { FsFilesResult } from '@af/shared';
 import { Api } from '../api.ts';
@@ -104,11 +105,11 @@ export function QuickOpen({ root, onClose }: { root: string; onClose: () => void
 
   const error = list.root === root ? list.error : null;
   return (
-    <div className="fs-qo" role="dialog" aria-label="Mở nhanh file" data-testid="quick-open" ref={box}>
+    <div className="fs-qo" role="dialog" aria-label={t('files.quickOpenAria')} data-testid="quick-open" ref={box}>
       <input
         className="fs-qo-input"
         data-testid="quick-open-input"
-        placeholder="Tìm file theo tên…"
+        placeholder={t('files.searchPh')}
         aria-controls="fs-qo-list"
         aria-activedescendant={cur >= 0 ? `fs-qo-${cur}` : undefined}
         value={query}
@@ -117,7 +118,7 @@ export function QuickOpen({ root, onClose }: { root: string; onClose: () => void
         spellCheck={false}
         autoComplete="off"
       />
-      {data?.truncated && <div className="fs-qo-note">Chỉ tìm trong 50 000 file đầu</div>}
+      {data?.truncated && <div className="fs-qo-note">{t('files.truncatedNote')}</div>}
       <div className="fs-qo-list" id="fs-qo-list" role="listbox" ref={listEl}>
         {items.map((m, i) => {
           const cut = m.path.lastIndexOf('/');
@@ -142,8 +143,8 @@ export function QuickOpen({ root, onClose }: { root: string; onClose: () => void
         })}
       </div>
       {error && <div className="fs-error">{error}</div>}
-      {!error && !data && <div className="fs-qo-note">Đang tải danh sách file…</div>}
-      {data && !items.length && <div className="fs-qo-note">Không có file khớp</div>}
+      {!error && !data && <div className="fs-qo-note">{t('files.loadingList')}</div>}
+      {data && !items.length && <div className="fs-qo-note">{t('files.noMatch')}</div>}
     </div>
   );
 }

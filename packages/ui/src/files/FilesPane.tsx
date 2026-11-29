@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { FsRootsResult, ProjectDTO } from '@af/shared';
 import { Api } from '../api.ts';
@@ -109,7 +110,7 @@ export function FilesPane({ sessionId, variant }: Props) {
     return (
       <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`}>
         <div className="fs-pick">
-          <div className="fs-pick-title">Chọn project để xem file</div>
+          <div className="fs-pick-title">{t('files.pickProject')}</div>
           {projects?.map((p) => (
             <button key={p.id} type="button" className="fs-pick-item" title={p.root} onClick={() => setRoot('none', p.root)}>
               📁 {p.name}
@@ -141,7 +142,7 @@ export function FilesPane({ sessionId, variant }: Props) {
           <select
             data-testid="files-root"
             className="fs-root"
-            aria-label="Thư mục gốc"
+            aria-label={t('files.rootAria')}
             value={root ?? ''}
             onChange={(e) => setRoot(key, e.target.value)}
           >

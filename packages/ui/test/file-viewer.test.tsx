@@ -47,20 +47,20 @@ describe('FileViewer', () => {
   it('binary', async () => {
     fsRead.mockResolvedValue(ok({ binary: true, size: 2_400_000, content: '' }));
     render(<FileViewer root="/r" />);
-    expect(await screen.findByText('File nhị phân · 2.3 MB — không xem được')).toBeTruthy();
+    expect(await screen.findByText('Binary file · 2.3 MB — cannot be shown')).toBeTruthy();
     expect(screen.queryByTestId('monaco')).toBeNull();
   });
 
   it('truncated', async () => {
     fsRead.mockResolvedValue(ok({ truncated: true, size: 14_680_064 }));
     render(<FileViewer root="/r" />);
-    expect(await screen.findByText('Đang xem 1 MB đầu / 14 MB')).toBeTruthy();
+    expect(await screen.findByText('Showing the first 1 MB / 14 MB')).toBeTruthy();
   });
 
   it('404 keeps tab', async () => {
     fsRead.mockRejectedValue(new ApiError(404, 'nf'));
     render(<FileViewer root="/r" />);
-    expect(await screen.findByText('File đã bị xoá')).toBeTruthy();
+    expect(await screen.findByText('File was deleted')).toBeTruthy();
     expect(screen.getByRole('tab')).toBeTruthy();
   });
 
@@ -77,7 +77,7 @@ describe('FileViewer', () => {
     expect(tab.className).toContain('is-preview');
     fireEvent.doubleClick(tab);
     expect(screen.getByRole('tab').className).not.toContain('is-preview');
-    fireEvent.click(screen.getByLabelText('Đóng package.json'));
+    fireEvent.click(screen.getByLabelText('Close package.json'));
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
@@ -125,7 +125,7 @@ describe('FileViewer', () => {
     await screen.findByTestId('monaco');
     fsRead.mockRejectedValueOnce(new ApiError(404, 'nf'));
     fireEvent.click(screen.getByText('b.ts'));
-    expect(await screen.findByText('File đã bị xoá')).toBeTruthy();
+    expect(await screen.findByText('File was deleted')).toBeTruthy();
     expect(screen.queryByTestId('monaco')).toBeNull();
   });
 
@@ -185,15 +185,15 @@ describe('FileViewer editing', () => {
     await waitFor(() => expect(dirtyMark()).toBeNull());
   });
 
-  it('409 shows the conflict banner; Giữ bản của tôi then save overwrites with the new mtime', async () => {
+  it('409 shows the conflict banner; Keep mine then save overwrites with the new mtime', async () => {
     await open();
     type('mine');
     writeFile.mockRejectedValueOnce(new ConflictError(150));
     fireEvent.keyDown(screen.getByTestId('monaco-input'), { key: 's', metaKey: true });
     const banner = await screen.findByTestId('fs-conflict');
-    expect(banner.textContent).toBe('File đã đổi trên đĩa — Tải lại | Giữ bản của tôi');
+    expect(banner.textContent).toBe('File changed on disk — Reload | Keep mine');
     expect(dirtyMark()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Giữ bản của tôi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
     expect(screen.queryByTestId('fs-conflict')).toBeNull();
     writeFile.mockResolvedValueOnce({ mtimeMs: 300, size: 4 });
     fireEvent.keyDown(screen.getByTestId('monaco-input'), { key: 's', metaKey: true });
@@ -201,14 +201,14 @@ describe('FileViewer editing', () => {
     await waitFor(() => expect(dirtyMark()).toBeNull());
   });
 
-  it('Tải lại discards the buffer and re-reads from disk', async () => {
+  it('Reload discards the buffer and re-reads from disk', async () => {
     await open();
     type('mine');
     writeFile.mockRejectedValueOnce(new ConflictError(150));
     fireEvent.keyDown(screen.getByTestId('monaco-input'), { key: 's', metaKey: true });
     await screen.findByTestId('fs-conflict');
     fsRead.mockResolvedValue(ok({ content: 'theirs', mtimeMs: 150 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(screen.getByTestId('monaco').textContent).toBe('theirs'));
     expect(dirtyMark()).toBeNull();
     expect(screen.queryByTestId('fs-conflict')).toBeNull();
@@ -235,9 +235,9 @@ describe('FileViewer editing', () => {
     await screen.findByTestId('fs-conflict');
     expect(screen.getByTestId('monaco').textContent).toBe('mine');
     expect(screen.getByTestId('monaco').dataset.readonly).toBe('true');
-    expect(screen.getByText(/Bản đang sửa dở/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Giữ bản của tôi' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Tải lại' })).toBeTruthy();
+    expect(screen.getByText(/Unsaved draft/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Keep mine' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
     fireEvent.keyDown(screen.getByTestId('monaco-input'), { key: 's', metaKey: true });
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -245,17 +245,17 @@ describe('FileViewer editing', () => {
   it('non-UTF-8 (lossy) file is view-only with a note', async () => {
     await open({ lossy: true, content: 'h\uFFFDl' });
     expect(screen.getByTestId('monaco').dataset.readonly).toBe('true');
-    expect(screen.getByTestId('fs-lossy').textContent).toBe('Không phải UTF-8 — chỉ xem');
+    expect(screen.getByTestId('fs-lossy').textContent).toBe('Not UTF-8 — view only');
     fireEvent.keyDown(screen.getByTestId('monaco-input'), { key: 's', metaKey: true });
     expect(writeFile).not.toHaveBeenCalled();
   });
 
-  it('lossy markdown has no Sửa', async () => {
+  it('lossy markdown has no Edit', async () => {
     seed([{ path: 'l-edit.md', preview: false }], 'l-edit.md');
     fsRead.mockResolvedValue(ok({ content: '# T', lossy: true }));
     render(<FileViewer root="/r" />);
     await screen.findByTestId('fs-md-view');
-    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
   it('Cmd+S saves the tab on screen while the newly selected tab is still reading', async () => {
@@ -300,11 +300,11 @@ describe('FileViewer editing', () => {
     type('mine');
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
-    fireEvent.click(screen.getByLabelText('Đóng package.json'));
-    expect(confirm).toHaveBeenCalledWith('Bỏ thay đổi chưa lưu?');
+    fireEvent.click(screen.getByLabelText('Close package.json'));
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes?');
     expect(screen.getByRole('tab')).toBeTruthy();
     confirm.mockReturnValue(true);
-    fireEvent.click(screen.getByLabelText('Đóng package.json'));
+    fireEvent.click(screen.getByLabelText('Close package.json'));
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
@@ -349,7 +349,7 @@ describe('FileViewer editing', () => {
     type('mine');
     fsRead.mockRejectedValue(new ApiError(404, 'nf'));
     act(() => watchCb!([{ root: '/r', path: 'package.json', kind: 'file' }]));
-    expect(await screen.findByText('File đã bị xoá')).toBeTruthy();
+    expect(await screen.findByText('File was deleted')).toBeTruthy();
     expect(screen.getByTestId('monaco').textContent).toBe('mine');
     expect(screen.getByTestId('monaco').dataset.readonly).toBe('true');
   });
@@ -359,31 +359,31 @@ describe('FileViewer editing', () => {
     expect(screen.getByTestId('monaco').dataset.readonly).toBe('true');
   });
 
-  it('binary file stays view-only (no editor, no Sửa)', async () => {
+  it('binary file stays view-only (no editor, no Edit)', async () => {
     fsRead.mockResolvedValue(ok({ binary: true, content: '' }));
     render(<FileViewer root="/r" />);
-    await screen.findByText(/File nhị phân/);
+    await screen.findByText(/Binary file/);
     expect(screen.queryByTestId('monaco')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
-  it('markdown: Sửa switches to the editor; edits render back in Xem', async () => {
+  it('markdown: Edit switches to the editor; edits render back in View', async () => {
     seed([{ path: 'doc-edit.md', preview: false }], 'doc-edit.md');
     fsRead.mockResolvedValue(ok({ content: '# Title' }));
     render(<FileViewer root="/r" />);
     await screen.findByTestId('fs-md-view');
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await screen.findByTestId('monaco');
     type('# Changed');
     fireEvent.click(screen.getByTestId('fs-mode-view'));
     expect((await screen.findByTestId('fs-md-view')).textContent).toContain('Changed');
   });
 
-  it('truncated markdown has no Sửa', async () => {
+  it('truncated markdown has no Edit', async () => {
     seed([{ path: 'big-edit.md', preview: false }], 'big-edit.md');
     fsRead.mockResolvedValue(ok({ content: '# T', truncated: true, size: 2_000_000 }));
     render(<FileViewer root="/r" />);
     await screen.findByTestId('fs-md-view');
-    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });

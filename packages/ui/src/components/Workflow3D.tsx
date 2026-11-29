@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionLineDTO } from '@af/shared';
 import { deriveStages, type Skin3D, type StageState } from '../three/stage-script.ts';
@@ -18,30 +19,30 @@ export interface World3D { setStages(stages: StageView[]): void; setEngineer(e: 
 type CreateWorld = (host: HTMLElement, opts: { still: boolean; engineer: Skin3D['engineer']; cloudOnly: boolean; hero?: HeroKey; onError?(reason: string): void }) => Promise<World3D>;
 
 const still = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const STATION_LABEL = { queued: 'chờ', implement: 'Implement', review: 'Review', fix: 'Fix', done: 'xong' } as const;
+const STATION_LABELS = () => ({ queued: t('workflow.station.queued'), implement: 'Implement', review: 'Review', fix: 'Fix', done: t('workflow.station.done') }) as const;
 const fmtLag = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`);
 
 /** Compact chip label: "Task 2/3", "Ready to launch", "Brainstorm". */
-const CHIP_STEP: Partial<Record<StageState['phase'], string>> = { hologram: 'Spec', planning: 'Plan', assembled: 'Lắp ráp', final: 'Final', finish: 'Finish', ready: 'Ready' };
-const chipStep = (s: StageState) => CHIP_STEP[s.phase] ?? statusOf(s, HEROES[0].key).split(' · ')[0];
+const CHIP_STEP = (): Partial<Record<StageState['phase'], string>> => ({ hologram: 'Spec', planning: 'Plan', assembled: t('workflow.assemble'), final: 'Final', finish: 'Finish', ready: 'Ready' });
+const chipStep = (s: StageState) => CHIP_STEP()[s.phase] ?? statusOf(s, HEROES[0].key).split(' · ')[0];
 
 /** The status line; finish follows the hero (its profile finishLabel — spec §3). */
 export function statusOf(st: StageState, hero: HeroKey): string {
   switch (st.phase) {
     case 'brainstorm': return 'Brainstorm';
-    case 'hologram': return 'Spec xong · hologram';
-    case 'planning': return 'Đang lập plan';
+    case 'hologram': return t('workflow.specDone');
+    case 'planning': return t('workflow.planning');
     case 'build': {
       const going = inProgress(st);
       if (going.length >= 2) {
         const shown = going.slice(0, MAX_LANES), more = going.length > MAX_LANES ? ` +${going.length - MAX_LANES}` : '';
-        if (shown.every((t) => t.station === shown[0].station)) return `Task ${shown.map((t) => t.i).join(', ')}${more}/${st.n} · ${STATION_LABEL[shown[0].station]}`;
-        return `Task ${shown.map((t) => `${t.i} ${STATION_LABEL[t.station]}`).join(' · ')}${more}`;
+        if (shown.every((t) => t.station === shown[0].station)) return `Task ${shown.map((t) => t.i).join(', ')}${more}/${st.n} · ${STATION_LABELS()[shown[0].station]}`;
+        return `Task ${shown.map((t) => `${t.i} ${STATION_LABELS()[t.station]}`).join(' · ')}${more}`;
       }
       const cur = st.tasks.find((t) => t.active) ?? st.tasks.find((t) => t.station !== 'done' && t.station !== 'queued');
-      return cur ? `Task ${cur.i}/${st.n} · ${STATION_LABEL[cur.station]}` : `${st.tasks.filter((t) => t.station === 'done').length}/${st.n} xong`;
+      return cur ? `Task ${cur.i}/${st.n} · ${STATION_LABELS()[cur.station]}` : t('workflow.tasksDone', { done: st.tasks.filter((x) => x.station === 'done').length, n: st.n });
     }
-    case 'assembled': return 'Lắp ráp';
+    case 'assembled': return t('workflow.assemble');
     case 'final': return st.finalFix ? 'Final review · fix' : 'Final review';
     case 'finish': return heroOf(hero).finishLabel;
     case 'ready': return 'Ready to launch';
@@ -165,8 +166,8 @@ export default function Workflow3D({ line, onOpenChat, onFallback, onFocus, sele
       ))}
       <div className="w3d-topleft">
         {skin.stages.length >= 2 && (
-          <div className="w3d-chips" role="group" aria-label="Ý tưởng">
-            <button type="button" data-testid="w3d-chip-auto" aria-pressed={!focus.current.pinned} onClick={() => { focus.current.pin(null); setFrame((x) => x + 1); }}>Tự động</button>
+          <div className="w3d-chips" role="group" aria-label={t('workflow.ideasAria')}>
+            <button type="button" data-testid="w3d-chip-auto" aria-pressed={!focus.current.pinned} onClick={() => { focus.current.pin(null); setFrame((x) => x + 1); }}>{t('workflow.auto')}</button>
             {skin.stages.map((s) => (
               <button key={s.rootId} type="button" data-testid="w3d-chip" aria-pressed={s.rootId === shownRoot && !!focus.current.pinned} title={s.title}
                 onClick={() => { focus.current.pin(s.rootId); setFrame((x) => x + 1); }}>{s.title.slice(0, 18)} · {chipStep(s)}</button>
@@ -175,7 +176,7 @@ export default function Workflow3D({ line, onOpenChat, onFallback, onFocus, sele
         )}
       {lag > 5 && (
           <div className="w3d-lag" data-testid="w3d-lag">
-            ⏱ trễ {fmtLag(lag)} <button type="button" onClick={() => { cur?.q.catchUp(); setFrame((x) => x + 1); }}>⏭ Bắt kịp</button>
+            {t('workflow.lag', { lag: fmtLag(lag) })} <button type="button" onClick={() => { cur?.q.catchUp(); setFrame((x) => x + 1); }}>{t('workflow.catchUp')}</button>
           </div>
         )}
       </div>

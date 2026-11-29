@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { RELOGIN_CONFIRM_HINT, type AccountDTO, type AppSettingsDTO, type RateLimitInfo, type Vendor } from '@af/shared';
+import { RELOGIN_CONFIRM_HINT, t as tr, type AccountDTO, type AppSettingsDTO, type RateLimitInfo, type Vendor } from '@af/shared';
 import type { EventBus } from '../events/bus.ts';
 import { AccountsRepo, CODEX_DEFAULT_ID, CODEX_DEFAULT_LABEL, DEFAULT_ACCOUNT_ID, DEFAULT_ACCOUNT_LABEL, type AccountRow } from '../store/accounts.ts';
 import { AppError } from '../util/errors.ts';
@@ -59,6 +59,9 @@ export function credentialsMtime(configDir: string | null): number | null {
 
 const FIVE_HOURS = 5 * 3600_000;
 const K_ACTIVE = 'active_account_id', K_ACTIVE_CODEX = 'active_codex_account_id', K_VENDOR = 'default_vendor', K_AUTO = 'auto_switch';
+
+/** Placeholder labels written by earlier (Vietnamese) builds; still treated as placeholders. */
+const LEGACY_PLACEHOLDER_LABELS = ['Account mới', 'Mặc định (~/.claude)', 'Mặc định (~/.codex)']; // legacy match
 
 export class AccountService implements AccountPort {
   private logins = new Map<string, { proc: LoginProcess; timer: NodeJS.Timeout }>();
@@ -169,9 +172,9 @@ export class AccountService implements AccountPort {
     for (const [id, vendor, key] of [[p.activeAccountId, 'claude', K_ACTIVE], [p.activeCodexAccountId, 'codex', K_ACTIVE_CODEX]] as const) {
       if (id === undefined) continue;
       const t = this.must(id);
-      if (t.vendor !== vendor) throw new AppError(400, 'Account không cùng vendor');
-      if (!t.loggedIn) throw new AppError(400, 'Account chưa đăng nhập');
-      if (this.blockedExpired(t)) throw new AppError(400, 'Account hết hạn đăng nhập');
+      if (t.vendor !== vendor) throw new AppError(400, tr('account.vendorMismatch'));
+      if (!t.loggedIn) throw new AppError(400, tr('account.notLoggedIn'));
+      if (this.blockedExpired(t)) throw new AppError(400, tr('account.loginExpired'));
       this.d.repo.setSetting(key, id);
     }
     if (p.defaultVendor !== undefined) this.d.repo.setSetting(K_VENDOR, p.defaultVendor === 'codex' ? 'codex' : 'claude');
@@ -185,11 +188,11 @@ export class AccountService implements AccountPort {
   }
 
   create(vendor: Vendor = 'claude'): AccountDTO {
-    if (vendor === 'codex' && !this.d.codexAuth) throw new AppError(400, 'Không tìm thấy Codex CLI');
+    if (vendor === 'codex' && !this.d.codexAuth) throw new AppError(400, tr('codex.notFound'));
     const id = randomUUID();
     const dir = join(this.d.accountsRoot, id);
     if (vendor === 'codex') { if (this.d.codexHome) provisionCodexDir(dir, this.d.codexHome); else mkdirSync(dir, { recursive: true }); } else provisionAccountDir(dir, this.d.claudeHome);
-    this.d.repo.insert({ id, label: 'Account mới', configDir: dir, vendor });
+    this.d.repo.insert({ id, label: tr('account.newLabel'), configDir: dir, vendor });
     return this.publish(id);
   }
 
@@ -198,7 +201,7 @@ export class AccountService implements AccountPort {
     if (!r) return false;
     const st = await this.authOf(r).status(r.configDir);
     // Placeholder labels (new account, or a default account before we know its email) become the email.
-    const labelIsPlaceholder = r.label === 'Account mới' || r.label === DEFAULT_ACCOUNT_LABEL || r.label === CODEX_DEFAULT_LABEL;
+    const labelIsPlaceholder = r.label === tr('account.newLabel') || LEGACY_PLACEHOLDER_LABELS.includes(r.label) || r.label === DEFAULT_ACCOUNT_LABEL || r.label === CODEX_DEFAULT_LABEL;
     this.d.repo.update(id, { loggedIn: st.loggedIn, email: st.email ?? r.email, plan: st.plan ?? r.plan,
       ...(st.loggedIn && st.email && labelIsPlaceholder ? { label: st.email } : {}) });
     return st.loggedIn;
@@ -211,7 +214,7 @@ export class AccountService implements AccountPort {
    *  A first login may also end on the status poll. */
   login(id: string): void {
     const r = this.must(id);
-    if (this.logins.has(id)) throw new AppError(409, 'Account đang đăng nhập');
+    if (this.logins.has(id)) throw new AppError(409, tr('account.loggingIn'));
     this.dropAttempt(id);
     this.loginErrors.delete(id);
     const relogin = r.loggedIn || r.authExpired;
@@ -230,7 +233,7 @@ export class AccountService implements AccountPort {
       this.logins.delete(id);
       proc.cancel();
       if (!this.d.repo.get(id)) return;
-      if (outcome === 'fail') { this.loginErrors.set(id, 'Đăng nhập chưa hoàn tất'); this.publish(id); return; }
+      if (outcome === 'fail') { this.loginErrors.set(id, tr('account.loginIncomplete')); this.publish(id); return; }
       if (outcome === 'quiet') {                           // flag kept: the next turn decides (spec §4)
         const cur = this.d.repo.get(id)!;
         if (cur.authExpired) { this.reloginAttempted.add(id); this.loginErrors.set(id, RELOGIN_CONFIRM_HINT); }
@@ -291,9 +294,9 @@ export class AccountService implements AccountPort {
 
   remove(id: string, inUse: (id: string) => boolean): void {
     const r = this.must(id);
-    if (id === DEFAULT_ACCOUNT_ID || id === CODEX_DEFAULT_ID) throw new AppError(400, 'Không xoá được account mặc định');
-    if (this.active(r.vendor).id === id) throw new AppError(409, 'Account đang dùng — chọn account khác trước khi xoá');
-    if (inUse(id)) throw new AppError(409, 'Có session đang chạy bằng account này');
+    if (id === DEFAULT_ACCOUNT_ID || id === CODEX_DEFAULT_ID) throw new AppError(400, tr('account.cannotDeleteDefault'));
+    if (this.active(r.vendor).id === id) throw new AppError(409, tr('account.deleteActive'));
+    if (inUse(id)) throw new AppError(409, tr('account.deleteBusy'));
     const login = this.logins.get(id);
     if (login) { clearTimeout(login.timer); login.proc.cancel(); this.logins.delete(id); }
     if (r.configDir) removeAccountDir(r.configDir, this.d.accountsRoot);

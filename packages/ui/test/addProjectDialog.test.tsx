@@ -29,7 +29,7 @@ describe('AddProjectDialog', () => {
   it('opens Finder on open, then pre-fills the name with the folder name', async () => {
     render(<AddProjectDialog open onClose={() => {}} onAdded={() => {}} />);
     expect(Api.pickFolder).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByLabelText('Tên:')).toHaveValue('proj-1'));
+    await waitFor(() => expect(screen.getByLabelText('Name:')).toHaveValue('proj-1'));
     expect(screen.getByText('/Users/x/proj-1')).toBeInTheDocument();
   });
 
@@ -45,8 +45,8 @@ describe('AddProjectDialog', () => {
     const onAdded = vi.fn();
     const onClose = vi.fn();
     render(<AddProjectDialog open onClose={onClose} onAdded={onAdded} />);
-    await waitFor(() => screen.getByLabelText('Tên:'));
-    fireEvent.click(screen.getByText('Thêm'));
+    await waitFor(() => screen.getByLabelText('Name:'));
+    fireEvent.click(screen.getByText('Add'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(Api.addProject).toHaveBeenCalledWith('/Users/x/proj-1');
     expect(Api.patchProject).not.toHaveBeenCalled();
@@ -56,9 +56,9 @@ describe('AddProjectDialog', () => {
   it('renames the project when the user edits the name', async () => {
     const onAdded = vi.fn();
     render(<AddProjectDialog open onClose={() => {}} onAdded={onAdded} />);
-    await waitFor(() => screen.getByLabelText('Tên:'));
-    fireEvent.change(screen.getByLabelText('Tên:'), { target: { value: '  My Project ' } });
-    fireEvent.submit(screen.getByLabelText('Tên:').closest('form')!);
+    await waitFor(() => screen.getByLabelText('Name:'));
+    fireEvent.change(screen.getByLabelText('Name:'), { target: { value: '  My Project ' } });
+    fireEvent.submit(screen.getByLabelText('Name:').closest('form')!);
     await waitFor(() => expect(onAdded).toHaveBeenCalledWith(project({ name: 'My Project' })));
     expect(Api.patchProject).toHaveBeenCalledWith('P', { name: 'My Project' });
   });
@@ -67,16 +67,16 @@ describe('AddProjectDialog', () => {
     vi.mocked(Api.addProject).mockRejectedValue(new ApiError(400, 'bad'));
     const onClose = vi.fn();
     render(<AddProjectDialog open onClose={onClose} onAdded={() => {}} />);
-    await waitFor(() => screen.getByLabelText('Tên:'));
-    fireEvent.click(screen.getByText('Thêm'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Thư mục không hợp lệ.'));
+    await waitFor(() => screen.getByLabelText('Name:'));
+    fireEvent.click(screen.getByText('Add'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Invalid folder.'));
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('shows an error when Finder cannot be opened', async () => {
     vi.mocked(Api.pickFolder).mockRejectedValue(new ApiError(500, 'x'));
     render(<AddProjectDialog open onClose={() => {}} onAdded={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Không mở được Finder.'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("Couldn't open Finder."));
   });
 
   it('Esc closes the dialog', async () => {

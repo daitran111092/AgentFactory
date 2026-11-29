@@ -60,7 +60,7 @@ describe('history reader', () => {
       { t: 'message.assistant', sessionId: 's', agentRef: 'main', text: 'Done: RiskHeatmap.tsx' },
       { t: 'tool.called', sessionId: 's', agentRef: 'main', toolUseId: 't', name: 'Edit', input: {} },
     ], 'Now add tests', 200);
-    expect(p).toContain('Người dùng: Add heatmap');
+    expect(p).toContain('User: Add heatmap');
     expect(p).toContain('Claude: Done: RiskHeatmap.tsx');
     expect(p.endsWith('Now add tests')).toBe(true);
     expect(buildContinuationPrompt([{ t: 'message.user', sessionId: 's', text: 'x'.repeat(5000), imageCount: 0 }], 'next', 300).length).toBeLessThan(600);

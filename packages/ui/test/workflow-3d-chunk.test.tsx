@@ -16,7 +16,7 @@ beforeEach(() => {
 describe('lazy 3D chunk failure', () => {
   it('falls back to 2D with a message instead of blanking the view', async () => {
     await act(async () => { render(<WorkflowView sessionId="s1" onBack={() => {}} onOpenChat={() => {}} />); });
-    expect(screen.getByTestId('w3d-fallback').textContent).toMatch(/Không mở được 3D/);
+    expect(screen.getByTestId('w3d-fallback').textContent).toMatch(/Can't open 3D/);
     expect(screen.getByTestId('workflow-view')).toBeTruthy();
   });
 });

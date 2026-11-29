@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isEffortLevel, isPermissionMode, nextPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch } from '@af/shared';
+import { isEffortLevel, t, isPermissionMode, nextPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch } from '@af/shared';
 import { Api } from '../api.ts';
 import { store } from './store.ts';
 import { pushNotice } from './reduce.ts';
@@ -50,10 +50,10 @@ export async function applySettings(sessionId: string, patch: SessionSettingsPat
   try {
     const r = await Api.updateSettings(sessionId, patch);
     mergeSession(r.session);
-    if (r.appliesOnRestart) store.set((s) => pushNotice(s, 'Effort "Mặc định" sẽ áp dụng từ lần khởi động sau của session.'));
+    if (r.appliesOnRestart) store.set((s) => pushNotice(s, t('session.effortDefaultNotice')));
     return true;
   } catch (e) {
-    store.set((s) => pushNotice(s, `Không đổi được chế độ: ${(e as Error).message}`));
+    store.set((s) => pushNotice(s, t('session.modeChangeFailed', { reason: (e as Error).message })));
     return false;
   } finally {
     setBusy(sessionId, false);

@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { useMemo, useState } from 'react';
 import { Api } from '../api.ts';
 import { useStore } from '../state/store.ts';
@@ -29,8 +30,8 @@ export function ChildrenStrip({ sessionId, onOpen }: { sessionId: string; onOpen
           <span className="child-title">{c.title}</span>
           <span className="child-proj">{projects[c.projectId]?.name}</span>
           {c.following
-            ? <button type="button" className="child-btn" title="Bỏ theo dõi" aria-label="Bỏ theo dõi" onClick={(e) => follow(e, c.id, false)}>✕</button>
-            : <button type="button" className="child-btn" title="Theo dõi lại" aria-label="Theo dõi lại" onClick={(e) => follow(e, c.id, true)}>↺</button>}
+            ? <button type="button" className="child-btn" title={t('spawn.unfollow')} aria-label={t('spawn.unfollow')} onClick={(e) => follow(e, c.id, false)}>✕</button>
+            : <button type="button" className="child-btn" title={t('spawn.follow')} aria-label={t('spawn.follow')} onClick={(e) => follow(e, c.id, true)}>↺</button>}
         </div>
       ))}
       {more > 0 && <button type="button" className="child-more" onClick={() => setExpanded(true)}>+{more}</button>}

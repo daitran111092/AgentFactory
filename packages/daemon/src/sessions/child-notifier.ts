@@ -1,7 +1,7 @@
 import type { AppEvent, SessionDTO } from '@af/shared';
 import type { Repo } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
-import { INTERRUPTED_BY_RESTART, type SessionManager } from './manager.ts';
+import { isInterruptedByRestart, type SessionManager } from './manager.ts';
 import { lastAssistantText } from './spawn.ts';
 
 export type NoticeKind = 'finished' | 'failed' | 'marked done' | 'interrupted';
@@ -78,7 +78,7 @@ export class ChildNotifier {
    *  child's lastError becomes INTERRUPTED_BY_RESTART_REPORTED, so later restarts skip it. */
   notifyInterruptedAtStartup(): void {
     for (const c of this.d.repo.listSessions()) {
-      if (!c.parentId || c.state !== 'suspended' || c.lastError !== INTERRUPTED_BY_RESTART || this.reported.has(c.id)) continue;
+      if (!c.parentId || c.state !== 'suspended' || !isInterruptedByRestart(c.lastError) || this.reported.has(c.id)) continue;
       this.report(c, 'interrupted', INTERRUPTED_NOTICE);
     }
   }

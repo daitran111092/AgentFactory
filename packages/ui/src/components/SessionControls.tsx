@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { EFFORT_LEVELS, PERMISSION_MODES, isPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch } from '@af/shared';
+import { EFFORT_LEVELS, PERMISSION_MODES, isPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch, t } from '@af/shared';
 import { applySettings, useSettingsBusy } from '../state/settings.ts';
-import { MODE_HINT, MODE_LABEL, effortLabel } from './format.ts';
+import { modeHint, modeLabel, effortLabel } from './format.ts';
 
 /** The four app modes, as <option>s — shared by SessionControls and NewSession. Each carries a
  *  `title` hint (spec §1 "Ý nghĩa") so "Tự động" and the others aren't left unexplained (final
  *  review Minor 5). */
 export function ModeOptions() {
-  return <>{PERMISSION_MODES.map((m) => <option key={m} value={m} title={MODE_HINT[m]}>{MODE_LABEL[m]}</option>)}</>;
+  return <>{PERMISSION_MODES.map((m) => <option key={m} value={m} title={modeHint(m)}>{modeLabel(m)}</option>)}</>;
 }
 /** "Mặc định" (null) + the effort levels, as <option>s — shared by SessionControls and NewSession. */
 export function EffortOptions() {
@@ -37,7 +37,7 @@ export function SessionControls({ session }: { session: SessionDTO }) {
 
   return (
     <div className="session-controls" data-testid="session-controls">
-      <select data-testid="mode-select" aria-label="Chế độ quyền" title="Chế độ quyền (Shift+Tab trong ô nhập để đổi)"
+      <select data-testid="mode-select" aria-label={t('session.permissionMode')} title={t('session.permissionModeHint')}
         value={mode} disabled={busy}
         onChange={(e) => void change({ permissionMode: e.target.value as PermissionMode })}>
         {!isPermissionMode(mode) && <option value={mode} disabled>{mode}</option>}

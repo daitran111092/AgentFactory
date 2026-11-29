@@ -44,8 +44,8 @@ describe('McpLoginService', () => {
     const s = make();
     s.start(server());
     children[0].emit('exit', 2, null);
-    expect(s.state(URL1)).toEqual({ state: 'failed', error: 'lỗi đăng nhập (mã 2)' });
-    expect(seen.at(-1)).toMatchObject({ url: URL1, state: 'failed', error: 'lỗi đăng nhập (mã 2)' });
+    expect(s.state(URL1)).toEqual({ state: 'failed', error: 'login failed (code 2)' });
+    expect(seen.at(-1)).toMatchObject({ url: URL1, state: 'failed', error: 'login failed (code 2)' });
     expect(onOk).not.toHaveBeenCalled();
     s.start(server());
     expect(spawn).toHaveBeenCalledTimes(2);
@@ -66,7 +66,7 @@ describe('McpLoginService', () => {
     s.start(server());
     vi.advanceTimersByTime(1000);
     expect(children[0].kill).toHaveBeenCalled();
-    expect(s.state(URL1)).toEqual({ state: 'failed', error: 'hết thời gian' });
+    expect(s.state(URL1)).toEqual({ state: 'failed', error: 'timed out' });
   });
 
   it('state is null for an unknown url; shutdown kills running children', () => {

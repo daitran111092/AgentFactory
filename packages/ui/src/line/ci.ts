@@ -1,4 +1,4 @@
-import type { CiState, LinePr } from '@af/shared';
+import { t, type CiState, type LinePr } from '@af/shared';
 import type { Tone } from './types.ts';
 
 export function elapsed(since: string | null, now: number): string {
@@ -34,12 +34,12 @@ const wrap = (head: string, d: string) => (d ? `${head} (${d})` : head);
 
 export function ciSublabel(p: LinePr, now: number): string {
   switch (p.ci) {
-    case 'open': return 'chờ merge';
+    case 'open': return t('line.ciWaitMerge');
     case 'pending': return wrap('CI', ciDuration(p, now));
     case 'success': return wrap('CI ✓', ciDuration(p, now));
     case 'failure': case 'error': return wrap('CI ✗', ciDuration(p, now));
     case 'no-ci': return 'merged';
-    case 'closed': return 'đóng';
+    case 'closed': return t('line.ciClosed');
   }
 }
 

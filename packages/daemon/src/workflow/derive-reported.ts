@@ -1,5 +1,5 @@
 import { basename, dirname } from 'node:path';
-import type { AppEvent, LineStation, LineUnit, RocketOutcome } from '@af/shared';
+import { t, type AppEvent, type LineStation, type LineUnit, type RocketOutcome } from '@af/shared';
 
 /** Reported line (spec reported-line): the main agent's own reports, folded into pieces of work. */
 export const STEPS = ['brainstorm', 'spec', 'plan', 'build', 'finish'] as const;
@@ -186,7 +186,7 @@ export function reportWarning(events: AppEvent[], now: string): string | null {
     const e = events[n];
     if (e.t !== 'tool.called' || e.name !== 'Skill' || e.agentRef !== 'main') continue;
     const hit = SKILL_STEP.find(([re]) => re.test(String((e.input as Input).skill ?? '')));
-    if (hit && Date.parse(now) - Date.parse(e.at) >= 120_000) return `Agent chưa báo bước ${hit[1]}`;
+    if (hit && Date.parse(now) - Date.parse(e.at) >= 120_000) return t('line.agentNotReported', { step: hit[1]! });
   }
   return null;
 }

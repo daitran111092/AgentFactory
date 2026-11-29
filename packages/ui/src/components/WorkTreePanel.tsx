@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LineUnit, SessionLineDTO } from '@af/shared';
 import { buildWorkTree, type TreeNode, type TreeStep } from '../line/work-tree.ts';
@@ -5,7 +6,7 @@ import { Wave } from './Wave.tsx';
 
 const GLYPH: Record<LineUnit['kind'], string> = { idea: '●', spec: '■', plan: '⬢', task: '◆', rocket: '★' };
 const MARK: Record<TreeStep['status'], string> = { done: '✔', current: '●', todo: '○' };
-const WORD: Record<TreeStep['status'], string> = { done: 'xong', current: 'đang ở', todo: 'chưa tới' };
+const WORD = (): Record<TreeStep['status'], string> => ({ done: t('worktree.done'), current: t('worktree.stepCurrent'), todo: t('worktree.stepTodo') });
 const SECTION: Record<string, string> = { inbox: '📥 Inbox', ready: '📋 Ready', now: '⚡ Now', done: '✅ Done' };
 
 function Row({ node, selected, open, onSelect, onToggle }:
@@ -14,7 +15,7 @@ function Row({ node, selected, open, onSelect, onToggle }:
   return (
     <div className="wf-tree-row">
       <button type="button" className="wf-tree-chev" data-testid={`wf-tree-expand-${u.id}`} aria-expanded={open}
-        aria-label={`${open ? 'Thu gọn' : 'Mở'} ${u.title}`} onClick={onToggle}>{open ? '▾' : '▸'}</button>
+        aria-label={`${open ? t('common.collapse') : t('common.expand')} ${u.title}`} onClick={onToggle}>{open ? '▾' : '▸'}</button>
       <button type="button" className="wf-tree-main" data-testid={`wf-tree-${u.id}`} aria-current={selected === u.id ? 'true' : undefined}
         onClick={() => onSelect(u.id)}>
         <i style={{ color: node.color }} aria-hidden>{GLYPH[u.kind] ?? '●'}</i>
@@ -32,7 +33,7 @@ function Steps({ node, children }: { node: TreeNode; children?: (s: TreeStep) =>
         <li key={s.station} className={`wf-step ${s.status}${s.wait ? ' wait' : ''}`} data-testid={`wf-step-${node.unit.id}-${s.station}`}
           title={s.wait ? node.wait : undefined}>
           <span className="wf-step-mark" aria-hidden>{s.wait ? <Wave /> : MARK[s.status]}</span> {s.label}
-          {s.wait ? <small className="wf-step-wait"> · chờ duyệt</small> : <span className="sr-only"> ({WORD[s.status]})</span>}
+          {s.wait ? <small className="wf-step-wait"> · {t('line.subAwaiting')}</small> : <span className="sr-only"> ({WORD()[s.status]})</span>}
           {children?.(s)}
         </li>
       ))}
@@ -77,14 +78,14 @@ export const WorkTreePanel = memo(function WorkTreePanel({ line, selected, onSel
 
   return (
     <div className="wf-tree" id="wf-tree" data-testid="wf-tree" ref={box}>
-      {tree.length === 0 && <p className="wf-tree-empty">Chưa có việc</p>}
+      {tree.length === 0 && <p className="wf-tree-empty">{t('worktree.empty')}</p>}
       <ul>
         {tree.map((r) => (
           <li key={r.unit.id}>
             <Row node={r} selected={selected} open={open.has(r.unit.id)} onSelect={onSelect} onToggle={() => toggle(r.unit.id)} />
             {r.unit.copies?.length ? (
               <p className="wf-tree-copies" data-testid={`wf-tree-copies-${r.unit.id}`}>
-                bản cũ còn ở {[...new Set(r.unit.copies.map((c) => SECTION[c.section] ?? c.section))].join(', ')}
+                {t('worktree.copies', { sections: [...new Set(r.unit.copies.map((c) => SECTION[c.section] ?? c.section))].join(', ') })}
               </p>
             ) : null}
             {open.has(r.unit.id) && (

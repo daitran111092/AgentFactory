@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { AppError } from '../util/errors.ts';
@@ -32,7 +33,7 @@ export function backlogWriteRefusal(path: string, cwd: string, extraDirs: string
  * `key`; a trailing `#done` (unit id of a key that collides across sections) is accepted.
  * Only the item's own lines (the `- …` line plus following indented lines) leave the source; when it was found by
  * `marker`, the other items carrying that marker (stale copies, e.g. left in Inbox) leave the source too and are
- * archived under the Done item as `  - (bản cũ) <text>` (their indented lines one level deeper).
+ * archived under the Done item as `  - (old copy) <text>` (their indented lines one level deeper).
  * Every other byte stays.
  * The archive is written before the source is touched. Returns the archive path.
  */
@@ -63,7 +64,7 @@ export function archiveBacklogItem(path: string, key: string, cwd: string, marke
   const taken = [...rows.slice(item.line, endOf(item.line)), ...copies.flatMap((c) => {
     const [first, ...more] = rows.slice(c.line, endOf(c.line));
     const text = first!.replace(/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?/, '').replace(/\s*<!--\s*af:[a-z0-9]+\s*-->\s*$/, '');
-    return [`  - (bản cũ) ${text}`, ...more.map((m) => (m.trim() ? `  ${m}` : m))];
+    return [`  - ${t('line.oldCopy')} ${text}`, ...more.map((m) => (m.trim() ? `  ${m}` : m))];
   })];
   const gone = [item, ...copies].map((it) => it.line).sort((a, b) => b - a);
 

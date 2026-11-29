@@ -1,14 +1,17 @@
-import type { SessionState } from '@af/shared';
+import { t, type MessageKey, type SessionState } from '@af/shared';
 
-export const STATE_LABEL: Record<SessionState, string> = {
-  new: 'Mới', running: 'Chạy', waiting: 'Chờ', idle: 'Rảnh', suspended: 'Ngủ', error: 'Lỗi', done: 'Xong',
+/** Unknown states (a newer daemon than this phone build) show as the raw state. */
+export const stateLabel = (s: SessionState): string => {
+  const key = `session.state.${s}` as MessageKey;
+  const label = t(key);
+  return label === key ? s : label;
 };
 
 /** Compact age: "now", "5m", "2h", "3d". */
 export function ago(iso: string | undefined, now = Date.now()): string {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(t)) return '';
-  const m = Math.max(0, Math.round((now - t) / 60000));
+  const ms = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(ms)) return '';
+  const m = Math.max(0, Math.round((now - ms) / 60000));
   if (m < 1) return 'now';
   if (m < 60) return `${m}m`;
   const h = Math.round(m / 60);

@@ -72,7 +72,7 @@ describe('SessionManager × vendor', () => {
     expect(create().vendor).toBe('claude');                                       // remembered defaultVendor
     repo.setProjectAccount(projectId, 'Y');
     expect(create().vendor).toBe('claude');                                       // logged-out Codex project default
-    expect(() => create({ vendor: 'codex' })).toThrow('Chưa có account Codex đăng nhập'); // explicit still refused
+    expect(() => create({ vendor: 'codex' })).toThrow('No logged-in Codex account'); // explicit still refused
     expect(acc.def).toBe('codex');
   });
 
@@ -94,7 +94,7 @@ describe('SessionManager × vendor', () => {
 
   it('refuses a Codex session when no Codex account is usable', () => {
     acc.usable.codex = false;
-    expect(() => create({ vendor: 'codex' })).toThrow(expect.objectContaining({ status: 400, message: 'Chưa có account Codex đăng nhập' }));
+    expect(() => create({ vendor: 'codex' })).toThrow(expect.objectContaining({ status: 400, message: 'No logged-in Codex account' }));
     expect(repo.listSessions()).toHaveLength(0);
   });
 
@@ -146,25 +146,25 @@ describe('SessionManager × vendor', () => {
 
   it('setAccount refuses an account of the other vendor', async () => {
     const c = create({ vendor: 'codex' });
-    await expect(mgr.setAccount(c.id, 'B')).rejects.toMatchObject({ status: 400, message: 'Session này chạy bằng Codex' });
+    await expect(mgr.setAccount(c.id, 'B')).rejects.toMatchObject({ status: 400, message: 'This session runs on Codex' });
     const k = create({ vendor: 'claude' });
-    await expect(mgr.setAccount(k.id, 'Y')).rejects.toMatchObject({ status: 400, message: 'Session này chạy bằng Claude' });
+    await expect(mgr.setAccount(k.id, 'Y')).rejects.toMatchObject({ status: 400, message: 'This session runs on Claude' });
   });
 
-  it('clear and updateSettings on a Codex session → 400 Codex chưa hỗ trợ', async () => {
+  it('clear and updateSettings on a Codex session → 400 Codex does not support this yet', async () => {
     const c = create({ vendor: 'codex' });
     runner.last.emit({ t: 'turn.finished', sessionId: c.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: null, durationMs: 1, isError: false });
     await settle();
-    await expect(mgr.clear(c.id)).rejects.toMatchObject({ status: 400, message: 'Codex chưa hỗ trợ' });
-    await expect(mgr.updateSettings(c.id, { permissionMode: 'plan' })).rejects.toMatchObject({ status: 400, message: 'Codex chưa hỗ trợ' });
+    await expect(mgr.clear(c.id)).rejects.toMatchObject({ status: 400, message: 'Codex does not support this yet' });
+    await expect(mgr.updateSettings(c.id, { permissionMode: 'plan' })).rejects.toMatchObject({ status: 400, message: 'Codex does not support this yet' });
   });
 
   it('a Codex resume failure ends the session in error with the runner message', async () => {
     const s = create({ vendor: 'codex' });
-    runner.last.exit(1, ['Không mở lại được hội thoại Codex']);
+    runner.last.exit(1, ['Could not resume the Codex conversation']);
     await settle();
     expect(repo.getSession(s.id)!.state).toBe('error');
-    expect(repo.getSession(s.id)!.lastError).toContain('Không mở lại được hội thoại Codex');
+    expect(repo.getSession(s.id)!.lastError).toContain('Could not resume the Codex conversation');
   });
 });
 

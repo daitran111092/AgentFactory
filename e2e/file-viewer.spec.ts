@@ -70,7 +70,7 @@ test('browse, dim ignored, live-update, File-mode picker, quick open, Monaco kep
   // File mode with no session selected: pick a project.
   await page.goto(`/?token=${token()}`); // a fresh load has no session selected
   await page.getByTestId('mode-files').click();
-  await expect(page.getByText('Chọn project để xem file')).toBeVisible();
+  await expect(page.getByText('Choose a project to view files')).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: new RegExp(basename(root)) }).click();
   await expect(page.getByTestId('fs-row-package.json')).toBeVisible();
 

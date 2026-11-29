@@ -90,12 +90,12 @@ describe('<AccountCard>', () => {
     const limited = { ...accounts, b: { ...accounts.b, limitedUntil: new Date(2026, 8, 29, 12, 30).toISOString() } };
     render(<AccountCard accounts={limited} settings={{ ...settings, activeAccountId: 'b' }} now={NOW} />);
     expect(screen.getByTestId('account-card')).toHaveTextContent('LIMITED');
-    expect(screen.getByTestId('account-card')).toHaveTextContent('Hết limit · mở lại 12:30 (2h 30m)');
+    expect(screen.getByTestId('account-card')).toHaveTextContent('Limit hit · resets 12:30 (2h 30m)');
   });
 
   it('shows a no-data hint when usage is unknown', () => {
     render(<AccountCard accounts={{ default: acc('default', { fiveHour: null, week: null, usageAt: null }) }} settings={settings} now={NOW} />);
-    expect(resetLines(screen.getByTestId('ring-5h'))).toEqual(['chưa có', 'dữ liệu']);
+    expect(resetLines(screen.getByTestId('ring-5h'))).toEqual(['no', 'data']);
   });
 
   it('lists only logged-in others; Switch selects one', () => {
@@ -108,7 +108,7 @@ describe('<AccountCard>', () => {
 
   it('refresh button probes the active account', () => {
     render(<AccountCard accounts={accounts} settings={settings} now={NOW} />);
-    fireEvent.click(screen.getByRole('button', { name: /Cập nhật usage/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Refresh usage/ }));
     expect(Api.refreshUsage).toHaveBeenCalledWith('default');
   });
 
@@ -119,7 +119,7 @@ describe('<AccountCard>', () => {
     expect(screen.getByTestId('account-card')).toHaveAttribute('data-expired', 'true');
     expect(screen.queryByTestId('account-card-pending')).toBeNull();
     r.rerender(<AccountCard accounts={exp({ loginPending: true })} settings={settings} now={NOW} />);
-    expect(screen.getByTestId('account-card-pending')).toHaveTextContent('Đang chờ…');
+    expect(screen.getByTestId('account-card-pending')).toHaveTextContent('Waiting…');
     r.rerender(<AccountCard accounts={exp({ loginError: 'boom' })} settings={settings} now={NOW} />);
     expect(screen.getByTestId('account-card-login-error')).toHaveTextContent('boom');
   });
@@ -127,19 +127,19 @@ describe('<AccountCard>', () => {
   it('an expired other account has no Switch button', () => {
     render(<AccountCard accounts={{ ...accounts, b: acc('b', { authExpired: true }) }} settings={settings} now={NOW} />);
     const other = screen.getByTestId('acct-other');
-    expect(other).toHaveTextContent('HẾT HẠN');
+    expect(other).toHaveTextContent('EXPIRED');
     expect(within(other).queryByRole('button', { name: 'Switch' })).toBeNull();
   });
 
   it('the expired active account offers a Đăng nhập lại link (hidden while pending)', () => {
     const exp = (o = {}) => ({ ...accounts, default: acc('default', { authExpired: true, ...o }) });
     const r = render(<AccountCard accounts={exp()} settings={settings} now={NOW} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('default');
     r.rerender(<AccountCard accounts={exp({ loginPending: true })} settings={settings} now={NOW} />);
-    expect(screen.queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Log in again' })).toBeNull();
     r.rerender(<AccountCard accounts={accounts} settings={settings} now={NOW} />);
-    expect(screen.queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Log in again' })).toBeNull();
   });
 
   it('an expired account awaiting a confirming turn can be switched to', () => {
@@ -163,7 +163,7 @@ describe('<RightColumn> accounts dock', () => {
     expect(screen.getByTestId('rc-tab-tasks')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('task-list')).toBeInTheDocument();
     const rings = within(screen.getByTestId('account-dock')).getAllByRole('img');
-    expect(rings.map((r) => r.getAttribute('aria-label'))).toEqual(['default@x 5h còn 93%', 'b@x 5h còn 93%']);
+    expect(rings.map((r) => r.getAttribute('aria-label'))).toEqual(['default@x 5h 93% left', 'b@x 5h 93% left']);
     expect(rings[0]).toHaveClass('active');
     expect(screen.queryByTestId('accounts-pop')).toBeNull();
     expect(screen.queryByTestId('account-card')).toBeNull();
@@ -184,14 +184,14 @@ describe('<RightColumn> accounts dock', () => {
     const onManage = vi.fn();
     render(<RightColumn accounts={accounts} settings={settings} lines={{}} sessionId={null} onManage={onManage} />);
     fireEvent.mouseEnter(screen.getByTestId('account-dock').closest('.rc-accounts')!);
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Codex' }));
     await waitFor(() => expect(Api.loginAccount).toHaveBeenCalledWith('new1'));
     expect(Api.createAccount).toHaveBeenCalledWith('codex');
-    expect(screen.queryByRole('menu', { name: 'Thêm account' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Quản lý account' }));
+    expect(screen.queryByRole('menu', { name: 'Add account' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage accounts' }));
     expect(onManage).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Tự chuyển account khi hết limit/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Auto-switch account when limit is hit/ }));
     expect(Api.patchAppSettings).toHaveBeenCalledWith({ autoSwitch: false });
   });
 });
@@ -238,13 +238,13 @@ describe('fmtCountdown', () => {
     render(<AccountCard accounts={l} settings={settings} now={NOW} />);
     const other = screen.getByTestId('acct-other');
     expect(other).toHaveTextContent('LIMITED');
-    expect(other).toHaveTextContent('mở lại 12:29 (2h 29m)');
+    expect(other).toHaveTextContent('resets 12:29 (2h 29m)');
     expect(within(other).queryByTestId('ring-5h')).toBeNull();
   });
 
   it('an expired active account still offers re-login next to the rings', () => {
     render(<AccountCard accounts={{ default: acc('default', { authExpired: true }) }} settings={settings} now={NOW} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập lại' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('default');
   });
 });
@@ -316,7 +316,7 @@ describe('<RightColumn> dock account switcher', () => {
     fireEvent.mouseEnter(box.closest('.rc-accounts')!);
     expect(screen.getByTestId('accounts-pop')).toBeInTheDocument();
     fireEvent.click(chip);
-    expect(screen.getByRole('listbox', { name: 'Account cho session' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'Account for session' })).toBeInTheDocument();
     expect(screen.queryByTestId('accounts-pop')).toBeNull();
     store.set(() => initialState);
   });

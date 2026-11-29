@@ -215,8 +215,8 @@ describe('reportWarning', () => {
     const r = rep('step', { step: 'brainstorm', title: 'A', new: true });
     const s = skill('superpowers:writing-plans', '2026-10-04T04:00:00Z');
     expect(reportWarning([r, s], '2026-10-04T04:01:59Z')).toBeNull();
-    expect(reportWarning([r, s], '2026-10-04T04:02:00Z')).toBe('Agent chưa báo bước Plan');
+    expect(reportWarning([r, s], '2026-10-04T04:02:00Z')).toBe('Agent has not reported step Plan');
     expect(reportWarning([r, s, rep('step', { step: 'plan' })], '2026-10-04T05:00:00Z')).toBeNull();
-    expect(reportWarning([r, skill('superpowers:subagent-driven-development', '2026-10-04T04:00:00Z')], '2026-10-04T05:00:00Z')).toBe('Agent chưa báo bước Build');
+    expect(reportWarning([r, skill('superpowers:subagent-driven-development', '2026-10-04T04:00:00Z')], '2026-10-04T05:00:00Z')).toBe('Agent has not reported step Build');
   });
 });

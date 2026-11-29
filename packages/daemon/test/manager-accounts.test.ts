@@ -107,7 +107,7 @@ describe('SessionManager × accounts', () => {
     await settle();
     expect(runner.starts).toHaveLength(1);
     expect(repo.getSession(s.id)).toMatchObject({ state: 'error' });
-    expect(repo.getSession(s.id)!.lastError).toMatch(/acc-A hết limit/);
+    expect(repo.getSession(s.id)!.lastError).toMatch(/Account acc-A hit its limit/);
   });
 
   it('when every account is limited: error, no relaunch', async () => {
@@ -116,7 +116,7 @@ describe('SessionManager × accounts', () => {
     hitLimit(runner.last, s.id);
     await settle();
     expect(runner.starts).toHaveLength(1);
-    expect(repo.getSession(s.id)!.lastError).toMatch(/Tất cả account đã hết limit/);
+    expect(repo.getSession(s.id)!.lastError).toMatch(/All accounts have hit their limit/);
   });
 
   it('caps auto-resumes at the number of accounts, and a successful turn resets the counter', async () => {

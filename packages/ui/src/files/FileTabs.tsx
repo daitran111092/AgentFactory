@@ -1,3 +1,4 @@
+import { t as tr } from '@af/shared';
 import { bufKey, emptyView, pinTab, requestCloseTab, tabLabel, updateView, useFiles } from './state.ts';
 import './styles-files.css';
 
@@ -25,11 +26,11 @@ export function FileTabs({ root }: { root: string }) {
           >
             <span className="fs-tab-name">{name}</span>
             {hint && <span className="fs-tab-hint">{hint}</span>}
-            {dirty && <span className="fs-tab-dirty" title="Chưa lưu">●</span>}
+            {dirty && <span className="fs-tab-dirty" title={tr('files.unsaved')}>●</span>}
             <button
               type="button"
               className="fs-tab-x"
-              aria-label={`Đóng ${name}`}
+              aria-label={tr('files.closeTab', { name })}
               onClick={(e) => { e.stopPropagation(); requestCloseTab(root, t.path); }}
             >✕</button>
           </div>

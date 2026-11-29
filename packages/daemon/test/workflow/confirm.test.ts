@@ -63,7 +63,7 @@ describe('archiveBacklogItem', () => {
     archiveBacklogItem(file, 'copy', root, 'aaaaaa');
     expect(readFileSync(file, 'utf8')).toBe('# B\n\n## 📥 Inbox\n- Keep\n\n## 🔥 Now\n\n## ✅ Done\n- ✅ Other\n');
     expect(readFileSync(archive(), 'utf8'))
-      .toBe('# Archive: ui\n\n## ✅ Done\n- ✅ Copy <!-- af:aaaaaa -->\n  - (bản cũ) Copy\n    note\n  - (bản cũ) Copy again\n');
+      .toBe('# Archive: ui\n\n## ✅ Done\n- ✅ Copy <!-- af:aaaaaa -->\n  - (old copy) Copy\n    note\n  - (old copy) Copy again\n');
   });
 
   it('appends under the Done heading of an existing archive', () => {

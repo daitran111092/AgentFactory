@@ -28,11 +28,11 @@ describe('buildWorkTree', () => {
     expect(root.children.map((c) => c.unit.id)).toEqual(['task:/r/p.md#1', 'task:/r/p.md#2', 'task:/r/p.md#3']);
     const [one, two, three] = root.children;
     expect(steps(one).every((s) => s.endsWith(':done'))).toBe(true);
-    expect(one.current).toBe('xong');
+    expect(one.current).toBe('done');
     expect(steps(two)).toEqual(['implement:current', 'review:todo', 'assemble:todo']);
     expect(two.current).toBe('Implement');
     expect(steps(three).every((s) => s.endsWith(':todo'))).toBe(true);
-    expect(three.current).toBe('chờ');
+    expect(three.current).toBe('waiting');
   });
 
   it('(b) bounded idea: no Spec/Plan/Splitter', () => {
@@ -169,7 +169,7 @@ describe('buildWorkTree · fix round 1', () => {
     for (const n of tree) {
       expect(n.steps.every((s) => s.status === 'done')).toBe(true);
       expect(n.current).toBe('Ready to launch');
-      expect(n.children.map((c) => c.current)).toEqual(['xong']);
+      expect(n.children.map((c) => c.current)).toEqual(['done']);
     }
   });
 
@@ -186,10 +186,10 @@ describe('buildWorkTree · fix round 1', () => {
 });
 
 describe('buildWorkTree: awaiting (👋)', () => {
-  it('the waiting unit\'s step is marked 👋 and the row says "chờ duyệt"', () => {
+  it('the waiting unit\'s step is marked 👋 and the row says "awaiting approval"', () => {
     const l = { ...L([U('idea:1', 'idea', 'brainstorm', 'waiting')]), awaiting: { station: 'brainstorm' as const, unitId: 'idea:1', since: '', text: 'ổn chưa?' } };
     const [root] = buildWorkTree(l);
-    expect(root.current).toBe('👋 chờ duyệt');
+    expect(root.current).toBe('👋 awaiting approval');
     expect(root.wait).toBe('ổn chưa?');
     expect(root.steps[0]).toMatchObject({ station: 'brainstorm', status: 'current', wait: true });
     expect(root.steps.filter((s) => s.wait)).toHaveLength(1);

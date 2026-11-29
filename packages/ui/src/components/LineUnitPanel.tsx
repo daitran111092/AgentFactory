@@ -1,14 +1,15 @@
+import { t } from '@af/shared';
 import { useEffect, useState } from 'react';
 import type { LineUnit, SessionLineDTO, LinePr } from '@af/shared';
 import { Api } from '../api.ts';
 import { CI_VIEW, buildNo, ciDuration } from '../line/ci.ts';
 
-const KIND: Record<LineUnit['kind'], string> = { idea: '💡 Ý tưởng', spec: '📄 Spec', plan: '📋 Plan', task: '◆ Task', rocket: '🚀 Rocket' };
+const KIND = (): Record<LineUnit['kind'], string> => ({ idea: t('line.bandIdea'), spec: '📄 Spec', plan: t('line.bandPlan'), task: '◆ Task', rocket: '🚀 Rocket' });
 
 /** One PR of a rocket (spec ci-status §5): `PR #64 ↗  ✓ CI (4m 41s)  #79 ↗`. */
 function PrRow({ p, now }: { p: LinePr; now: number }) {
   const v = CI_VIEW[p.ci], d = ciDuration(p, now), no = buildNo(p.buildUrl);
-  const state = p.ci === 'open' ? `○ chờ merge vào ${p.base ?? '…'}` : p.ci === 'closed' ? 'PR đã đóng' : p.ci === 'no-ci' ? '– không có CI'
+  const state = p.ci === 'open' ? t('line.ciOpen', { base: p.base ?? '…' }) : p.ci === 'closed' ? t('line.prClosed') : p.ci === 'no-ci' ? t('line.noCi')
     : `${v.symbol} CI${d ? ` (${d})` : ''}`;
   return (
     <li data-testid={`wf-pr-${p.number}`}>
@@ -38,24 +39,24 @@ export function LineUnitPanel({ line, id, onSelect, onClose, onOpenChat }:
   return (
     <aside className="agent-panel wf-panel" data-testid="wf-unit-panel">
       <header>
-        <b>{worker ? `${worker.role}` : `${KIND[u!.kind]} · ${u!.title}`}</b>
-        <button type="button" className="ghost-icon" aria-label="Đóng" onClick={onClose}>×</button>
+        <b>{worker ? `${worker.role}` : `${KIND()[u!.kind]} · ${u!.title}`}</b>
+        <button type="button" className="ghost-icon" aria-label={t('common.close')} onClick={onClose}>×</button>
       </header>
       {worker && <p>{worker.description}</p>}
       {u && (
         <>
-          <nav className="wf-lineage" aria-label="Họ hàng">
+          <nav className="wf-lineage" aria-label={t('line.lineageAria')}>
             {chain.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && <span aria-hidden> › </span>}
                 <button type="button" className="btn" data-testid={`wf-lineage-${c.id}`} aria-current={c.id === u.id ? 'true' : undefined}
-                  onClick={() => onSelect(c.id)}>{KIND[c.kind].split(' ')[0]} {c.title}</button>
+                  onClick={() => onSelect(c.id)}>{KIND()[c.kind].split(' ')[0]} {c.title}</button>
               </span>
             ))}
           </nav>
-          <p><span className={`pill ${u.state === 'active' ? 'running' : 'idle'}`}>{u.station}{u.state === 'active' ? ' · đang chạy' : ''}</span>
+          <p><span className={`pill ${u.state === 'active' ? 'running' : 'idle'}`}>{u.station}{u.state === 'active' ? ` · ${t('line.subRunning')}` : ''}</span>
             {u.outcome && <span className="wf-badge done"> {u.outcome}</span>}
-            {!!u.fixRounds && <span className="wf-fixes"> {u.fixRounds} lượt fix</span>}</p>
+            {!!u.fixRounds && <span className="wf-fixes"> {t('line.fixRounds', { n: u.fixRounds })}</span>}</p>
           {u.prs?.length ? <ul className="wf-prs" data-testid="wf-prs">{u.prs.map((p) => <PrRow key={`${p.repo}#${p.number}`} p={p} now={Date.now()} />)}</ul> : null}
           {u.path && <p><code>{u.path}</code></p>}
           {u.total !== undefined && <p>{u.doneCount ?? 0}/{u.total} task</p>}
@@ -66,7 +67,7 @@ export function LineUnitPanel({ line, id, onSelect, onClose, onOpenChat }:
           {error && <p className="error">{error}</p>}
         </>
       )}
-      <button type="button" className="btn" onClick={() => onOpenChat(line.sessionId)}>Mở chat</button>
+      <button type="button" className="btn" onClick={() => onOpenChat(line.sessionId)}>{t('line.openChat')}</button>
     </aside>
   );
 }

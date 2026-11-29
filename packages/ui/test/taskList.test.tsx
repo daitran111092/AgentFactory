@@ -44,7 +44,7 @@ describe('fmtElapsed', () => {
 describe('<TaskList>', () => {
   it('empty state', () => {
     render(<TaskList line={undefined} now={NOW} />);
-    expect(screen.getByText('Chưa có task')).toBeInTheDocument();
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
   });
   it('progress title, active task, elapsed, FIX rounds', () => {
     const since = new Date(NOW - 4 * 60_000).toISOString();
@@ -66,6 +66,6 @@ describe('<TaskList>', () => {
 describe('<RightColumn>', () => {
   it('shows tasks empty state without a session', () => {
     render(<RightColumn accounts={{}} settings={null} lines={{}} sessionId={null} onManage={() => {}} />);
-    expect(screen.getByText('Chưa có task')).toBeInTheDocument();
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
   });
 });

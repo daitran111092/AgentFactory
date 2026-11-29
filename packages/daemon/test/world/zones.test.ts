@@ -12,11 +12,11 @@ const slices = [
 ];
 
 describe('zones', () => {
-  it('without aliases each raw product is its own zone; no product ⇒ Chưa phân zone; project slice ⇒ hub', () => {
+  it('without aliases each raw product is its own zone; no product ⇒ Unzoned; project slice ⇒ hub', () => {
     const r = resolveZones(slices, []);
     expect(r.map((x) => x.zoneKey)).toEqual(['~hub', 'invoice-app', 'notifications-app', 'sales-core', '~unzoned']);
     expect(zonesOf('P', r, []).map((z) => [z.key, z.label, z.rawKeys])).toEqual([
-      ['~unzoned', 'Chưa phân zone', ['~unzoned']],
+      ['~unzoned', 'Unzoned', ['~unzoned']],
       ['invoice-app', 'invoice-app', ['invoice-app']],
       ['notifications-app', 'notifications-app', ['notifications-app']],
       ['sales-core', 'sales-core', ['sales-core']],
@@ -32,7 +32,7 @@ describe('zones', () => {
     const r = resolveZones(slices, aliases);
     expect(r.find((x) => x.localId === 'SLICE-002')!.zoneKey).toBe('invoice-app');
     expect(zonesOf('P', r, aliases)).toEqual([
-      { id: 'P:~unzoned', projectId: 'P', key: '~unzoned', label: 'Chưa phân zone', rawKeys: ['~unzoned'] },
+      { id: 'P:~unzoned', projectId: 'P', key: '~unzoned', label: 'Unzoned', rawKeys: ['~unzoned'] },
       { id: 'P:invoice-app', projectId: 'P', key: 'invoice-app', label: 'Invoice', rawKeys: ['invoice-app', 'notifications-app'] },
       { id: 'P:sales-core', projectId: 'P', key: 'sales-core', label: 'SALES', rawKeys: ['sales-core'] },
     ]);

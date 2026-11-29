@@ -11,6 +11,7 @@ import './styles-turns.css';
 import './styles-row.css';
 import './styles-workflow.css';
 import './styles-resize.css';
+import './styles-desks.css';
 import './themes/themes.css';
 import { applyTheme, loadTheme } from './themes/index.ts';
 

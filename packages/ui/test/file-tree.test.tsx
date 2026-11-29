@@ -93,7 +93,7 @@ describe('FileTree', () => {
   it('shows truncated row', async () => {
     fsList.mockResolvedValueOnce({ entries: root1, truncated: 7 });
     render(<FileTree root="/r" height={300} onOpen={() => {}} />);
-    expect(await screen.findByText('… còn 7 mục')).toBeTruthy();
+    expect(await screen.findByText('… 7 more')).toBeTruthy();
   });
 
   it('reloads a dir on a watch change frame', async () => {

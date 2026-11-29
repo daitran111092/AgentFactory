@@ -49,10 +49,10 @@ describe('formatters', () => {
     expect(fmtReset(new Date(2026, 8, 29, 15, 0).toISOString(), NOW)).toBe('15:00');
     expect(fmtReset(new Date(2026, 9, 2, 10, 0).toISOString(), NOW)).toBe('T6 10:00');
     expect(fmtReset(new Date(2026, 9, 4, 9, 5).toISOString(), NOW)).toBe('CN 09:05');
-    expect(fmtAgo(new Date(NOW - 20_000).toISOString(), NOW)).toBe('vừa xong');
-    expect(fmtAgo(new Date(NOW - 7 * 60_000).toISOString(), NOW)).toBe('7 phút trước');
-    expect(fmtAgo(new Date(NOW - 3 * 3600_000).toISOString(), NOW)).toBe('3 giờ trước');
-    expect(fmtAgo(null, NOW)).toBe('chưa có');
+    expect(fmtAgo(new Date(NOW - 20_000).toISOString(), NOW)).toBe('just now');
+    expect(fmtAgo(new Date(NOW - 7 * 60_000).toISOString(), NOW)).toBe('7m ago');
+    expect(fmtAgo(new Date(NOW - 3 * 3600_000).toISOString(), NOW)).toBe('3h ago');
+    expect(fmtAgo(null, NOW)).toBe('n/a');
   });
 });
 
@@ -68,7 +68,7 @@ describe('<BatteryIcon>', () => {
   });
   it('titles the icon with both windows and freshness', () => {
     render(<BatteryIcon account={acc(0.07, 0.01)} now={NOW} />);
-    expect(screen.getByTestId('battery').getAttribute('aria-label')).toMatch(/5h: Remain 93% · reset 15:00.*Tuần: Remain 99%.*2 phút trước/s);
+    expect(screen.getByTestId('battery').getAttribute('aria-label')).toMatch(/5h: Remain 93% · reset 15:00.*Week: Remain 99%.*2m ago/s);
   });
   it('unknown usage draws a dashed rim', () => {
     render(<BatteryIcon account={acc(null, null)} now={NOW} />);

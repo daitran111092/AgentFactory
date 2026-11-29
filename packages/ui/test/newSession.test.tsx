@@ -31,7 +31,7 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); store.set(() => initialState); });
 
-const options = () => [...document.querySelectorAll('#project-roots option')].map((o) => (o as HTMLOptionElement).value);
+const options = () => [...(document.querySelector('[data-testid="project-root"]') as HTMLInputElement).list!.querySelectorAll('option')].map((o) => o.value);
 
 describe('NewSession — M7 hidden projects', () => {
   it('does not list hidden projects (neither from the store nor from history suggestions)', async () => {
@@ -61,10 +61,10 @@ describe('NewSession — permission mode + effort', () => {
     expect(screen.getByTestId('new-effort-select')).toHaveValue('');
   });
 
-  it('explains "Tự động" with a title hint on the option (final review Minor 5)', () => {
+  it('explains "Auto" with a title hint on the option (final review Minor 5)', () => {
     render(<NewSession onCreated={() => {}} />);
     const opts = [...(screen.getByTestId('new-mode-select') as HTMLSelectElement).options];
-    expect(opts.find((o) => o.value === 'auto')!.title).toBe('Claude tự quyết cho phép theo bộ phân loại của CLI; vẫn hỏi khi rủi ro.');
+    expect(opts.find((o) => o.value === 'auto')!.title).toBe("Claude decides what to allow using the CLI's classifier; still asks when risky.");
   });
 
   it('sends the chosen mode and effort and remembers them for the next new session', async () => {

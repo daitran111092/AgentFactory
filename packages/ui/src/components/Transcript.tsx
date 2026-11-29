@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { createContext, useContext, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -14,7 +15,7 @@ function PinButton({ seq }: { seq: number }) {
   const pins = useContext(PinContext);
   if (!pins) return null;
   const on = pins.pinned.has(seq);
-  const label = on ? 'Bỏ pin' : 'Pin';
+  const label = on ? t('pin.unpin') : t('pin.pin');
   return (
     <button type="button" className={`ghost-icon pin-msg${on ? ' on' : ''}`} aria-label={label} title={label} aria-pressed={on}
       onClick={(e) => { e.stopPropagation(); pins.toggle(seq, on); }}><PinIcon /></button>
@@ -29,11 +30,11 @@ function Node({ node, onReuse }: { node: ChatNode; onReuse?: (text: string) => v
       return (
         <div className="msg user" data-seq={it.seq}>
           {onReuse && it.text.trim() && (
-            <button type="button" className="ghost-icon reuse-prompt" aria-label="Đưa vào khung chat" title="Đưa vào khung chat"
+            <button type="button" className="ghost-icon reuse-prompt" aria-label={t('chat.reuse')} title={t('chat.reuse')}
               onClick={(e) => { e.stopPropagation(); onReuse(it.text); }}><ReuseIcon /></button>
           )}
           {it.text.trim() && <PinButton seq={it.seq} />}
-          <div className="bubble">{it.text}{it.imageCount > 0 && <small> (kèm {it.imageCount} ảnh)</small>}</div>
+          <div className="bubble">{it.text}{it.imageCount > 0 && <small> {t('chat.images', { n: it.imageCount })}</small>}</div>
         </div>
       );
     case 'assistant':
@@ -43,12 +44,12 @@ function Node({ node, onReuse }: { node: ChatNode; onReuse?: (text: string) => v
     case 'agent':
       return (
         <div className={`subagent ${it.finished ? 'done' : ''}`}>
-          <div className="subagent-head">Subagent · {it.agentKind}{it.description ? ` · ${it.description}` : ''}{!it.finished && <span className="live"> đang chạy</span>}</div>
+          <div className="subagent-head">Subagent · {it.agentKind}{it.description ? ` · ${it.description}` : ''}{!it.finished && <span className="live"> {t('chat.running')}</span>}</div>
           <div className="subagent-body">{node.children.map((c) => <Node key={c.item.seq} node={c} />)}</div>
         </div>
       );
     case 'turn':
-      return <div className={`turn ${it.isError ? 'err' : ''}`}>{it.isError ? 'Lượt bị dừng' : 'Xong lượt'} · {(it.durationMs / 1000).toFixed(1)}s · {fmtTokens(it.usage.input + it.usage.output)} token {fmtCost(it.costUsd)}</div>;
+      return <div className={`turn ${it.isError ? 'err' : ''}`}>{it.isError ? t('chat.turnStopped') : t('chat.turnDone')} · {(it.durationMs / 1000).toFixed(1)}s · {fmtTokens(it.usage.input + it.usage.output)} token {fmtCost(it.costUsd)}</div>;
     case 'notice':
       return <div className="turn notice">{it.text}</div>;
     case 'divider':
@@ -61,9 +62,9 @@ function summariseTurn(followUps: ChatNode[]): string {
   const msgCount = followUps.filter((n) => n.item.kind === 'assistant').length;
   const toolCount = followUps.filter((n) => n.item.kind === 'tool').length;
   const parts: string[] = [];
-  if (msgCount > 0) parts.push(`${msgCount} tin nhắn`);
+  if (msgCount > 0) parts.push(t('chat.msgCount', { n: msgCount }));
   if (toolCount > 0) parts.push(`${toolCount} tool call`);
-  return parts.length > 0 ? parts.join(' · ') : `${followUps.length} mục`;
+  return parts.length > 0 ? parts.join(' · ') : t('chat.itemCount', { n: followUps.length });
 }
 
 interface TurnBlockProps {

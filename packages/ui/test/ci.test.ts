@@ -25,12 +25,12 @@ describe('ci view', () => {
     expect(CI_VIEW.closed).toMatchObject({ tag: 'PR', tone: 'idle' });
   });
   it('sublabels', () => {
-    expect(ciSublabel(P('open'), NOW)).toBe('chờ merge');
+    expect(ciSublabel(P('open'), NOW)).toBe('awaiting merge');
     expect(ciSublabel(P('pending', { since: '2026-10-01T08:10:00Z' }), NOW)).toBe('CI (3m 0s)');
     expect(ciSublabel(P('success', { since: '2026-10-01T08:10:30Z', finishedAt: '2026-10-01T08:15:11Z' }), NOW)).toBe('CI ✓ (4m 41s)');
     expect(ciSublabel(P('failure', { since: '2026-10-01T08:10:00Z', finishedAt: '2026-10-01T08:12:10Z' }), NOW)).toBe('CI ✗ (2m 10s)');
     expect(ciSublabel(P('no-ci'), NOW)).toBe('merged');
-    expect(ciSublabel(P('closed'), NOW)).toBe('đóng');
+    expect(ciSublabel(P('closed'), NOW)).toBe('closed');
     expect(ciSublabel(P('pending'), NOW)).toBe('CI');
   });
   it('build number from the Jenkins URL', () => {

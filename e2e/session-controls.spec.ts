@@ -39,7 +39,7 @@ async function say(page: Page, text: string) {
 const sideLabel = (page: Page, title: string) =>
   page.getByTestId('session-item').filter({ hasText: title }).getByTestId('session-mode');
 
-test('a session started in Lập kế hoạch + effort high runs claude with those flags; the choice is remembered', async ({ page, request }) => {
+test('a session started in Plan + effort high runs claude with those flags; the choice is remembered', async ({ page, request }) => {
   await openApp(page);
   await startSession(page, 'controls: start in plan', { mode: 'plan', effort: 'high' });
   await expect(page.getByText('echo: controls: start in plan')).toBeVisible();
@@ -50,7 +50,7 @@ test('a session started in Lập kế hoạch + effort high runs claude with tho
   expect(flag(argv, '--effort')).toBe('high');
   await expect(page.getByTestId('mode-select')).toHaveValue('plan');
   await expect(page.getByTestId('effort-select')).toHaveValue('high');
-  await expect(sideLabel(page, 'controls: start in plan')).toHaveAttribute('title', 'kế hoạch');
+  await expect(sideLabel(page, 'controls: start in plan')).toHaveAttribute('title', 'plan');
   // Back to the "Session mới" composer: the per-project "+ Session" button now covers what the
   // removed top-level "new-session" button used to (646fc6f). Scoped to this test's own project
   // node — other spec files sharing the same daemon/data dir (m2, m3-map) add their own projects,
@@ -69,7 +69,7 @@ test('switching mode and effort on a live session goes over the control channel;
   await page.getByTestId('mode-select').selectOption('acceptEdits');
   await expect(page.getByTestId('mode-select')).toHaveValue('acceptEdits');
   await expect.poll(() => controlsFor(id)).toContainEqual({ subtype: 'set_permission_mode', mode: 'acceptEdits' });
-  await expect(sideLabel(page, 'controls: live switch')).toHaveAttribute('title', 'tự sửa file');
+  await expect(sideLabel(page, 'controls: live switch')).toHaveAttribute('title', 'auto-edit');
   await page.getByTestId('effort-select').selectOption('low');
   await expect(page.getByTestId('effort-select')).toHaveValue('low');
   await expect.poll(() => controlsFor(id)).toContainEqual({ subtype: 'apply_flag_settings', settings: { effortLevel: 'low' } });
@@ -77,7 +77,7 @@ test('switching mode and effort on a live session goes over the control channel;
   await say(page, 'cli flips mode');
   await expect(page.getByText('Mode flipped by the CLI.')).toBeVisible();
   await expect(page.getByTestId('mode-select')).toHaveValue('plan'); // Review Focus 3: system/status reached the UI
-  await expect(sideLabel(page, 'controls: live switch')).toHaveAttribute('title', 'kế hoạch');
+  await expect(sideLabel(page, 'controls: live switch')).toHaveAttribute('title', 'plan');
 });
 
 test('Shift+Tab in the composer cycles the mode, inserts nothing and stays in Chat', async ({ page, request }) => {
@@ -97,11 +97,11 @@ test('Shift+Tab in the composer cycles the mode, inserts nothing and stays in Ch
   expect(controlsFor(id).filter((r) => r.subtype === 'set_permission_mode').map((r) => r.mode)).toEqual(['acceptEdits', 'plan', 'auto', 'default']);
 });
 
-test('ExitPlanMode shows the plan; "Duyệt, tự sửa file" approves and switches to Tự sửa file', async ({ page, request }) => {
+test('ExitPlanMode shows the plan; "Approve, auto-edit files" approves and switches to Auto-edit', async ({ page, request }) => {
   await openApp(page);
   await startSession(page, 'draft a plan please', { mode: 'plan' });
   // The plan card sits in the chat's pending block (chat cards start expanded).
-  const card = page.getByTestId('chat-pending').getByTestId('inbox-card').filter({ hasText: 'Claude xin duyệt kế hoạch' });
+  const card = page.getByTestId('chat-pending').getByTestId('inbox-card').filter({ hasText: 'Claude asks you to approve the plan' });
   await expect(card.getByTestId('plan-body').getByRole('heading', { name: 'Kế hoạch' })).toBeVisible();
   await card.getByTestId('plan-approve-edits').click();
   await expect(card).toHaveCount(0);
@@ -111,10 +111,10 @@ test('ExitPlanMode shows the plan; "Duyệt, tự sửa file" approves and switc
   await expect.poll(() => controlsFor(id)).toContainEqual({ subtype: 'set_permission_mode', mode: 'acceptEdits' });
 });
 
-test('"Chưa, tiếp tục lập kế hoạch" denies with the note and keeps Lập kế hoạch', async ({ page, request }) => {
+test('"Not yet, keep planning" denies with the note and keeps Plan', async ({ page, request }) => {
   await openApp(page);
   await startSession(page, 'draft a plan again', { mode: 'plan' });
-  const card = page.getByTestId('chat-pending').getByTestId('inbox-card').filter({ hasText: 'Claude xin duyệt kế hoạch' });
+  const card = page.getByTestId('chat-pending').getByTestId('inbox-card').filter({ hasText: 'Claude asks you to approve the plan' });
   await card.getByTestId('plan-note').fill('thêm bước viết test');
   await card.getByTestId('plan-keep-planning').click();
   await expect(card).toHaveCount(0);

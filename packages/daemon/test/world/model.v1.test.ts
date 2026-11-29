@@ -45,7 +45,7 @@ describe('WorldModel — v1', () => {
     events = [];
     repo.setZoneAlias(pid, { rawKey: 'core-platform', zoneKey: 'sales-core', label: 'SALES' });
     await world.recomputeZones(pid);
-    expect(world.getZones(pid).map((z) => [z.key, z.label])).toEqual([['~unzoned', 'Chưa phân zone'], ['sales-core', 'SALES']]);
+    expect(world.getZones(pid).map((z) => [z.key, z.label])).toEqual([['~unzoned', 'Unzoned'], ['sales-core', 'SALES']]);
     expect(events.some((e) => e.t === 'slice.updated' && e.slice.localId === 'CR-002' && e.slice.zoneKey === 'sales-core')).toBe(true);
     expect(events.some((e) => e.t === 'zones.updated')).toBe(true);
   });
@@ -59,7 +59,7 @@ describe('WorldModel — v1', () => {
     // recomputeZones must settle AFTER the refresh that was already in flight when it was
     // issued — not race it for the slices_cache row.
     expect(order).toEqual(['refresh', 'recompute']);
-    expect(world.getZones(pid).map((z) => [z.key, z.label])).toEqual([['~unzoned', 'Chưa phân zone'], ['sales-core', 'SALES']]);
+    expect(world.getZones(pid).map((z) => [z.key, z.label])).toEqual([['~unzoned', 'Unzoned'], ['sales-core', 'SALES']]);
     expect(repo.getSliceById(`${pid}:CR-002`)!.zoneKey).toBe('sales-core');
   });
 

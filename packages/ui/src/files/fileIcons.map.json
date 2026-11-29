@@ -330,6 +330,7 @@
   },
   "ui": {
     "mcp": "folder-plugins",
-    "review": "search"
+    "review": "search",
+    "layout": "folder-layouts"
   }
 }

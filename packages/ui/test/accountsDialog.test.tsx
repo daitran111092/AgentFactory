@@ -29,23 +29,23 @@ describe('<AccountsDialog>', () => {
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="default" />);
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(4);
-    expect(within(items[0]).getByText('Đã đăng nhập')).toBeInTheDocument();
-    expect(within(items[0]).getByText('Đang dùng')).toBeInTheDocument();
-    expect(within(items[2]).getByText('Chưa đăng nhập')).toBeInTheDocument();
-    expect(within(items[3]).getByText('Đang chờ đăng nhập…')).toBeInTheDocument();
+    expect(within(items[0]).getByText('Logged in')).toBeInTheDocument();
+    expect(within(items[0]).getByText('In use')).toBeInTheDocument();
+    expect(within(items[2]).getByText('Not logged in')).toBeInTheDocument();
+    expect(within(items[3]).getByText('Waiting for login…')).toBeInTheDocument();
   });
 
   it('expired account shows Hết hạn and a Đăng nhập lại button; logged-in one has a secondary one; pending hides both', () => {
     const accs = { default: acc('default', { sortOrder: 0 }), e: acc('e', { sortOrder: 1, authExpired: true }), p: acc('p', { sortOrder: 2, authExpired: true, loginPending: true }) };
     render(<AccountsDialog open onClose={() => {}} accounts={accs} activeAccountId="default" />);
     const items = screen.getAllByRole('listitem');
-    expect(within(items[1]).getByText('Hết hạn')).toBeInTheDocument();
-    fireEvent.click(within(items[1]).getByRole('button', { name: 'Đăng nhập lại' }));
+    expect(within(items[1]).getByText('Expired')).toBeInTheDocument();
+    fireEvent.click(within(items[1]).getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('e');
-    fireEvent.click(within(items[0]).getByRole('button', { name: 'Đăng nhập lại' }));
+    fireEvent.click(within(items[0]).getByRole('button', { name: 'Log in again' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('default');
-    expect(within(items[2]).queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
-    expect(within(items[2]).getByText('Đang chờ đăng nhập…')).toBeInTheDocument();
+    expect(within(items[2]).queryByRole('button', { name: 'Log in again' })).toBeNull();
+    expect(within(items[2]).getByText('Waiting for login…')).toBeInTheDocument();
   });
 
   it('+ Claude / + Codex create an account of that vendor, then start login', async () => {
@@ -63,30 +63,30 @@ describe('<AccountsDialog>', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows.at(-1)!.querySelector('[data-testid="vendor-codex"]')).not.toBeNull();
     expect(rows[0].querySelector('[data-testid="vendor-claude"]')).not.toBeNull();
-    const up = rows.at(-1)!.querySelector('button[aria-label="Lên"]') as HTMLButtonElement;
-    const down = rows.at(-2)!.querySelector('button[aria-label="Xuống"]') as HTMLButtonElement;
+    const up = rows.at(-1)!.querySelector('button[aria-label="Up"]') as HTMLButtonElement;
+    const down = rows.at(-2)!.querySelector('button[aria-label="Down"]') as HTMLButtonElement;
     expect(up.disabled).toBe(true);
     expect(down.disabled).toBe(true);
   });
 
   it('per-row actions: login, logout, delete, move', () => {
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="default" />);
-    fireEvent.click(within(screen.getAllByRole('listitem')[2]).getByRole('button', { name: 'Đăng nhập' }));
+    fireEvent.click(within(screen.getAllByRole('listitem')[2]).getByRole('button', { name: 'Log in' }));
     expect(Api.loginAccount).toHaveBeenCalledWith('c');
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Đăng xuất' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Log out' }));
     expect(Api.logoutAccount).toHaveBeenCalledWith('b');
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Lên' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Up' }));
     expect(Api.patchAccount).toHaveBeenCalledWith('b', { move: 'up' });
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Xoá' }));
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Xác nhận xoá' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Confirm delete' }));
     expect(Api.deleteAccount).toHaveBeenCalledWith('b');
   });
 
   it('logging out the default account needs a second confirm (it also logs out the terminal claude)', () => {
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="b" />);
-    fireEvent.click(within(row('default@x')).getByRole('button', { name: 'Đăng xuất' }));
+    fireEvent.click(within(row('default@x')).getByRole('button', { name: 'Log out' }));
     expect(Api.logoutAccount).not.toHaveBeenCalled();
-    fireEvent.click(within(row('default@x')).getByRole('button', { name: 'Xác nhận đăng xuất (cả Claude CLI trên máy)' }));
+    fireEvent.click(within(row('default@x')).getByRole('button', { name: 'Confirm logout (also the Claude CLI on this machine)' }));
     expect(Api.logoutAccount).toHaveBeenCalledWith('default');
     expect(Api.logoutAccount).toHaveBeenCalledTimes(1);
   });
@@ -101,15 +101,15 @@ describe('<AccountsDialog>', () => {
 
   it('never offers delete for the default or the active account', () => {
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="b" />);
-    expect(within(row('default@x')).queryByRole('button', { name: 'Xoá' })).toBeNull();
-    expect(within(row('b@x')).queryByRole('button', { name: 'Xoá' })).toBeNull();
+    expect(within(row('default@x')).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(within(row('b@x')).queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
   it('shows the server error for a refused delete', async () => {
     vi.mocked(Api.deleteAccount).mockRejectedValueOnce(new ApiError(409, 'Có session đang chạy bằng account này'));
     render(<AccountsDialog open onClose={() => {}} accounts={accounts} activeAccountId="default" />);
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Xoá' }));
-    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Xác nhận xoá' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(row('b@x')).getByRole('button', { name: 'Confirm delete' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Có session đang chạy bằng account này');
   });
 

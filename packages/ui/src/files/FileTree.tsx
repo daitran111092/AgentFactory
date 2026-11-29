@@ -1,3 +1,4 @@
+import { t } from '@af/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist';
 import type { FsEntry } from '@af/shared';
@@ -20,7 +21,7 @@ function build(dir: string, cache: Map<string, Listing>): Node[] {
     const id = join(dir, e.name);
     return { id, name: e.name, entry: e, children: isDir(e) && e.target !== 'outside' ? build(id, cache) : undefined };
   });
-  if (l.truncated) out.push({ id: `${dir}\0more`, name: `… còn ${l.truncated} mục`, more: l.truncated });
+  if (l.truncated) out.push({ id: `${dir}\0more`, name: t('files.more', { n: l.truncated }), more: l.truncated });
   return out;
 }
 
@@ -41,7 +42,7 @@ function Row({ node, style }: NodeRendererProps<Node>) {
       style={style}
       className={cls}
       data-testid={`fs-row-${n.id}`}
-      title={outside ? 'Trỏ ra ngoài thư mục' : undefined}
+      title={outside ? t('files.outside') : undefined}
       onClick={() => { if (dir && !outside) node.toggle(); }}
       onDoubleClick={() => { if (!dir && !outside) onOpen(n.id, true); }}
     >

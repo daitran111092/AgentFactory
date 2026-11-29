@@ -1,3 +1,5 @@
+import { t } from './i18n/index.ts';
+
 /** `done`: the user hit Mark Done — process stopped like `suspended`, the next message resumes it. */
 export type SessionState = 'new' | 'running' | 'waiting' | 'idle' | 'suspended' | 'error' | 'done';
 export type AgentRef = 'main' | `sub:${string}`;
@@ -69,7 +71,7 @@ export interface AccountDTO {
 }
 /** loginError of an expired account after a re-login nothing could verify (terminal mode, Keychain): the account
  *  is usable again until its next turn proves (clears the flag) or refutes (re-expires) the login. */
-export const RELOGIN_CONFIRM_HINT = 'Gửi tin nhắn để xác nhận đăng nhập';
+export const RELOGIN_CONFIRM_HINT = t('account.reloginHint');
 export const awaitsReloginConfirm = (a: Pick<AccountDTO, 'authExpired' | 'loginError'>): boolean =>
   a.authExpired && a.loginError === RELOGIN_CONFIRM_HINT;
 export interface AppSettingsDTO {
@@ -556,3 +558,6 @@ export function zoneGlyph(key: string): { shape: GlyphShape; color: string } {
 export * from './relay.ts';
 
 export * from './fs.ts';
+
+export * from './i18n/index.ts';
+export * from './companion.ts';

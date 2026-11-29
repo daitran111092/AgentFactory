@@ -34,7 +34,7 @@ describe('splitter', () => {
   it('a queue waiting behind it is not work: idle, it just counts the queue', () => {
     const s = buildLineScene(L([U('task:p#1', 'task', 'implement', 'active'), ...queued]), NOW);
     expect(byId(s)['machine:ln-cut']).toMatchObject({ running: false, tone: 'idle', sublabel: '2 task queued' });
-    expect(byId(buildLineScene(L([U('task:p#1', 'task', 'implement', 'active')]), NOW))['machine:ln-cut']).toMatchObject({ running: false, sublabel: 'rảnh' });
+    expect(byId(buildLineScene(L([U('task:p#1', 'task', 'implement', 'active')]), NOW))['machine:ln-cut']).toMatchObject({ running: false, sublabel: 'idle' });
   });
 });
 

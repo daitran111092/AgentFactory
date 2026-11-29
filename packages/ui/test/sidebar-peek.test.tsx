@@ -9,6 +9,7 @@ vi.mock('../src/line/draw.ts', async (orig) => ({ ...(await orig<typeof import('
 vi.mock('../src/components/ChatView.tsx', () => ({ ChatView: ({ sessionId }: { sessionId: string }) => <div data-testid="chat" data-sid={sessionId} /> }));
 
 import { App } from '../src/App.tsx';
+import { defaultDesks, desks } from '../src/state/desks.ts';
 import { store } from '../src/state/store.ts';
 import { initialNav, nav } from '../src/state/nav.ts';
 import { installCanvasStubs } from './helpers/canvas.ts';
@@ -20,6 +21,7 @@ beforeEach(() => {
   installCanvasStubs();
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
   localStorage.clear();
+  desks.replace(defaultDesks());
   nav.replace(initialNav());
   Element.prototype.scrollIntoView = vi.fn();
 });

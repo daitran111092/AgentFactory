@@ -121,10 +121,10 @@ describe('deriveWorkflow', () => {
   it('missing plan: tasks come from the ledger, warning set; missing ledger: warning set', () => {
     const w = deriveWorkflow(input({ planMd: null, ledgerMd: HEAD + 'Task 2: dispatched implementer\n' }));
     expect(st(w)).toBe('2:implement');
-    expect(w.warning).toBe('Không đọc được plan');
+    expect(w.warning).toBe('Could not read the plan');
     expect(w.title).toBe('demo');
     const e = deriveWorkflow(input({ ledgerMd: null }));
-    expect(e.warning).toBe('Không đọc được ledger');
+    expect(e.warning).toBe('Could not read the ledger');
     expect(st(e)).toBe('1:queued 2:queued 3:queued 4:queued');
   });
 

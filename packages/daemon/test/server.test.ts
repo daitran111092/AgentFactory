@@ -249,7 +249,7 @@ describe('POST /api/sessions/:id/clear', () => {
     const s = (await call('POST', '/api/sessions', { projectId: p.id, text: 'hello' })).json();
     const busy = await call('POST', `/api/sessions/${s.id}/clear`);
     expect(busy.statusCode).toBe(409);
-    expect(busy.json().error).toBe('Đang chạy — chờ xong rồi /clear');
+    expect(busy.json().error).toBe('Running — wait until it finishes, then /clear');
     runner.last.emit({ t: 'turn.finished', sessionId: s.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, durationMs: 1, isError: false });
     for (let i = 0; i < 5; i++) await tick();
     const ok = await call('POST', `/api/sessions/${s.id}/clear`);
