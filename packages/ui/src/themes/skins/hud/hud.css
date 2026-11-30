@@ -1,0 +1,21 @@
+/* Skin "hud": loaded with its module only when this skin is chosen. Every rule is scoped to it. */
+:root[data-theme="hud"] {
+  --bg: #0b2236; --panel: rgba(16,58,88,.40); --panel-2: rgba(22,76,112,.52); --surface: #0e2c44;
+  --line: rgba(63,212,255,.28); --line-2: rgba(63,212,255,.6); --text: #d6f4ff; --muted: #6fa6c2; --ink: #021019;
+  --accent: #3fd4ff; --accent-2: #7cf3ff; --accent-soft: rgba(63,212,255,.12); --ok: #4dffc3; --warn: #ffc857; --bad: #ff5d7a;
+  --glow: 0 0 10px rgba(63,212,255,.45), 0 0 24px rgba(63,212,255,.18); --text-glow: 0 0 8px rgba(63,212,255,.6);
+  --radius: 0px; --cut: 12px; --cut-sm: 7px;
+  --font-display: "Orbitron", "Chakra Petch", sans-serif; --font-ui: "Chakra Petch", "Be Vietnam Pro", sans-serif;
+}
+/* ─── HUD ─── */
+:root[data-theme="hud"] body { background: radial-gradient(ellipse 80% 60% at 50% 35%, #17557f, var(--bg) 70%); }
+:root[data-theme="hud"] body::before, :root[data-theme="hud"] body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+:root[data-theme="hud"] body::before {
+  background-image: linear-gradient(rgba(63,212,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(63,212,255,.05) 1px, transparent 1px);
+  background-size: 32px 32px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%);
+}
+:root[data-theme="hud"] body::after { background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+:root[data-theme="hud"] :is(.project-header, .btn, .msg.user .bubble, .card) {
+  clip-path: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm));
+}
+:root[data-theme="hud"] .brand { text-transform: uppercase; letter-spacing: .12em; font-size: 15px; }

@@ -64,13 +64,13 @@ describe('Sidebar tree', () => {
 
   it('the skin crest sits outside the scrolling list, so it stays put while the list scrolls', async () => {
     const { applyTheme } = await import('../src/themes/index.ts');
-    act(() => applyTheme('spidey'));
+    await act(() => applyTheme('spidey'));
     const { container } = render(<div className="sidebar-wrap"><Sidebar state={state({})} dispatch={() => {}} /></div>);
     const badge = container.querySelector('.theme-badge');
     expect(badge).not.toBeNull();
     expect(badge!.closest('nav.sidebar')).toBeNull();
     expect(badge!.parentElement).toBe(container.querySelector('.sidebar-wrap'));
-    act(() => applyTheme('shapez'));
+    await act(() => applyTheme('shapez'));
   });
 
   it('empty tree hint points at the Folder button', () => {

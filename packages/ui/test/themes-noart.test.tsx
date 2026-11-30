@@ -15,7 +15,7 @@ describe('build without artwork', () => {
   it('art skins still render their decor, with no images', async () => {
     const { container } = render(<><ThemeDecor /><ThemeBadge /></>);
     for (const id of ['jinx', 'yone', 'strange', 'spidey']) {
-      act(() => applyTheme(id));
+      await act(() => applyTheme(id));
       await act(async () => { await Promise.resolve(); });
       expect(screen.getByTestId('theme-decor')).toBeInTheDocument();
       expect(container.querySelectorAll('img')).toHaveLength(0);

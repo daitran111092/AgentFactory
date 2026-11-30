@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { DEFAULT_THEME, THEMES, THEME_KEY, applyTheme, currentTheme, loadTheme } from '../src/themes/index.ts';
-import { ThemeBadge, ThemeDecor, graffiti } from '../src/themes/Decor.tsx';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DEFAULT_THEME, THEMES, THEME_KEY, applyTheme, currentTheme, loadTheme, loadedSkin } from '../src/themes/index.ts';
+import { ThemeBadge, ThemeDecor } from '../src/themes/Decor.tsx';
+import { graffiti } from '../src/themes/skins/jinx/jinx.tsx';
 import { ThemePicker } from '../src/themes/ThemePicker.tsx';
 
 const fontLinks = () => document.head.querySelectorAll('link[id^="af-font-"]');
@@ -17,11 +18,11 @@ describe('theme runtime', () => {
     expect(DEFAULT_THEME).toBe('shapez');
   });
 
-  it('applyTheme sets data-theme and saves only when asked', () => {
-    applyTheme('hud');
+  it('applyTheme sets data-theme and saves only when asked', async () => {
+    await applyTheme('hud');
     expect(document.documentElement.dataset.theme).toBe('hud');
     expect(localStorage.getItem(THEME_KEY)).toBeNull();
-    applyTheme('yone', true);
+    await applyTheme('yone', true);
     expect(localStorage.getItem(THEME_KEY)).toBe('yone');
     expect(loadTheme()).toBe('yone');
   });
@@ -41,51 +42,76 @@ describe('theme runtime', () => {
   });
 });
 
+describe('skin modules', () => {
+  it('a skin\'s code and CSS load only when it is chosen, and stay for the next pick', async () => {
+    expect(loadedSkin('xmas')).toBeUndefined();
+    const first = applyTheme('xmas');
+    expect(document.documentElement.dataset.theme).toBe('shapez'); // not shown half-styled while it loads
+    await first;
+    expect(document.documentElement.dataset.theme).toBe('xmas');
+    expect(loadedSkin('xmas')?.Decor).toBeTypeOf('function');
+    applyTheme('shapez');
+    applyTheme('xmas');
+    expect(document.documentElement.dataset.theme).toBe('xmas'); // seen before: switches at once
+  });
+
+  it('a slow skin that lost the race to a later pick is not shown', async () => {
+    const slow = applyTheme('yone');
+    await applyTheme('shapez');
+    await slow;
+    expect(document.documentElement.dataset.theme).toBe('shapez');
+  });
+
+  it('Shapez needs no module', () => {
+    expect(THEMES.find((t) => t.id === 'shapez')?.load).toBeUndefined();
+  });
+});
+
 describe('ThemePicker', () => {
-  it('switches and remembers the theme', () => {
+  it('switches and remembers the theme', async () => {
     render(<ThemePicker />);
     fireEvent.change(screen.getByTestId('theme-select'), { target: { value: 'spidey' } });
-    expect(document.documentElement.dataset.theme).toBe('spidey');
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('spidey'));
     expect(localStorage.getItem(THEME_KEY)).toBe('spidey');
     expect(screen.getByTestId('theme-select')).toHaveValue('spidey');
   });
 });
 
 describe('decoration', () => {
-  it('mounts nothing for themes without a layer', () => {
+  it('mounts nothing for themes without a layer', async () => {
     render(<ThemeDecor />);
     expect(screen.queryByTestId('theme-decor')).toBeNull();
-    act(() => applyTheme('hud'));
+    await act(() => applyTheme('hud'));
     expect(screen.queryByTestId('theme-decor')).toBeNull();
   });
 
-  it('mounts only the chosen theme, and unmounts it on change', () => {
+  it('mounts only the chosen theme, and unmounts it on change', async () => {
     render(<ThemeDecor />);
-    act(() => applyTheme('jinx'));
+    await act(() => applyTheme('jinx'));
     expect(screen.getByTestId('jinx-wall')).toBeInTheDocument();
     expect(screen.queryByTestId('strange-sparks')).toBeNull();
-    act(() => applyTheme('strange'));
+    await act(() => applyTheme('strange'));
     expect(screen.queryByTestId('jinx-wall')).toBeNull();
     expect(screen.getByTestId('strange-sparks')).toBeInTheDocument();
-    act(() => applyTheme('shapez'));
+    await act(() => applyTheme('shapez'));
     expect(screen.queryByTestId('theme-decor')).toBeNull();
   });
 
-  it('a default build has no artwork: images and crests stay out', () => {
+  it('a default build has no artwork: images and crests stay out', async () => {
     const { container } = render(<><ThemeDecor /><ThemeBadge /></>);
     for (const id of ['jinx', 'yone', 'strange', 'spidey']) {
-      act(() => applyTheme(id));
+      await act(() => applyTheme(id));
       expect(container.querySelectorAll('img')).toHaveLength(0);
     }
   });
 
-  it('Christmas draws its own snow, lights and tree: no artwork needed', () => {
+  it('Christmas draws its own snow, lights and tree: no artwork needed', async () => {
     const { container } = render(<><ThemeDecor /><ThemeBadge /></>);
-    act(() => applyTheme('xmas'));
+    await act(() => applyTheme('xmas'));
     expect(screen.getByTestId('xmas-snow')).toBeInTheDocument();
     expect(container.querySelectorAll('.xm-bulb').length).toBeGreaterThan(10);
     expect(container.querySelector('.badge-xmas svg')).toBeInTheDocument();
-    act(() => applyTheme('shapez'));
+    await act(() => applyTheme('shapez'));
     expect(screen.queryByTestId('xmas-snow')).toBeNull();
   });
 
