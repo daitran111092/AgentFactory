@@ -65,6 +65,7 @@ export default defineConfig({
       FACTORY_PORT: String(DAEMON_PORT), FACTORY_DATA_DIR: data,
       FACTORY_CLAUDE_BIN: join(root, 'packages/fake-claude/bin/fake-claude.mjs'),
       FACTORY_CODEX_BIN: 'off',
+      FACTORY_OPENCODE_BIN: 'off',
       FAKE_CLAUDE_SCENARIO: join(root, 'scripts/screenshots/scenario.json'),
       FAKE_CLAUDE_HOME: join(home, '.claude'),
       FAKE_CLAUDE_RATE_LIMIT: JSON.stringify(rateLimit),

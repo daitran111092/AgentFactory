@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AccountService } from '../accounts/service.ts';
 import type { UsagePoller } from '../accounts/probe.ts';
 import type { SessionManager } from '../sessions/manager.ts';
-import { t } from '@af/shared';
+import { isVendor, t, type Vendor } from '@af/shared';
 import { AppError, bad, obj } from '../util/errors.ts';
 
 type P = { Params: { id: string } };
@@ -13,7 +13,7 @@ export function registerAccountRoutes(app: FastifyInstance, d: { accounts: Accou
   app.get('/api/accounts', async () => d.accounts.list());
   app.post('/api/accounts', async (req, reply) => {
     const { vendor = 'claude' } = obj(req.body ?? {});
-    if (vendor !== 'claude' && vendor !== 'codex') throw bad("vendor must be 'claude' or 'codex'");
+    if (!isVendor(vendor)) throw bad("vendor must be 'claude', 'codex' or 'opencode'");
     return reply.code(201).send(d.accounts.create(vendor));
   });
   app.post<P>('/api/accounts/:id/login', async (req, reply) => { d.accounts.login(req.params.id); return reply.code(202).send(); });
@@ -40,13 +40,13 @@ export function registerAccountRoutes(app: FastifyInstance, d: { accounts: Accou
   app.get('/api/settings', async () => d.accounts.settings());
   app.patch('/api/settings', async (req) => {
     const b = obj(req.body);
-    const p: { activeAccountId?: string; activeCodexAccountId?: string; defaultVendor?: 'claude' | 'codex'; autoSwitch?: boolean } = {};
+    const p: { activeAccountId?: string; activeCodexAccountId?: string; defaultVendor?: Vendor; autoSwitch?: boolean } = {};
     if (b.activeAccountId !== undefined) { if (typeof b.activeAccountId !== 'string') throw bad('activeAccountId must be a string'); must(b.activeAccountId); p.activeAccountId = b.activeAccountId; }
     if (b.activeCodexAccountId !== undefined) {
       if (typeof b.activeCodexAccountId !== 'string') throw bad('activeCodexAccountId must be a string');
       must(b.activeCodexAccountId); p.activeCodexAccountId = b.activeCodexAccountId;
     }
-    if (b.defaultVendor !== undefined) { if (b.defaultVendor !== 'claude' && b.defaultVendor !== 'codex') throw bad("defaultVendor must be 'claude' or 'codex'"); p.defaultVendor = b.defaultVendor; }
+    if (b.defaultVendor !== undefined) { if (!isVendor(b.defaultVendor)) throw bad("defaultVendor must be 'claude', 'codex' or 'opencode'"); p.defaultVendor = b.defaultVendor; }
     if (b.autoSwitch !== undefined) { if (typeof b.autoSwitch !== 'boolean') throw bad('autoSwitch must be a boolean'); p.autoSwitch = b.autoSwitch; }
     if (!Object.keys(p).length) throw bad('nothing to change');
     return d.accounts.setSettings(p);

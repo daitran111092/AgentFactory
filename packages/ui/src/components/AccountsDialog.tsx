@@ -1,4 +1,4 @@
-import { t } from '@af/shared';
+import { t, VENDOR_LABELS } from '@af/shared';
 import { useState } from 'react';
 import type { AccountDTO, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
@@ -16,8 +16,9 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
   const [confirmingLogout, setConfirmingLogout] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!open) return null;
-  // Claude first, then Codex; ↑/↓ only reorder inside a vendor (the daemon swaps same-vendor neighbours).
-  const rank = (a: AccountDTO) => (a.vendor === 'codex' ? 1 : 0);
+  // Claude first, then Codex, then OpenCode; ↑/↓ only reorder inside a vendor (the daemon swaps same-vendor neighbours).
+  const rank = (a: AccountDTO) => (a.vendor === 'opencode' ? 2 : a.vendor === 'codex' ? 1 : 0);
+  const opencode = Object.values(accounts).find((a) => a.vendor === 'opencode');
   const list = Object.values(accounts).sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
   const sameVendor = (i: number, j: number) => list[j] !== undefined && list[j].vendor === list[i].vendor;
   const run = (p: Promise<unknown>) => { setError(null); p.catch((e: Error) => setError(e.message)); };
@@ -33,7 +34,7 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
         <ul className="account-list">
           {list.map((a, i) => {
             const removable = !a.isDefault && a.id !== activeAccountId;
-            const cli = a.vendor === 'codex' ? 'Codex' : 'Claude';
+            const cli = VENDOR_LABELS[a.vendor];
             return (
               <li key={a.id} className="account-item">
                 <BatteryIcon account={a} size="sm" />
@@ -53,7 +54,7 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
                   <button type="button" className="icon-btn" aria-label={t('account.down')} disabled={!sameVendor(i, i + 1)} onClick={() => run(Api.patchAccount(a.id, { move: 'down' }))}>↓</button>
                   {!a.loggedIn && !a.loginPending && <button type="button" className="btn" onClick={() => run(Api.loginAccount(a.id))}>{t('account.login')}</button>}
                   {a.loggedIn && !a.loginPending && <button type="button" className={a.authExpired ? 'btn primary' : 'btn link'} onClick={() => run(Api.loginAccount(a.id))}>{t('account.relogin')}</button>}
-                  {a.loggedIn && (a.isDefault && confirmingLogout === a.id
+                  {a.loggedIn && a.vendor !== 'opencode' && (a.isDefault && confirmingLogout === a.id
                     ? <button type="button" className="btn danger" onClick={() => { setConfirmingLogout(null); run(Api.logoutAccount(a.id)); }}>{t('account.logoutConfirm', { cli })}</button>
                     : <button type="button" className="btn" onClick={() => (a.isDefault ? setConfirmingLogout(a.id) : run(Api.logoutAccount(a.id)))}>{t('account.logout')}</button>)}
                   {removable && (confirming === a.id
@@ -68,6 +69,7 @@ export function AccountsDialog({ open, onClose, accounts, activeAccountId }: Pro
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={() => add('claude')}>+ Claude</button>
           <button type="button" className="btn" onClick={() => add('codex')}>+ Codex</button>
+          {opencode && !opencode.loggedIn && !opencode.loginPending && <button type="button" className="btn" onClick={() => run(Api.loginAccount(opencode.id))}>+ {VENDOR_LABELS.opencode}</button>}
           <button type="button" className="btn primary" onClick={onClose}>{t('common.done')}</button>
         </div>
       </div>

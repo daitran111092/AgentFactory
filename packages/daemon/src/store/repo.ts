@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import type { AppEvent, AppEventBody, HistoryEntry, Interaction, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, Slice, SessionLineDTO } from '@af/shared';
+import { isVendor, type AppEvent, type AppEventBody, type HistoryEntry, type Interaction, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type Slice, type SessionLineDTO } from '@af/shared';
 import { sessionIdOf } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
@@ -25,7 +25,7 @@ const toSession = (r: Row): SessionDTO => ({
   favorite: !!r.favorite,
   needsReview: !!r.needs_review,
   inReview: !!r.in_review,
-  vendor: r.vendor === 'codex' ? 'codex' : 'claude',
+  vendor: isVendor(r.vendor) ? r.vendor : 'claude',
   accountId: r.account_id ?? null,
   accountPinned: !!r.account_pinned,
   ctxUsed: r.ctx_used ?? null, ctxWindow: r.ctx_window ?? null,

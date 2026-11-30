@@ -64,7 +64,9 @@ const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en
 
 /** clear / updateSettings on a Codex session: the CLI knobs have no Codex counterpart yet (spec §5). */
 const CODEX_UNSUPPORTED = t('codex.unsupported');
-const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : 'Claude');
+const OPENCODE_UNSUPPORTED = t('opencode.unsupported');
+const unsupportedFor = (v: Vendor): string => (v === 'opencode' ? OPENCODE_UNSUPPORTED : CODEX_UNSUPPORTED);
+const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : v === 'opencode' ? 'OpenCode' : 'Claude');
 
 /** setAccount refused: mid-turn or background work that stopProcess would kill (same copy as the UI chip). */
 const BUSY_ACCOUNT = t('session.busyAccount');
@@ -213,7 +215,7 @@ export class SessionManager {
   async clear(id: string): Promise<SessionDTO> {
     const cur = this.d.repo.getSession(id);
     if (!cur) throw new AppError(404, 'Session not found');
-    if (cur.vendor === 'codex') throw new AppError(400, CODEX_UNSUPPORTED);
+    if (cur.vendor !== 'claude') throw new AppError(400, unsupportedFor(cur.vendor));
     if (this.isBusy(id)) throw new AppError(409, BUSY_CLEAR);
     const h = this.live.get(id);
     if (h) {
@@ -273,6 +275,7 @@ export class SessionManager {
     const vendor = r.resumeId ? 'claude' : this.resolveVendor(r.vendor, p.accountId);
     const codex = vendor === 'codex';
     if (codex && !this.d.accounts?.hasUsable('codex')) throw new AppError(400, t('account.noCodex'));
+    if (vendor === 'opencode' && !this.d.accounts?.hasUsable('opencode')) throw new AppError(400, t('account.noOpencode'));
     const now = new Date().toISOString();
     const s: SessionDTO = {
       id: randomUUID(), projectId: p.id, sliceId: r.sliceId ?? null, cwd: p.root, claudeSessionId: r.resumeId ?? null,
@@ -295,12 +298,12 @@ export class SessionManager {
   }
 
   /** Spec §4: the request's vendor → the vendor of the project's default account → `defaultVendor`. An implicit
-   *  Codex with no usable Codex account falls back to Claude (only an explicit pick gets the "no Codex" 400). */
+   *  non-Claude vendor with no usable account falls back to Claude (only an explicit pick gets the "no account" 400). */
   private resolveVendor(explicit: Vendor | undefined, projectAccountId: string | null | undefined): Vendor {
     if (explicit) return explicit;
     const port = this.d.accounts;
     const v = (projectAccountId ? port?.vendorOf(projectAccountId) : null) ?? port?.defaultVendor() ?? 'claude';
-    return v === 'codex' && !port?.hasUsable('codex') ? 'claude' : v;
+    return v !== 'claude' && !port?.hasUsable(v) ? 'claude' : v;
   }
 
   async send(id: string, input: UserInput): Promise<SessionDTO> {

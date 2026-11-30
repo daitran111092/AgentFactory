@@ -39,8 +39,11 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
   const line = sessionId ? lines[sessionId] : undefined;
   /** The open session's account (its own, else the app's active one for its vendor), boxed over the dock. */
   const session = useStore((s) => (sessionId ? s.sessions[sessionId] : undefined));
-  const currentId = session ? session.accountId ?? (session.vendor === 'codex' ? settings?.activeCodexAccountId : settings?.activeAccountId) ?? null : null;
-  /** Same as the dialog's "+ Claude / + Codex": create, then open the browser login; the card appears once logged in. */
+  const currentId = session ? session.accountId ?? (session.vendor === 'claude' ? settings?.activeAccountId
+    : session.vendor === 'codex' ? settings?.activeCodexAccountId
+      : Object.values(accounts).find((a) => a.vendor === 'opencode')?.id) ?? null : null;
+  /** Same as the dialog's "+ Claude / + Codex": create, then open the browser login; the card appears once logged in.
+   *  OpenCode has one global account instead (managed by its own CLI), so it has no "+" button. */
   const add = (vendor: Vendor) => {
     setError(null); setPicking(false);
     Api.createAccount(vendor).then((a) => Api.loginAccount(a.id)).catch((e: Error) => setError(e.message));

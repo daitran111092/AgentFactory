@@ -9,6 +9,8 @@ export interface Config {
   claude: { command: string; args: string[] };
   /** Codex CLI, or null when none was found (Codex accounts are then not offered). */
   codex: { command: string; args: string[] } | null;
+  /** OpenCode CLI, or null when none was found (OpenCode sessions are then not offered). */
+  opencode: { command: string; args: string[] } | null;
   projectsDir: string;
   imageMode: 'inline' | 'file';
   uiDir: string | null;
@@ -38,6 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     claude,
     codex: findCodex(env),
+    opencode: findOpencode(env),
     projectsDir: env.FACTORY_CLAUDE_PROJECTS ?? join(homedir(), '.claude', 'projects'),
     imageMode: env.FACTORY_IMAGE_MODE === 'file' ? 'file' : 'inline',
     uiDir,
@@ -65,6 +68,24 @@ export function findCodex(env: NodeJS.ProcessEnv, exists: (p: string) => boolean
   for (const dir of (env.PATH ?? '').split(':').filter(Boolean)) if (exists(join(dir, 'codex'))) return { command: join(dir, 'codex'), args: [] };
   const app = CODEX_APP_BINS.find(exists);
   return app ? { command: app, args: [] } : null;
+}
+
+/** Where the standalone OpenCode installer puts its binary (not always on a GUI app's PATH). */
+export const OPENCODE_BINS = [
+  join(homedir(), '.opencode', 'bin', 'opencode'),
+  join(homedir(), '.local', 'bin', 'opencode'),
+  '/opt/homebrew/bin/opencode',
+  '/usr/local/bin/opencode',
+];
+
+/** FACTORY_OPENCODE_BIN (`off` disables OpenCode, e.g. for e2e), else `opencode` on PATH, else a known install path. */
+export function findOpencode(env: NodeJS.ProcessEnv, exists: (p: string) => boolean = existsSync): { command: string; args: string[] } | null {
+  const bin = env.FACTORY_OPENCODE_BIN;
+  if (bin === 'off') return null;
+  if (bin) return /\.(mjs|js)$/.test(bin) ? { command: process.execPath, args: [bin] } : { command: bin, args: [] };
+  for (const dir of (env.PATH ?? '').split(':').filter(Boolean)) if (exists(join(dir, 'opencode'))) return { command: join(dir, 'opencode'), args: [] };
+  const known = OPENCODE_BINS.find(exists);
+  return known ? { command: known, args: [] } : null;
 }
 
 /**

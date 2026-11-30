@@ -149,13 +149,14 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
 
   if (!session) return <div className="empty-state">{t('chat.notFound')}</div>;
   const codex = session.vendor === 'codex';
+  const claudeOnly = session.vendor === 'claude';
   const hasProcess = live || session.state === 'idle';
 
   const chat = (
     <section className={`chat${compact ? ' compact' : ''}`}>
       {!compact && <header className="chat-head" data-testid="chat-head" data-state={session.state}>
         <div>
-          <h1 data-testid="chat-title">{session.vendor === 'codex' && <VendorMark vendor="codex" compact />}{session.title}</h1>
+          <h1 data-testid="chat-title">{session.vendor !== 'claude' && <VendorMark vendor={session.vendor} compact />}{session.title}</h1>
           <div className="chat-sub">
             <small data-testid="chat-project">{projects[session.projectId]?.name}{groupName && <> / <span className="chat-group">{groupName}</span></>}</small>
           </div>
@@ -204,7 +205,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
       </div>
       <HudBar session={session} account={hudAccount} />
       <ChildrenStrip sessionId={sessionId} onOpen={onOpenSession} />
-      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={!codex} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
+      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={claudeOnly} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
         // Re-arm the pending-bottom latch so the next nodes update (the user
         // message that echoes back + Claude's first tokens) forces a scroll
         // to the tail — the user sees the running-indicator animation without

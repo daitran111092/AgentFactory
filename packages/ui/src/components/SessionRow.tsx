@@ -159,7 +159,7 @@ export function SessionRow({ session, selected, asking, onOpen, onDelete, line, 
           onDoubleClick={startEdit}
           title={t('sidebar.renameHint')}
         >
-          {session.parentId && <span className="side-child" aria-hidden="true">↳ </span>}{session.vendor === 'codex' && <VendorMark vendor="codex" compact />}{currentTitle}
+          {session.parentId && <span className="side-child" aria-hidden="true">↳ </span>}{session.vendor !== 'claude' && <VendorMark vendor={session.vendor} compact />}{currentTitle}
         </span>
       )}
       {groupTag && <span className="side-tag" data-testid="session-group-tag" title={`Group: ${groupTag}`}>{groupTag}</span>}

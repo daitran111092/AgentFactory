@@ -7,6 +7,8 @@ export const en = {
   'account.reloginHint': 'Send a message to confirm login',
   'account.defaultLabel': 'Default (~/.claude)',
   'account.codexDefaultLabel': 'Default (~/.codex)',
+  'account.opencodeDefaultLabel': 'Default (OpenCode)',
+  'account.opencodeManaged': 'Credentials from your OpenCode CLI',
   'account.newLabel': 'New account',
   'account.vendorMismatch': 'Account belongs to a different vendor',
   'account.notLoggedIn': 'Account is not logged in',
@@ -18,6 +20,7 @@ export const en = {
   'account.deleteBusy': 'A session is running on this account',
   'account.limited': 'Account has hit its limit',
   'account.noCodex': 'No logged-in Codex account',
+  'account.noOpencode': 'No logged-in OpenCode account',
   'account.limitedUntil': 'Account {label} hit its limit, resets at {time}',
   'account.allLimited': 'All accounts have hit their limit — earliest reset at {time}',
 
@@ -28,6 +31,15 @@ export const en = {
   'codex.imageNote': '(image attachments are not supported with Codex yet)',
   'codex.unsupported': 'Codex does not support this yet',
   'codex.startFailed': 'Could not start the Codex conversation: {reason}',
+
+  // opencode
+  'opencode.notFound': 'OpenCode CLI not found',
+  'opencode.resumeFailed': 'Could not resume the OpenCode conversation',
+  'opencode.startTimeout': 'OpenCode did not respond on startup',
+  'opencode.startFailed': 'Could not start the OpenCode conversation: {reason}',
+  'opencode.unsupported': 'OpenCode does not support this yet',
+  'opencode.accountsUnsupported': 'OpenCode accounts are managed by OpenCode itself — use its default account',
+  'opencode.logoutUnsupported': 'Log out from OpenCode itself (`opencode auth logout`)',
 
   // sessions (some are sent to Claude)
   'session.newTitle': 'New session',
@@ -224,7 +236,7 @@ export const en = {
   'account.statusLoggedIn': 'Logged in',
   'account.statusLoggedOut': 'Not logged in',
   'account.manage': 'Manage accounts',
-  'account.manageHint': 'Order within each group is the priority used when switching accounts automatically. Codex accounts are for viewing quota only for now. Login opens the browser; this dialog updates when it finishes.',
+  'account.manageHint': 'Order within each group is the priority used when switching accounts automatically. OpenCode uses the credentials of your OpenCode CLI. Login opens the browser or a terminal; this dialog updates when it finishes.',
   'account.inUse': 'In use',
   'account.up': 'Up',
   'account.down': 'Down',
@@ -374,6 +386,7 @@ export const en = {
   'composer.compactDesc': 'Compact context to save tokens (handled by the Claude CLI)',
   'composer.placeholderClaude': 'Type a request for Claude… (Enter to send, Shift+Enter for a new line)',
   'composer.placeholderCodex': 'Type a request for Codex… (Enter to send, Shift+Enter for a new line)',
+  'composer.placeholderOpencode': 'Type a request for OpenCode… (Enter to send, Shift+Enter for a new line)',
   'composer.send': 'Send',
   'composer.sendFailed': "Couldn't send. Try again.",
   'composer.clearFailed': "Couldn't clear the context. Try again.",

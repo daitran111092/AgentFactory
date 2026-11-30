@@ -12,6 +12,7 @@ import { Broker } from './interactions/broker.ts';
 import { PermissionService } from './interactions/permission.ts';
 import { CliRunner } from './runner/cli.ts';
 import { CodexRunner, type CodexRunnerConfig } from './runner/codex.ts';
+import { OpencodeRunner } from './runner/opencode.ts';
 import { VendorRunner } from './runner/vendor.ts';
 import { SessionManager } from './sessions/manager.ts';
 import { IdleSweeper } from './sessions/idle.ts';
@@ -34,6 +35,7 @@ import { AccountService } from './accounts/service.ts';
 import { ClaudeAuthCli } from './accounts/auth.ts';
 import { probeUsage, UsagePoller } from './accounts/probe.ts';
 import { CodexAuthCli, probeCodexUsage } from './accounts/codex.ts';
+import { OpencodeAuthCli } from './accounts/opencode.ts';
 
 const cfg = loadConfig();
 mkdirSync(cfg.dataDir, { recursive: true });
@@ -65,6 +67,7 @@ const accountsRepo = new AccountsRepo(db);
 const oauthUrls = new McpOAuthUrls(accountsRepo);
 const accounts = new AccountService({ repo: accountsRepo, bus, auth: new ClaudeAuthCli(cfg.claude, cfg.loginMode),
   codexAuth: cfg.codex ? new CodexAuthCli(cfg.codex) : undefined,
+  opencodeAuth: cfg.opencode ? new OpencodeAuthCli(cfg.opencode) : undefined,
   accountsRoot: join(cfg.dataDir, 'accounts'), claudeHome: cfg.claudeHome, codexHome: join(homedir(), '.codex'),
   // `sessions` is declared below; a login only completes long after boot, once it exists.
   onLoggedIn: (id) => void sessions.refreshAccount(id) });
@@ -78,15 +81,18 @@ const claudeRunner = new CliRunner({
 // `permissions` is declared below; a Codex approval request only arrives once a session runs.
 const codexAsk: CodexRunnerConfig['ask'] = (r, s) => permissions.ask(r, s);
 const codexRunner = new CodexRunner({ codex: cfg.codex, ask: codexAsk });
-const runner = new VendorRunner({ claude: claudeRunner, codex: codexRunner });
+const opencodeRunner = new OpencodeRunner({ opencode: cfg.opencode, ask: codexAsk });
+const runner = new VendorRunner({ claude: claudeRunner, codex: codexRunner, opencode: opencodeRunner });
 const agents = new AgentTracker({ repo, bus });
 const sessions = new SessionManager({ repo, bus, runner, accounts, agents, onExit: (id) => broker.cancelForSession(id),
   // `children` is declared below; Mark Done only happens once the server is up.
   onMarkedDone: (id) => void children.notifyDone(id) });
 sessions.boot();
 // After boot(): the rebuild sees the sessions it just suspended. Before listen(): no event is missed.
-const poller = new UsagePoller({ accounts, probe: (dir, vendor) => (vendor === 'codex' && cfg.codex
-  ? probeCodexUsage(cfg.codex, dir) : probeUsage(cfg.claude, dir, join(cfg.dataDir, 'probe'))) });
+const poller = new UsagePoller({ accounts, probe: (dir, vendor) => (vendor === 'opencode'
+  ? Promise.resolve(null) // OpenCode exposes no account-wide quota windows
+  : vendor === 'codex' && cfg.codex
+    ? probeCodexUsage(cfg.codex, dir) : probeUsage(cfg.claude, dir, join(cfg.dataDir, 'probe'))) });
 poller.start();
 agents.start();
 const idle = new IdleSweeper({ sessions, repo });

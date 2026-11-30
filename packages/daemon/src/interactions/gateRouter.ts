@@ -36,7 +36,7 @@ export async function routeGateAnswer(deps: GateRouterDeps, interaction: Interac
     sliceId,
     prompt: input,
     title: titleFrom(payload.text),
-    vendor: 'claude', // the gate flow relies on the factory MCP, which Codex sessions do not have
+    vendor: 'claude', // the gate flow relies on the factory MCP, which Codex/OpenCode sessions do not have
   });
   return created.id;
 }

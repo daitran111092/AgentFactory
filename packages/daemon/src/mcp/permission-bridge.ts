@@ -81,7 +81,7 @@ server.tool('spawn_session', 'Create a child session in another project (or this
   async ({ projectId, prompt, title }, extra) => call('/internal/spawn', { method: 'POST', signal: extra.signal, body: { sessionId, projectId, prompt, ...(title ? { title } : {}) } },
     { 403: 'The user declined to create this session.', 409: 'The approval card expired (this session was interrupted); call spawn_session again if it is still needed.' }));
 server.tool('spawn_sessions', 'Batch version of spawn_session: propose several child sessions at once (2-10 rows). The user approves all rows on one card (and may untick some); the call waits for the answer. Returns which were created and which skipped. Children see nothing of this conversation.',
-  { sessions: z.array(z.object({ projectId: z.string(), title: z.string(), prompt: z.string(), items: z.array(z.string()).optional(), vendor: z.enum(['claude', 'codex']).optional() })).min(2).max(10) },
+  { sessions: z.array(z.object({ projectId: z.string(), title: z.string(), prompt: z.string(), items: z.array(z.string()).optional(), vendor: z.enum(['claude', 'codex', 'opencode']).optional() })).min(2).max(10) },
   async ({ sessions }, extra) => call('/internal/spawn-batch', { method: 'POST', signal: extra.signal, body: { sessionId, sessions } },
     { 403: 'The user declined to create these sessions.', 409: 'The approval card expired (this session was interrupted); call spawn_sessions again if it is still needed.' }));
 server.tool('children', 'List the child sessions you created (id, title, project, state).', {},

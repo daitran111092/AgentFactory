@@ -58,8 +58,11 @@ export interface ProjectDTO {
 export interface UsageWindow { used: number; resetsAt: string }            // used = utilization 0..1, resetsAt ISO
 export type LimitWindow = 'five_hour' | 'seven_day';
 export interface RateLimitInfo { status: string; window: LimitWindow | null; resetsAt: string | null; fiveHour: UsageWindow | null; week: UsageWindow | null }
-/** Which CLI an account belongs to. Only Claude accounts run sessions (for now); Codex accounts are listed with their quota. */
-export type Vendor = 'claude' | 'codex';
+/** Which coding agent CLI runs a session / owns an account. */
+export const VENDORS = ['claude', 'codex', 'opencode'] as const;
+export type Vendor = (typeof VENDORS)[number];
+export const isVendor = (v: unknown): v is Vendor => typeof v === 'string' && (VENDORS as readonly string[]).includes(v);
+export const VENDOR_LABELS: Record<Vendor, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 export interface AccountDTO {
   id: string; vendor: Vendor; label: string; email: string | null; plan: string | null; isDefault: boolean;
   loggedIn: boolean; loginPending: boolean; sortOrder: number;
@@ -134,7 +137,7 @@ export type InteractionPayload =
 
 /** One proposed child of a `spawn_batch` card (spec session-split); `permissionMode` = the default the card shows. */
 export interface SpawnBatchRow {
-  projectId: string; projectName: string; title: string; prompt: string; items: string[]; vendor: 'claude' | 'codex'; permissionMode: string;
+  projectId: string; projectName: string; title: string; prompt: string; items: string[]; vendor: Vendor; permissionMode: string;
 }
 /** Per-row edit in a `spawn_batch` answer; rows the answer omits stay included and unedited. */
 export interface SpawnBatchAnswerRow { index: number; include: boolean; prompt?: string; permissionMode?: string }

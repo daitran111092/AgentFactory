@@ -22,7 +22,7 @@ Questions, permission requests and plan approvals appear inside the chat as card
 - **?** waiting for you · 👋 finished, needs a look · 🔍 in review · ⚙ 1/4 task progress
 - Mark Done to archive a session
 - Permission mode and effort can be changed per session, even while it runs (**Shift+Tab** cycles modes like the CLI)
-- Claude Code or **Codex** sessions
+- Claude Code, **Codex** or **OpenCode** sessions
 
 <br clear="right">
 
@@ -53,7 +53,7 @@ Sessions report their own steps and tasks; the right column shows them live.
 
 ### Accounts and MCP servers
 
-| Several Claude/Codex accounts, usage rings, auto-switch at the limit | MCP servers of the project and global config, with OAuth login |
+| Several Claude/Codex accounts, usage rings, auto-switch at the limit; OpenCode uses the logins of its own CLI | MCP servers of the project and global config, with OAuth login |
 |---|---|
 | ![Accounts](docs/images/accounts.jpg) | ![MCP list](docs/images/mcp.jpg) |
 
@@ -99,12 +99,15 @@ flowchart LR
   D <-- "stream-json" --> C1["claude"]
   D <-- "stream-json" --> C2["claude"]
   D <-- "app-server" --> X["codex"]
+  D <-- "ACP / stdio" --> O["opencode acp"]
   C1 -. "factory MCP<br/>(permissions, questions, spawn, progress)" .-> D
   D --> DB[("SQLite")]
   D -. "optional" .-> R["Relay → phone"]
 ```
 
-The daemon starts each session as a Claude Code (or Codex) CLI process and routes its permission prompts and questions through a small MCP server back to the UI. It listens on `127.0.0.1` only and every API call needs a token.
+The daemon starts each session as a Claude Code, Codex or OpenCode CLI process and routes its permission prompts and questions back to the UI (Claude through a small MCP server, Codex through its app-server protocol, OpenCode through ACP). It listens on `127.0.0.1` only and every API call needs a token.
+
+OpenCode sessions need the [OpenCode CLI](https://opencode.ai) on `PATH` (or set `FACTORY_OPENCODE_BIN`); the app uses the logins already stored by `opencode auth`, and its account card logs in by opening the OpenCode auth wizard.
 
 ## Install
 

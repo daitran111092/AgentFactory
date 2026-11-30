@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, t
 import { readdir } from 'node:fs/promises';
 import { isAbsolute, resolve, join, dirname } from 'node:path';
 import type { ImageInput, InteractionAnswer, PinnedMessageDTO, SpawnBatchAnswerRow, StateSnapshot, UserInput, Vendor } from '@af/shared';
-import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isPermissionMode, type SessionSettingsPatch } from '@af/shared';
+import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isPermissionMode, isVendor, type SessionSettingsPatch } from '@af/shared';
 import type { Config } from '../config.ts';
 import type { Repo, SessionPatch } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -474,7 +474,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     const b = obj(req.body);
     const projectId = str(b.projectId, 'projectId');
     const settings = parseSettingsPatch(b); // validate before any side effect (history read, spawn)
-    if (b.vendor !== undefined && b.vendor !== 'claude' && b.vendor !== 'codex') throw bad('vendor must be claude or codex');
+    if (b.vendor !== undefined && !isVendor(b.vendor)) throw bad('vendor must be claude, codex or opencode');
     const vendor: Vendor | undefined = b.vendor;
     let prompt = parseInput(b);
     let title = typeof b.title === 'string' ? b.title : undefined;
@@ -668,7 +668,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     const reqs = b.sessions.map((v: unknown, i: number): SpawnBatchRequest => {
       const r = obj(v);
       if (r.items !== undefined && (!Array.isArray(r.items) || !r.items.every((x: unknown) => typeof x === 'string'))) throw bad(`sessions[${i}].items must be an array of strings`);
-      if (r.vendor !== undefined && r.vendor !== 'claude' && r.vendor !== 'codex') throw bad(`sessions[${i}].vendor must be 'claude' or 'codex'`);
+      if (r.vendor !== undefined && !isVendor(r.vendor)) throw bad(`sessions[${i}].vendor must be 'claude', 'codex' or 'opencode'`);
       return { projectId: str(r.projectId, `sessions[${i}].projectId`), title: str(r.title, `sessions[${i}].title`), prompt: str(r.prompt, `sessions[${i}].prompt`), items: r.items, vendor: r.vendor };
     });
     const gone = new AbortController();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { awaitsReloginConfirm, type AccountDTO, type AgentMap, type SessionDTO, t } from '@af/shared';
+import { awaitsReloginConfirm, type AccountDTO, type AgentMap, type SessionDTO, t, VENDORS, VENDOR_LABELS } from '@af/shared';
 import { Api } from '../api.ts';
 import { useStore } from '../state/store.ts';
 import { BatteryIcon } from './BatteryIcon.tsx';
@@ -42,7 +42,10 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
   }, [error]);
 
   const unset = !session.accountId; // never launched: shows the default account, greyed
-  const id = session.accountId ?? (session.vendor === 'codex' ? settings?.activeCodexAccountId : settings?.activeAccountId) ?? null;
+  const vendorDefault = session.vendor === 'claude' ? settings?.activeAccountId
+    : session.vendor === 'codex' ? settings?.activeCodexAccountId
+      : Object.values(accounts).find((a) => a.vendor === 'opencode')?.id ?? null;
+  const id = session.accountId ?? vendorDefault ?? null;
   const account = id ? accounts[id] : undefined;
   if (!id) return null;
   const busy = session.state === 'running' || session.state === 'waiting' || hasBackgroundWork(agents, session.id, now);
@@ -50,8 +53,8 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
   // A session's vendor is fixed: only same-vendor accounts can be chosen, the other vendor's are listed disabled.
   const loggedIn = shown.filter((a) => a.vendor === session.vendor);
   const other = shown.filter((a) => a.vendor !== session.vendor);
-  const otherVendor = session.vendor === 'codex' ? 'claude' : 'codex';
-  const heading = (v: 'claude' | 'codex') => (v === 'codex' ? 'Codex' : 'Claude');
+  const otherGroups = VENDORS.map((v) => ({ vendor: v, list: other.filter((a) => a.vendor === v) })).filter((g) => g.list.length > 0);
+  const heading = (v: AccountDTO['vendor']) => VENDOR_LABELS[v];
 
   const relogin = (accountId: string) => {
     setOpen(false);
@@ -89,7 +92,7 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
       {open && (
         <div className="account-chip-menu" role="listbox" aria-label={t('account.forSession')}>
           {expired && account && <Relogin a={account} />}
-          {other.length > 0 && <div className="account-group">{heading(session.vendor)}</div>}
+          <div className="account-group">{heading(session.vendor)}</div>
           {loggedIn.map((a) => {
             const limited = isLimited(a, now);
             // An expired account awaiting its confirming turn is selectable (the daemon accepts it, spec §4).
@@ -113,14 +116,18 @@ export function AccountChip({ session, now = Date.now(), dock = false, onOpenCha
               </button>
             );
           })}
-          {other.length > 0 && <div className="account-group">{heading(otherVendor)}</div>}
-          {other.map((a) => (
-            <button key={a.id} type="button" role="option" aria-selected={false} disabled title={t('session.otherVendor', { vendor: heading(session.vendor) })}
-              className="account-option dim">
-              <VendorMark vendor={a.vendor} compact />
-              <span className="account-name">{a.label}</span>
-              <small className="muted">{t('account.otherVendor')}</small>
-            </button>
+          {otherGroups.map((g) => (
+            <div key={g.vendor}>
+              <div className="account-group">{heading(g.vendor)}</div>
+              {g.list.map((a) => (
+                <button key={a.id} type="button" role="option" aria-selected={false} disabled title={t('session.otherVendor', { vendor: heading(session.vendor) })}
+                  className="account-option dim">
+                  <VendorMark vendor={a.vendor} compact />
+                  <span className="account-name">{a.label}</span>
+                  <small className="muted">{t('account.otherVendor')}</small>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}
