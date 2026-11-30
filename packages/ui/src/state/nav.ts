@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-export type Mode = 'chat' | 'files';
-const MODES: readonly unknown[] = ['chat', 'files'] satisfies Mode[];
+export type Mode = 'chat' | 'files' | 'history';
+const MODES: readonly unknown[] = ['chat', 'files', 'history'] satisfies Mode[];
 /** mode null = the user never picked one (⇒ Chat). An unknown saved mode (e.g. the old 'map') also falls back to Chat. */
 export interface NavState { mode: Mode | null }
 
@@ -29,7 +29,7 @@ export function saveNav(n: NavState): void {
 export const initialNav = (): NavState => loadNav();
 
 export function resolveMode(n: NavState): Mode {
-  return n.mode === 'files' ? 'files' : 'chat';
+  return n.mode === 'files' || n.mode === 'history' ? n.mode : 'chat';
 }
 
 let current: NavState = initialNav();

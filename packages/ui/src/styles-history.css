@@ -1,0 +1,27 @@
+/* History mode: conversation list on the left, read-only transcript + "continue" box on the right. */
+.history { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); height: 100%; min-height: 0; min-width: 0; }
+.history-list { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-right: 1px solid var(--line); min-height: 0; overflow-y: auto; }
+.history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.history-head h1 { margin: 0; font: 18px var(--font-display); }
+.history-list .hint { margin: 0; }
+.history-list input, .history-list select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; min-width: 0; }
+.history-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.history-item { width: 100%; display: grid; gap: 2px; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
+.history-item:hover { background: var(--panel); }
+.history-item.on { background: var(--panel-2); border-color: var(--line-2); }
+.history-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-item-meta { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); font-size: 11px; min-width: 0; }
+.history-item-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.history-badge { color: var(--green); }
+.history-preview { min-width: 0; min-height: 0; }
+.history-preview.empty-state { align-self: start; }
+.history-continue { flex: 0 0 auto; border-top: 1px solid var(--line); padding: 8px 16px 0; }
+.history-continue .hint { margin: 4px 0; }
+.history-continue .hint.warn { color: var(--amber); }
+.history-continue .vendor-toggle { margin: 0; }
+.history-continue .composer { border-top: 0; padding: 8px 0 14px; }
+.history-continue > .btn { margin: 4px 0 14px; }
+@media (max-width: 800px) {
+  .history { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+  .history-list { border-right: 0; border-bottom: 1px solid var(--line); }
+}

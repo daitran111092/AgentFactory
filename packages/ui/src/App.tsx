@@ -18,6 +18,7 @@ import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
 import { ResizeHandle, loadSidebarWidth } from './components/ResizeHandle.tsx';
 import { FilesPane } from './files/FilesPane.tsx';
+import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
 import { ThemePicker } from './themes/ThemePicker.tsx';
 import { requestQuickOpen } from './files/quickOpen.ts';
@@ -146,14 +147,14 @@ export function App() {
   // Ctrl/Cmd+P: Quick Open (spec). Capture phase so Monaco / the tree can't swallow it, and it works from
   // any field; preventDefault keeps the browser's print dialog away. Chat switches to File mode first.
   // Ctrl+P inside the terminal is left to the shell (history-prev); Cmd+P there still opens the box. While another
-  // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex).
+  // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex). History switches too.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== 'p') return;
       if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
       e.preventDefault();
       if (addProjectOpen || accountsOpen || document.querySelector('[role="dialog"]:not(.fs-qo)')) return;
-      if (resolveMode(nav.get()) === 'chat') nav.set((n) => ({ ...n, mode: 'files' }));
+      if (resolveMode(nav.get()) !== 'files') nav.set((n) => ({ ...n, mode: 'files' }));
       requestQuickOpen();
     };
     window.addEventListener('keydown', onKey, { capture: true });
@@ -285,6 +286,7 @@ export function App() {
         <div className="mode-toggle" role="group" aria-label={t('app.mainMode')}>
           <button type="button" data-testid="mode-chat" aria-pressed={mode === 'chat'} className={mode === 'chat' ? 'on' : ''} onClick={() => setMode('chat')}>Chat</button>
           <button type="button" data-testid="mode-files" aria-pressed={mode === 'files'} className={mode === 'files' ? 'on' : ''} onClick={() => setMode('files')}>File</button>
+          <button type="button" data-testid="mode-history" aria-pressed={mode === 'history'} className={mode === 'history' ? 'on' : ''} onClick={() => setMode('history')}>{t('history.title')}</button>
         </div>
         <button
           type="button"
@@ -355,6 +357,8 @@ export function App() {
         <main className="main">
           {mode === 'files' ? (
             <FilesPane sessionId={viewSession} variant="full" />
+          ) : mode === 'history' ? (
+            <HistoryPane onOpened={open} />
           ) : (
             <DeskPanes
               key={desk.id}
