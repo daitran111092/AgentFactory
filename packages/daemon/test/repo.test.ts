@@ -236,3 +236,15 @@ describe('Repo', () => {
     expect(repo.updateSession('sa', { accountId: 'a2' }).accountId).toBe('a2');
   });
 });
+
+describe('pruneEnvEvents', () => {
+  it('keeps only the latest session.env row of that session', () => {
+    const env = (b: string) => ({ git: { branch: b, dirty: false, ahead: 0, behind: 0 }, config: { claudeMd: 0, rules: 0, mcps: 0, hooks: 0 } });
+    repo.insertEvent({ t: 'session.env', sessionId: 's1', env: env('a') }, 'x');
+    repo.insertEvent({ t: 'session.env', sessionId: 's2', env: env('a') }, 'x');
+    const keep = repo.insertEvent({ t: 'session.env', sessionId: 's1', env: env('b') }, 'x');
+    repo.pruneEnvEvents('s1', keep);
+    const left = repo.eventsSince(0).filter((e) => e.t === 'session.env').map((e) => [e.sessionId, (e as { env: { git: { branch: string } } }).env.git.branch]);
+    expect(left).toEqual([['s2', 'a'], ['s1', 'b']]);
+  });
+});

@@ -12,6 +12,7 @@ import { AppError } from '../util/errors.ts';
 import type { AccountPort } from '../accounts/service.ts';
 import type { AgentTracker } from '../agents/tracker.ts';
 import { isBusy } from './idle.ts';
+import type { SessionEnvHooks } from '../watch/sessionEnv.ts';
 
 export interface CreateRequest {
   projectId: string; prompt: UserInput; resumeId?: string | null; title?: string; sliceId?: string | null;
@@ -25,6 +26,8 @@ interface Deps {
   agents?: Pick<AgentTracker, 'list'>; now?: () => number;
   /** After Mark Done has parked the session as `done` (ChildNotifier tells a following parent). */
   onMarkedDone?: (sessionId: string) => void;
+  /** HUD env tracker (git + config counts): told when a process starts, a turn ends and the process exits. */
+  env?: SessionEnvHooks;
 }
 
 /** Why the session's latest turn ended, when it matters to ChildNotifier: an auth failure or another error turn
@@ -222,7 +225,7 @@ export class SessionManager {
       const dyingPump = this.pumps.get(id);
       this.startClearing(id);
       // Before the write: a fast conversation_reset + system/init during send() must keep its new id.
-      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
       try {
         await h.send({ text: '/clear' });
         this.activity.set(id, this.now());
@@ -234,7 +237,7 @@ export class SessionManager {
       }
     }
     this.d.bus.publish({ t: 'session.cleared', sessionId: id });
-    return this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+    return this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
   }
 
   private startClearing(id: string): void {
@@ -287,7 +290,7 @@ export class SessionManager {
       needsReview: false,
       vendor,
       accountId: r.accountId ?? null,
-      accountPinned: r.accountPinned ?? false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null,
+      accountPinned: r.accountPinned ?? false, ctxUsed: null, ctxWindow: null, ctxCached: null, groupId: null, archivedAt: null,
       parentId: r.parentId ?? null, following: r.following ?? false, familyColor: r.familyColor ?? null, inReview: false,
       createdAt: now, updatedAt: now,
     };
@@ -428,6 +431,7 @@ export class SessionManager {
     if (this.live.has(id)) throw new AppError(409, t('session.closeBeforeDelete'));
     this.limitHit.delete(id); this.autoResumes.delete(id); this.userClosed.delete(id); this.activity.delete(id); this.refreshOnIdle.delete(id);
     this.turnEnds.delete(id);
+    this.d.env?.exited(id);
     this.d.repo.deleteSession(id);
     this.d.bus.publish({ t: 'session.removed', sessionId: id, projectId: s.projectId });
   }
@@ -534,6 +538,7 @@ export class SessionManager {
     const updated = this.update(s.id, { state: 'running', lastError: null, ...(acc ? { accountId: acc.id } : {}), ...(unpin ? { accountPinned: false } : {}) });
     if (fallback) this.d.bus.publish(fallback);
     this.pumps.set(s.id, this.pump(s.id, h));
+    this.d.env?.started(s.id, updated.cwd);
     return updated;
   }
 
@@ -556,8 +561,9 @@ export class SessionManager {
     // Runner-only: updates the row (only the fields present), never lands in the event log or the bus.
     if (b.t === 'session.context') {
       const cur = this.d.repo.getSession(id);
-      const patch: { ctxUsed?: number; ctxWindow?: number } = {};
+      const patch: { ctxUsed?: number; ctxWindow?: number; ctxCached?: number } = {};
       if (typeof b.used === 'number' && b.used !== cur?.ctxUsed) patch.ctxUsed = b.used;
+      if (typeof b.cached === 'number' && b.cached !== cur?.ctxCached) patch.ctxCached = b.cached;
       if (typeof b.window === 'number' && b.window !== cur?.ctxWindow) patch.ctxWindow = b.window;
       if (Object.keys(patch).length) this.update(id, patch, { touch: false });
       return;
@@ -580,7 +586,7 @@ export class SessionManager {
       if (c) c.reset = true;
       this.d.bus.publish(b);
       // Until the new system/init lands, a resume must not bring the old conversation back.
-      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
       return;
     }
     if (b.t === 'session.mcp') { if (b.servers.length) this.mcp.set(id, b.servers); else this.mcp.delete(id); }
@@ -589,6 +595,7 @@ export class SessionManager {
     if (RUNNER_ACTIVITY.has(b.t) && byMain(b) && this.d.repo.getSession(id)?.state === 'idle') this.update(id, { state: 'running' });
     this.d.bus.publish(b);
     if (b.t === 'turn.finished') {
+      this.d.env?.turnFinished(id);
       const s = this.d.repo.getSession(id)!;
       const authFailed = this.authFailedTurn.delete(id);
       const interrupted = this.interrupting.delete(id);
@@ -638,6 +645,7 @@ export class SessionManager {
     this.interrupting.delete(id);
     this.refreshOnIdle.delete(id);
     if (this.mcp.delete(id)) this.d.bus.publish({ t: 'session.mcp', sessionId: id, servers: [] });
+    this.d.env?.exited(id);
     this.d.onExit?.(id);
     const expected = this.stopping.delete(id) || ev.code === 0 || ev.code === 130 || ev.signal === 'SIGINT';
     this.update(id, expected

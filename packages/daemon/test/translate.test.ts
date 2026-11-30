@@ -218,6 +218,12 @@ describe('StreamTranslator', () => {
       .toEqual([{ t: 'turn.finished', sessionId: 's', usage: { input: 10, output: 4, cacheRead: 7, cacheWrite: 0 }, costUsd: 0.02, durationMs: 1200, isError: false }]);
   });
 
+  it('result line carries duration_api_ms as apiDurationMs when present', () => {
+    const tr = new StreamTranslator('s');
+    expect(tr.translate({ type: 'result', is_error: false, duration_ms: 9000, duration_api_ms: 4000, usage: { output_tokens: 200 } })[0])
+      .toMatchObject({ t: 'turn.finished', durationMs: 9000, apiDurationMs: 4000 });
+  });
+
   it('emits user text only when asked, skipping meta and command wrappers', () => {
     const live = new StreamTranslator('s');
     expect(live.translate({ type: 'user', message: { content: 'hello' } })).toEqual([]);
@@ -250,12 +256,12 @@ describe('helpers', () => {
     it('main assistant usage -> session.context used = input + cache_creation + cache_read', () => {
       const tr = new StreamTranslator('s');
       const out = tr.translate({ type: 'assistant', message: { content: [], usage: { input_tokens: 2, cache_creation_input_tokens: 18134, cache_read_input_tokens: 11854 } } });
-      expect(out).toContainEqual({ t: 'session.context', sessionId: 's', used: 29990 });
+      expect(out).toContainEqual({ t: 'session.context', sessionId: 's', used: 29990, cached: 29988 });
     });
     it('assistant usage without any token field emits no session.context', () => {
       const tr = new StreamTranslator('s');
       expect(tr.translate({ type: 'assistant', message: { content: [], usage: {} } }).map((e) => e.t)).not.toContain('session.context');
-      expect(tr.translate({ type: 'assistant', message: { content: [], usage: { input_tokens: 3 } } })).toContainEqual({ t: 'session.context', sessionId: 's', used: 3 });
+      expect(tr.translate({ type: 'assistant', message: { content: [], usage: { input_tokens: 3 } } })).toContainEqual({ t: 'session.context', sessionId: 's', used: 3, cached: 0 });
     });
     it('subagent assistant usage emits no session.context', () => {
       const tr = new StreamTranslator('s');

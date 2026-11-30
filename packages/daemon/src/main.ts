@@ -21,6 +21,7 @@ import { ChildNotifier } from './sessions/child-notifier.ts';
 import { McpLoginService } from './mcp/login.ts';
 import { McpOAuthUrls } from './mcp/oauthUrls.ts';
 import { buildServer } from './http/server.ts';
+import { SessionEnvTracker } from './watch/sessionEnv.ts';
 import { CompanionStore } from './companion/store.ts';
 import { WorldModel } from './world/model.ts';
 import { WatcherPool } from './watch/watcher.ts';
@@ -84,7 +85,11 @@ const codexRunner = new CodexRunner({ codex: cfg.codex, ask: codexAsk });
 const opencodeRunner = new OpencodeRunner({ opencode: cfg.opencode, ask: codexAsk });
 const runner = new VendorRunner({ claude: claudeRunner, codex: codexRunner, opencode: opencodeRunner });
 const agents = new AgentTracker({ repo, bus });
-const sessions = new SessionManager({ repo, bus, runner, accounts, agents, onExit: (id) => broker.cancelForSession(id),
+const sessionEnv = new SessionEnvTracker({ publish: (b) => {
+  const ev = bus.publish(b);
+  if (b.t === 'session.env') repo.pruneEnvEvents(b.sessionId, ev.seq);
+} });
+const sessions = new SessionManager({ repo, bus, runner, accounts, agents, env: sessionEnv, onExit: (id) => broker.cancelForSession(id),
   // `children` is declared below; Mark Done only happens once the server is up.
   onMarkedDone: (id) => void children.notifyDone(id) });
 sessions.boot();
@@ -168,7 +173,7 @@ async function shutdown(signal: string) {
   console.log(`Stopping (${signal})…`);
   try {
     try { bridgeClient?.stop(); } catch { /* best effort */ }
-    poller.stop(); accounts.cancelLogins(); mcpLogins.shutdown(); branches.stop(); members.stop();
+    poller.stop(); accounts.cancelLogins(); mcpLogins.shutdown(); sessionEnv.stopAll(); branches.stop(); members.stop();
     idle.stop();
     archive.stop();
     stopChildren();
