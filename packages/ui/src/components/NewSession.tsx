@@ -1,6 +1,6 @@
 import { t, VENDOR_LABELS, VENDORS } from '@af/shared';
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { EffortLevel, PermissionMode, Vendor } from '@af/shared';
+import type { EffortLevel, ModelOption, PermissionMode, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
 import { store, useStore } from '../state/store.ts';
 import { paneDrafts } from '../state/paneDrafts.ts';
@@ -8,13 +8,13 @@ import { loadNewSessionDefaults, saveNewSessionDefaults, type NewSessionDefaults
 import { Composer, COMPOSER_PLACEHOLDER } from './Composer.tsx';
 import { VendorMark } from './AccountCard.tsx';
 import { isLimited } from './usageLevel.ts';
-import { EffortOptions, ModeOptions } from './SessionControls.tsx';
+import { EffortOptions, ModeOptions, ModelOptions } from './SessionControls.tsx';
 
 export interface NewSessionPreset { root?: string }
 
 export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { onCreated(id: string): void; preset?: NewSessionPreset; autoFocus?: boolean; draftKey?: string }) {
   const uid = useId();
-  const rootId = `${uid}-root`, rootsId = `${uid}-roots`, modeId = `${uid}-mode`, effortId = `${uid}-effort`;
+  const rootId = `${uid}-root`, rootsId = `${uid}-roots`, modeId = `${uid}-mode`, effortId = `${uid}-effort`, modelId = `${uid}-model`, modelsListId = `${uid}-models`;
   const saved = useMemo(() => (draftKey ? paneDrafts.get(draftKey) : undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
   const projects = useStore((s) => s.projects);
   // Hidden projects are not offered (M7): hiding is undone from "+ Thư mục" (I5), or explicitly
@@ -49,6 +49,20 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
     setSettings(next);
     saveNewSessionDefaults(next); // remembered for the next "Session mới" (spec §3.4)
   };
+  // Model: remembered per vendor (ids differ between Claude, Codex and OpenCode).
+  const model = settings.models[vendor] ?? '';
+  const pickModel = (id: string) => {
+    const models = { ...settings.models };
+    if (id.trim()) models[vendor] = id.trim(); else delete models[vendor];
+    pick({ models });
+  };
+  const [vendorModels, setVendorModels] = useState<Partial<Record<Vendor, ModelOption[]>>>({});
+  useEffect(() => {
+    if (vendor === 'claude' || vendorModels[vendor]) return;
+    let live = true;
+    Api.models(vendor).then((list) => { if (live) setVendorModels((m) => ({ ...m, [vendor]: list })); }).catch(() => {});
+    return () => { live = false; };
+  }, [vendor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="panel-page">
@@ -72,22 +86,39 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
           ))}
         </div>
       )}
-      {vendor !== 'codex' && <div className="new-session-settings">
-        <label htmlFor={modeId}>{t('session.permissionMode')}</label>
-        <select id={modeId} data-testid="new-mode-select" value={settings.permissionMode}
-          onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
-          <ModeOptions />
-        </select>
-        <label htmlFor={effortId}>Effort</label>
-        <select id={effortId} data-testid="new-effort-select" value={settings.effort ?? ''}
-          onChange={(e) => pick({ effort: e.target.value === '' ? null : (e.target.value as EffortLevel) })}>
-          <EffortOptions />
-        </select>
-      </div>}
+      <div className="new-session-settings">
+        {vendor !== 'codex' && <>
+          <label htmlFor={modeId}>{t('session.permissionMode')}</label>
+          <select id={modeId} data-testid="new-mode-select" value={settings.permissionMode}
+            onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
+            <ModeOptions />
+          </select>
+          <label htmlFor={effortId}>Effort</label>
+          <select id={effortId} data-testid="new-effort-select" value={settings.effort ?? ''}
+            onChange={(e) => pick({ effort: e.target.value === '' ? null : (e.target.value as EffortLevel) })}>
+            <EffortOptions />
+          </select>
+        </>}
+        <label htmlFor={modelId}>{t('session.model')}</label>
+        {vendor === 'claude' ? (
+          <select id={modelId} data-testid="new-model-select" value={model}
+            onChange={(e) => pickModel(e.target.value)}>
+            <ModelOptions current={model || null} />
+          </select>
+        ) : (
+          // Codex / OpenCode: long, account-dependent lists ⇒ a searchable field; empty = the CLI default.
+          <>
+            <input id={modelId} data-testid="new-model-input" list={modelsListId} value={model} placeholder={t('session.modelDefault')}
+              spellCheck={false} autoComplete="off" onChange={(e) => pickModel(e.target.value)} />
+            <datalist id={modelsListId}>{(vendorModels[vendor] ?? []).map((m) => <option key={m.id} value={m.id}>{m.label !== m.id ? m.label : undefined}</option>)}</datalist>
+          </>
+        )}
+      </div>
       <Composer autoFocus={autoFocus} initialText={saved?.text} onTextChange={draftKey ? setText : undefined} placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel={t('session.start')} onSubmit={async (input) => {
         const p = await Api.addProject(root.trim());
         store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
-        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, ...(vendor === 'codex' ? {} : { permissionMode: settings.permissionMode, effort: settings.effort }) });
+        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, model: model.trim() || null,
+          ...(vendor === 'codex' ? {} : { permissionMode: settings.permissionMode, effort: settings.effort }) });
         onCreated(s.id);
       }} />
     </section>

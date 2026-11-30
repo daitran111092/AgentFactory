@@ -17,6 +17,8 @@ import type { SessionEnvHooks } from '../watch/sessionEnv.ts';
 export interface CreateRequest {
   projectId: string; prompt: UserInput; resumeId?: string | null; title?: string; sliceId?: string | null;
   permissionMode?: PermissionMode; effort?: EffortLevel | null; vendor?: Vendor;
+  /** Model id for the vendor's CLI; null/omitted ⇒ its default. */
+  model?: string | null;
   /** Spawned child (spec session-spawn): family link and the parent's account. */
   parentId?: string | null; following?: boolean; familyColor?: string | null; accountId?: string | null; accountPinned?: boolean;
 }
@@ -43,8 +45,9 @@ export function titleFrom(text: string): string {
 
 /** Start flags for a session. A mode the CLI reported but the app does not offer (e.g. bypassPermissions from a
  *  user rule) is never passed back: the app must not launch claude with a mode it would refuse (SP1 §11). */
-export function startFlags(s: SessionDTO): Pick<StartOptions, 'permissionMode' | 'effort'> {
-  return { permissionMode: isPermissionMode(s.permissionMode) ? s.permissionMode : undefined, effort: s.effort };
+export function startFlags(s: SessionDTO): Pick<StartOptions, 'permissionMode' | 'effort' | 'model'> {
+  return { permissionMode: isPermissionMode(s.permissionMode) ? s.permissionMode : undefined, effort: s.effort,
+    model: s.model ?? null };
 }
 
 /** Longest mode string accepted from the CLI's status line (anything longer is noise, not a mode). */
@@ -286,6 +289,7 @@ export class SessionManager {
       tokensIn: 0, tokensOut: 0, costUsd: 0, lastError: null,
       // Codex has neither knob (spec §5): whatever the UI still sends is dropped, the defaults are stored.
       permissionMode: (!codex && r.permissionMode) || 'default', effort: codex ? null : r.effort ?? null,
+      model: r.model ?? null,
       favorite: false,
       needsReview: false,
       vendor,

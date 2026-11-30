@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EFFORT_LEVELS, PERMISSION_MODES, isPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch, t } from '@af/shared';
+import { CLAUDE_MODELS, EFFORT_LEVELS, PERMISSION_MODES, isPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch, t } from '@af/shared';
 import { applySettings, useSettingsBusy } from '../state/settings.ts';
 import { modeHint, modeLabel, effortLabel } from './format.ts';
 
@@ -15,6 +15,19 @@ export function EffortOptions() {
     <>
       <option value="">{effortLabel(null)}</option>
       {EFFORT_LEVELS.map((l) => <option key={l} value={l}>{effortLabel(l)}</option>)}
+    </>
+  );
+}
+
+/** "Default" (null ⇒ the CLI's own model) + the Claude models, as <option>s. A stored id outside the list
+ *  (e.g. an alias saved by an older build) is still shown so the select reflects what will run. */
+export function ModelOptions({ current }: { current?: string | null }) {
+  const known = CLAUDE_MODELS.some((m) => m.id === current);
+  return (
+    <>
+      <option value="">{t('session.modelDefault')}</option>
+      {CLAUDE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+      {current && !known && <option value={current}>{current}</option>}
     </>
   );
 }

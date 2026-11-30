@@ -194,6 +194,7 @@ export class OpencodeRunner implements Runner {
       queue.push({ kind: 'event', body: { t: 'session.claudeId', sessionId: opts.sessionId, claudeSessionId: id } });
       // Non-fatal: an unsupported effort/mode must not kill an otherwise working session.
       await request('session/set_mode', { sessionId, modeId: acpMode(currentMode) }).catch((err: Error) => stderr.push(`set_mode: ${err.message}`));
+      if (opts.model) await request('session/set_config_option', { sessionId, configId: 'model', value: opts.model }).catch((err: Error) => stderr.push(`set_config_option model: ${err.message}`));
       if (opts.effort) await request('session/set_config_option', { sessionId, configId: 'effort', value: opts.effort }).catch((err: Error) => stderr.push(`set_config_option: ${err.message}`));
       readyResolve();
       pump();

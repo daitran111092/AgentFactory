@@ -125,11 +125,11 @@ export class SpawnService {
     return cur;
   }
 
-  /** Creates one child of `cur` like the spawn spec says (parent's account/effort, parentId, following, family color),
+  /** Creates one child of `cur` like the spawn spec says (parent's account/effort/model, parentId, following, family color),
    *  then colors the parent if it is still uncolored — only once it really has a child (a failed create leaves it uncolored). */
   private createChild(cur: SessionDTO, familyColor: string, c: { projectId: string; title: string; prompt: string; permissionMode: PermissionMode }): SessionDTO {
     const child = this.d.sessions.create({
-      projectId: c.projectId, prompt: { text: c.prompt }, title: c.title, permissionMode: c.permissionMode, effort: cur.effort,
+      projectId: c.projectId, prompt: { text: c.prompt }, title: c.title, permissionMode: c.permissionMode, effort: cur.effort, model: cur.model ?? null,
       vendor: cur.vendor, accountId: cur.accountId, accountPinned: cur.accountPinned, parentId: cur.id, following: true, familyColor,
     });
     if (!this.d.repo.getSession(cur.id)?.familyColor) {

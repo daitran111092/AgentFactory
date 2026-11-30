@@ -8,7 +8,7 @@ import type { ProjectMeta } from '../adapters/types.ts';
 import type { BacklogSection } from '../workflow/line-sources.ts';
 import type { KnownUnit } from '../workflow/work-units.ts';
 
-export type SessionPatch = Partial<Pick<SessionDTO, 'state' | 'claudeSessionId' | 'tokensIn' | 'tokensOut' | 'costUsd' | 'lastError' | 'title' | 'permissionMode' | 'effort' | 'favorite' | 'accountId' | 'needsReview' | 'inReview' | 'accountPinned' | 'ctxUsed' | 'ctxWindow' | 'ctxCached' | 'groupId' | 'archivedAt' | 'parentId' | 'following' | 'familyColor'>>;
+export type SessionPatch = Partial<Pick<SessionDTO, 'state' | 'claudeSessionId' | 'tokensIn' | 'tokensOut' | 'costUsd' | 'lastError' | 'title' | 'permissionMode' | 'effort' | 'model' | 'favorite' | 'accountId' | 'needsReview' | 'inReview' | 'accountPinned' | 'ctxUsed' | 'ctxWindow' | 'ctxCached' | 'groupId' | 'archivedAt' | 'parentId' | 'following' | 'familyColor'>>;
 export interface ZoneAlias { rawKey: string; zoneKey: string; label: string | null }
 type Row = Record<string, any>;
 
@@ -21,7 +21,7 @@ const toProject = (r: Row): ProjectDTO => ({
 const toSession = (r: Row): SessionDTO => ({
   id: r.id, projectId: r.project_id, sliceId: r.slice_id ?? null, cwd: r.cwd, claudeSessionId: r.claude_session_id ?? null,
   runner: r.runner, state: r.state, title: r.title, tokensIn: r.tokens_in, tokensOut: r.tokens_out, costUsd: r.cost_usd,
-  lastError: r.last_error ?? null, permissionMode: r.permission_mode ?? 'default', effort: r.effort ?? null,
+  lastError: r.last_error ?? null, permissionMode: r.permission_mode ?? 'default', effort: r.effort ?? null, model: r.model ?? null,
   favorite: !!r.favorite,
   needsReview: !!r.needs_review,
   inReview: !!r.in_review,
@@ -48,7 +48,7 @@ const toPin = (r: Row): PinnedMessageDTO =>
 
 const SESSION_COLS: Record<keyof SessionPatch, string> = {
   state: 'state', claudeSessionId: 'claude_session_id', tokensIn: 'tokens_in', tokensOut: 'tokens_out',
-  costUsd: 'cost_usd', lastError: 'last_error', title: 'title', permissionMode: 'permission_mode', effort: 'effort',
+  costUsd: 'cost_usd', lastError: 'last_error', title: 'title', permissionMode: 'permission_mode', effort: 'effort', model: 'model',
   favorite: 'favorite', accountId: 'account_id', needsReview: 'needs_review', inReview: 'in_review',
   accountPinned: 'account_pinned', ctxUsed: 'ctx_used', ctxWindow: 'ctx_window', ctxCached: 'ctx_cached',
   groupId: 'group_id', archivedAt: 'archived_at',
@@ -89,11 +89,11 @@ export class Repo {
 
   insertSession(s: SessionDTO): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, slice_id, cwd, claude_session_id, runner, state, title,
-      tokens_in, tokens_out, cost_usd, last_error, permission_mode, effort, favorite, vendor, account_id,
+      tokens_in, tokens_out, cost_usd, last_error, permission_mode, effort, model, favorite, vendor, account_id,
       account_pinned, ctx_used, ctx_window, group_id, archived_at, parent_id, following, family_color, in_review, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(s.id, s.projectId, s.sliceId, s.cwd, s.claudeSessionId, s.runner, s.state, s.title, s.tokensIn, s.tokensOut,
-        s.costUsd, s.lastError, s.permissionMode, s.effort, s.favorite ? 1 : 0, s.vendor, s.accountId ?? null,
+        s.costUsd, s.lastError, s.permissionMode, s.effort, s.model ?? null, s.favorite ? 1 : 0, s.vendor, s.accountId ?? null,
         s.accountPinned ? 1 : 0, s.ctxUsed ?? null, s.ctxWindow ?? null, s.groupId ?? null, s.archivedAt ?? null, s.parentId ?? null, s.following ? 1 : 0, s.familyColor ?? null, s.inReview ? 1 : 0, s.createdAt, s.updatedAt);
   }
   getSession(id: string): SessionDTO | undefined {
