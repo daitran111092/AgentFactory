@@ -32,34 +32,34 @@ describe('ResizeHandle', () => {
     expect(handle).toBeInTheDocument();
   });
 
-  it('dragging (mousedown -> mousemove -> mouseup) calls onResize with clamped new width', () => {
+  it('dragging (pointerdown -> pointermove -> pointerup) calls onResize with clamped new width', () => {
     const onResize = vi.fn();
     const { container } = render(<ResizeHandle onResize={onResize} />);
     const handle = container.querySelector('.resize-handle')!;
 
     // Start drag at x=100
-    fireEvent.mouseDown(handle, { clientX: 100 });
+    fireEvent.pointerDown(handle, { clientX: 100 });
     // Move right by 40px (260 + 40 = 300)
-    fireEvent.mouseMove(document, { clientX: 140 });
+    fireEvent.pointerMove(document, { clientX: 140 });
     expect(onResize).toHaveBeenCalledWith(300);
 
     // Move left past minimum (260 - 100 = 160, clamped to 200)
-    fireEvent.mouseMove(document, { clientX: 0 });
+    fireEvent.pointerMove(document, { clientX: 0 });
     expect(onResize).toHaveBeenCalledWith(200);
 
     // Move right past maximum (260 + 300 = 560, clamped to 500)
-    fireEvent.mouseMove(document, { clientX: 400 });
+    fireEvent.pointerMove(document, { clientX: 400 });
     expect(onResize).toHaveBeenCalledWith(500);
   });
 
-  it('mouseup saves the final width to localStorage', () => {
+  it('pointerup saves the final width to localStorage', () => {
     const onResize = vi.fn();
     const { container } = render(<ResizeHandle onResize={onResize} />);
     const handle = container.querySelector('.resize-handle')!;
 
-    fireEvent.mouseDown(handle, { clientX: 100 });
-    fireEvent.mouseMove(document, { clientX: 160 }); // 260 + 60 = 320
-    fireEvent.mouseUp(document, { clientX: 160 });
+    fireEvent.pointerDown(handle, { clientX: 100 });
+    fireEvent.pointerMove(document, { clientX: 160 }); // 260 + 60 = 320
+    fireEvent.pointerUp(document, { clientX: 160 });
 
     expect(localStorage.getItem('af.sidebarWidth')).toBe('320');
   });
@@ -88,14 +88,117 @@ describe('ResizeHandle · left edge, custom target', () => {
     const onResize = vi.fn();
     const { container } = render(<ResizeHandle onResize={onResize} target={() => el} edge="left" min={300} max={600} storageKey="k.w" />);
     const handle = container.querySelector('.resize-handle.left')!;
-    fireEvent.mouseDown(handle, { clientX: 500 });
-    fireEvent.mouseMove(document, { clientX: 450 });
+    fireEvent.pointerDown(handle, { clientX: 500 });
+    fireEvent.pointerMove(document, { clientX: 450 });
     expect(onResize).toHaveBeenLastCalledWith(470);
-    fireEvent.mouseMove(document, { clientX: 0 });
+    fireEvent.pointerMove(document, { clientX: 0 });
     expect(onResize).toHaveBeenLastCalledWith(600);
-    fireEvent.mouseUp(document, { clientX: 900 });
+    fireEvent.pointerUp(document, { clientX: 900 });
     expect(onResize).toHaveBeenLastCalledWith(300);
     expect(localStorage.getItem('k.w')).toBe('300');
     expect(localStorage.getItem('af.sidebarWidth')).toBeNull();
+  });
+});
+
+describe('ResizeHandle · keyboard, double-click, a11y', () => {
+  it('is a focusable vertical separator', () => {
+    const { getByRole } = render(<ResizeHandle onResize={vi.fn()} value={260} />);
+    const sep = getByRole('separator');
+    expect(sep).toHaveAttribute('aria-orientation', 'vertical');
+    expect(sep).toHaveAttribute('aria-valuenow', '260');
+    expect(sep).toHaveAttribute('tabindex', '0');
+  });
+
+  it('arrow keys grow/shrink by 10 (Shift: 40), Home/End jump to min/max, and save', () => {
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} />);
+    const sep = getByRole('separator');
+    fireEvent.keyDown(sep, { key: 'ArrowRight' });
+    expect(onResize).toHaveBeenLastCalledWith(270);
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('270');
+    fireEvent.keyDown(sep, { key: 'ArrowLeft', shiftKey: true });
+    expect(onResize).toHaveBeenLastCalledWith(220);
+    fireEvent.keyDown(sep, { key: 'Home' });
+    expect(onResize).toHaveBeenLastCalledWith(200);
+    fireEvent.keyDown(sep, { key: 'End' });
+    expect(onResize).toHaveBeenLastCalledWith(500);
+    onResize.mockClear();
+    fireEvent.keyDown(sep, { key: 'a' });
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it('on a left-edge handle ArrowLeft grows the column', () => {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ width: 300 }), configurable: true });
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} target={() => el} edge="left" min={200} max={600} storageKey="k.w" />);
+    fireEvent.keyDown(getByRole('separator'), { key: 'ArrowLeft' });
+    expect(onResize).toHaveBeenLastCalledWith(310);
+  });
+
+  it('double-click restores the default width and saves it', () => {
+    localStorage.setItem('k.w', '450');
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} def={280} storageKey="k.w" />);
+    fireEvent.doubleClick(getByRole('separator'));
+    expect(onResize).toHaveBeenLastCalledWith(280);
+    expect(localStorage.getItem('k.w')).toBe('280');
+  });
+
+  it('a drag sets the body resizing class until it ends; pointercancel keeps the dragged width', () => {
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} />);
+    const sep = getByRole('separator');
+    fireEvent.pointerDown(sep, { clientX: 100 });
+    expect(document.body).toHaveClass('col-resizing');
+    fireEvent.pointerMove(document, { clientX: 150 });
+    fireEvent.pointerCancel(document);
+    expect(document.body).not.toHaveClass('col-resizing');
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('310');
+    onResize.mockClear();
+    fireEvent.pointerMove(document, { clientX: 200 });
+    expect(onResize).not.toHaveBeenCalled();
+  });
+
+  it('unmounting mid-drag removes the listeners', () => {
+    const onResize = vi.fn();
+    const { getByRole, unmount } = render(<ResizeHandle onResize={onResize} />);
+    fireEvent.pointerDown(getByRole('separator'), { clientX: 100 });
+    unmount();
+    fireEvent.pointerMove(document, { clientX: 200 });
+    expect(onResize).not.toHaveBeenCalled();
+    expect(document.body).not.toHaveClass('col-resizing');
+  });
+});
+
+describe('ResizeHandle · window-limited width (limit)', () => {
+  // The sidebar is shown at 260 (squeezed by a narrow window); its saved width is 450.
+  beforeEach(() => localStorage.setItem('af.sidebarWidth', '450'));
+
+  it('a click without moving keeps the saved width', () => {
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} limit={300} />);
+    const sep = getByRole('separator');
+    fireEvent.pointerDown(sep, { clientX: 100 });
+    fireEvent.pointerUp(document, { clientX: 100 });
+    expect(onResize).not.toHaveBeenCalled();
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('450');
+  });
+
+  it('drag and arrows stop at the limit; End and double-click save the full-size values', () => {
+    const onResize = vi.fn();
+    const { getByRole } = render(<ResizeHandle onResize={onResize} limit={300} />);
+    const sep = getByRole('separator');
+    expect(sep).toHaveAttribute('aria-valuemax', '300');
+    fireEvent.pointerDown(sep, { clientX: 100 });
+    fireEvent.pointerMove(document, { clientX: 400 });
+    expect(onResize).toHaveBeenLastCalledWith(300);
+    fireEvent.pointerUp(document, { clientX: 400 });
+    fireEvent.keyDown(sep, { key: 'ArrowRight', shiftKey: true });
+    expect(onResize).toHaveBeenLastCalledWith(300);
+    fireEvent.keyDown(sep, { key: 'End' });
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('500');
+    fireEvent.doubleClick(sep);
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('260');
   });
 });

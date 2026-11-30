@@ -1,0 +1,29 @@
+import { describe, it, expect } from 'vitest';
+import { fitColumns, MIN_MAIN_W, RIGHT_W, SIDEBAR_W } from '../src/layoutWidths.ts';
+
+describe('fitColumns', () => {
+  it('keeps saved widths when the window is wide enough', () => {
+    expect(fitColumns(1600, 300, 320)).toMatchObject({ side: 300, right: 320 });
+  });
+
+  it('shrinks the right column first, then the sidebar, never below their minimums', () => {
+    // 300 + 320 + 420 = 1040: 40px too wide for 1000 → right gives 40.
+    expect(fitColumns(1000, 300, 320)).toMatchObject({ side: 300, right: 280 });
+    // 900: right drops to its min (220), the sidebar gives the rest (300 → 260).
+    expect(fitColumns(900, 300, 320)).toMatchObject({ side: 260, right: RIGHT_W.min });
+    // Tiny window: both at their minimums.
+    expect(fitColumns(500, 300, 320)).toMatchObject({ side: SIDEBAR_W.min, right: RIGHT_W.min });
+  });
+
+  it('handles a collapsed sidebar (36px rail) and no right column', () => {
+    expect(fitColumns(700, null, 320)).toMatchObject({ right: 700 - 36 - MIN_MAIN_W });
+    expect(fitColumns(500, 400, null)).toMatchObject({ side: SIDEBAR_W.min, right: 0 });
+  });
+
+  it('limits how far each column can be dragged', () => {
+    const f = fitColumns(1200, 260, 280);
+    expect(f.sideMax).toBe(SIDEBAR_W.max); // 1200 - 420 - 280 = 500
+    expect(f.rightMax).toBe(1200 - MIN_MAIN_W - 260);
+    expect(fitColumns(600, 260, 280).rightMax).toBe(RIGHT_W.min);
+  });
+});

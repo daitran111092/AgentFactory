@@ -37,3 +37,24 @@
   left: -3px;
   right: auto;
 }
+
+.resize-handle { touch-action: none; }
+.resize-handle:focus-visible {
+  outline: none;
+  background: var(--resize);
+}
+
+/* While a column is being dragged: keep the resize cursor everywhere and stop text selection. */
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+body.row-resizing,
+body.row-resizing * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
+/* The tasks column hosts a left-edge handle (it has no overflow, so the handle isn't clipped). */
+.right-col { position: relative; }

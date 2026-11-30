@@ -16,7 +16,8 @@ import { Notices } from './components/Notices.tsx';
 import { TerminalPanel } from './components/TerminalPanel.tsx';
 import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
-import { ResizeHandle, loadSidebarWidth } from './components/ResizeHandle.tsx';
+import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
+import { RIGHT_W, fitColumns, useViewportWidth } from './layoutWidths.ts';
 import { FilesPane } from './files/FilesPane.tsx';
 import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
@@ -60,7 +61,6 @@ export function App() {
   const [sidebarW, setSidebarW] = useState(loadSidebarWidth);
   // Session panel: a 36px rail by default (spec #2) — like the Worktree column, not remembered across reloads.
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const sideCol = sidebarOpen ? `${sidebarW}px` : '36px';
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
   // hand focus to the one that replaced it, or the next Tab falls through to the mode toggle.
   const sideToggleRef = useRef<HTMLButtonElement>(null);
@@ -253,6 +253,9 @@ export function App() {
     }
   }, [deskSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const rightCol = mode === 'chat';
+  const [rightW, setRightW] = useState(() => loadWidth(RIGHT_W.key, RIGHT_W.def, RIGHT_W.min, RIGHT_W.max));
+  const fit = fitColumns(useViewportWidth(), sidebarOpen ? sidebarW : null, rightCol ? rightW : null);
+  const sideCol = sidebarOpen ? `${fit.side}px` : '36px';
 
   // Default cwd for the terminal: project root of the current session/view when we have one,
   // otherwise empty (the daemon falls back to its own cwd). Does not force-override once the
@@ -311,7 +314,7 @@ export function App() {
       </header>
       <Notices />
       {authFailed && <Reauth onToken={(t) => { setToken(t); store.set((s) => ({ ...s, authFailed: false })); setAttempt((n) => n + 1); }} />}
-      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) 280px` : `${sideCol} minmax(0, 1fr)` }}>
+      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) ${fit.right}px` : `${sideCol} minmax(0, 1fr)` }}>
         <div className={`sidebar-wrap${sidebarOpen ? '' : ' closed'}`}>
           {sidebarOpen ? (
             <>
@@ -324,7 +327,7 @@ export function App() {
                 onHide={() => toggleSidebar(false)}
                 toggleRef={sideToggleRef}
               />
-              <ResizeHandle onResize={setSidebarW} />
+              <ResizeHandle onResize={setSidebarW} value={fit.side} limit={fit.sideMax} label={t('layout.resizeSidebar')} />
             </>
           ) : (
             <div className="side-rail" onMouseEnter={enterPeekZone} onMouseLeave={leavePeekZone}>
@@ -378,7 +381,9 @@ export function App() {
             />
           )}
         </main>
-        {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)} />}
+        {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)}
+          resizer={<ResizeHandle onResize={setRightW} target={() => document.querySelector('.right-col') as HTMLElement | null} edge="left"
+            min={RIGHT_W.min} max={RIGHT_W.max} limit={fit.rightMax} def={RIGHT_W.def} storageKey={RIGHT_W.key} value={fit.right} label={t('layout.resizeRight')} />} />}
       </div>
       <AddProjectDialog
         open={addProjectOpen}

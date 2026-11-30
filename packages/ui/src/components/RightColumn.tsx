@@ -1,5 +1,5 @@
 import { t } from '@af/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AccountDTO, AppSettingsDTO, PinnedMessageDTO, SessionLineDTO, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
 import { useStore } from '../state/store.ts';
@@ -20,11 +20,13 @@ interface Props {
   lines: Record<string, SessionLineDTO>;
   sessionId: string | null;
   onManage: () => void;
+  /** Drag handle on the left edge (owned by App, which owns the column width). */
+  resizer?: ReactNode;
 }
 
 /** Chat-mode right column: the open session's Tasks / Pinned tabs on top, a compact accounts dock
  *  (one 5h ring per account) at the bottom; hovering or focusing the dock opens the full panel. */
-export function RightColumn({ accounts, settings, lines, sessionId, onManage }: Props) {
+export function RightColumn({ accounts, settings, lines, sessionId, onManage, resizer }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -50,6 +52,7 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
   };
   return (
     <aside className="right-col" data-testid="right-col" aria-label={t('hud.tasksAccounts')}>
+      {resizer}
       <div className="rc-title rc-tabs" role="tablist" aria-label="Tasks / Pinned">
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-tasks" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>{tasksLabel(line)}</button>
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>

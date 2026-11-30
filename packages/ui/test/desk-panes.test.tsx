@@ -85,13 +85,34 @@ describe('DeskPanes', () => {
     const div = getByTestId('desk-divider-outer');
     vi.spyOn(div.parentElement!, 'getBoundingClientRect').mockReturnValue(
       { left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} } as DOMRect);
-    fireEvent.mouseDown(div, { clientX: 500, clientY: 10 });
-    fireEvent.mouseMove(document, { clientX: 300, clientY: 10 });
+    fireEvent.pointerDown(div, { clientX: 500, clientY: 10 });
+    fireEvent.pointerMove(document, { clientX: 300, clientY: 10 });
     expect(onRatio).toHaveBeenLastCalledWith('outer', 0.3);
-    fireEvent.mouseUp(document, { clientX: 300, clientY: 10 });
+    fireEvent.pointerUp(document, { clientX: 300, clientY: 10 });
     onRatio.mockClear();
-    fireEvent.mouseMove(document, { clientX: 100, clientY: 10 });
+    fireEvent.pointerMove(document, { clientX: 100, clientY: 10 });
     expect(onRatio).not.toHaveBeenCalled();
+  });
+  it('divider: arrow keys along its axis, Home/End clamp, double-click evens the split', () => {
+    const { getByTestId, onRatio } = setup(mk(2, 'row'));
+    const div = getByTestId('desk-divider-outer');
+    vi.spyOn(div.parentElement!, 'getBoundingClientRect').mockReturnValue(
+      { left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} } as DOMRect);
+    expect(div).toHaveAttribute('tabindex', '0');
+    expect(div).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.keyDown(div, { key: 'ArrowRight' });
+    expect(onRatio).toHaveBeenLastCalledWith('outer', 0.52);
+    fireEvent.keyDown(div, { key: 'ArrowLeft', shiftKey: true });
+    expect(onRatio).toHaveBeenLastCalledWith('outer', 0.4);
+    fireEvent.keyDown(div, { key: 'Home' });
+    expect(onRatio).toHaveBeenLastCalledWith('outer', 0.28); // MIN_PANE_W 280 of 1000
+    fireEvent.keyDown(div, { key: 'End' });
+    expect(onRatio).toHaveBeenLastCalledWith('outer', 0.72);
+    onRatio.mockClear();
+    fireEvent.keyDown(div, { key: 'ArrowDown' }); // not this divider's axis
+    expect(onRatio).not.toHaveBeenCalled();
+    fireEvent.doubleClick(div);
+    expect(onRatio).toHaveBeenLastCalledWith('outer', 0.5);
   });
   it('every pane keeps the minimum size: split positions are clamped, the area has a minimum and scrolls', () => {
     const { container, getAllByTestId } = setup(mk(4, 'row'));

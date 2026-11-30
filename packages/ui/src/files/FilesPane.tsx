@@ -158,7 +158,8 @@ export function FilesPane({ sessionId, variant }: Props) {
           {root && <FileTree root={root} height={height} onOpen={onOpen} />}
         </div>
         {full && (
-          <ResizeHandle onResize={setTreeW} target={() => sideRef.current} min={TREE_W.min} max={TREE_W.max} storageKey={TREE_W_KEY} />
+          <ResizeHandle onResize={setTreeW} target={() => sideRef.current} min={TREE_W.min} max={TREE_W.max} def={TREE_W.def}
+            storageKey={TREE_W_KEY} value={treeW} label={t('layout.resizeTree')} />
         )}
       </div>
       <div className="fs-main">{root && <FileViewer root={root} />}</div>
