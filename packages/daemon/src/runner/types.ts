@@ -6,8 +6,8 @@ export interface StartOptions {
   permissionMode?: PermissionMode;
   /** `--effort`; null/omitted ⇒ no flag (spec §2). */
   effort?: EffortLevel | null;
-  /** Config home of the account to run under — CLAUDE_CONFIG_DIR for Claude, CODEX_HOME for Codex;
-   *  null/omitted ⇒ the vendor's default account (~/.claude / ~/.codex). */
+  /** Config home of the account to run under — CLAUDE_CONFIG_DIR for Claude, CODEX_HOME for Codex,
+   *  OPENCODE_CONFIG_DIR for OpenCode; null/omitted ⇒ the vendor's default account. */
   configDir?: string | null;
   /** Which agent CLI runs the session; omitted ⇒ 'claude'. */
   vendor?: Vendor;

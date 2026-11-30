@@ -218,7 +218,7 @@ describe('ChatView · context meter', () => {
   it('shows ctx in the HUD above the composer, not in the header', () => {
     store.set(() => ({ ...uiState({ sessions: [{ ...session('s1'), ctxUsed: 62_000, ctxWindow: 200_000 }] }), items: { s1: [] } }));
     render(<ChatView sessionId="s1" />);
-    expect(within(screen.getByTestId('hud-bar')).getByTestId('hud-ctx')).toHaveTextContent('CTX 31%');
+    expect(within(screen.getByTestId('hud-bar')).getByTestId('hud-ctx')).toHaveTextContent('Context 31%');
     expect(document.querySelector('.chat-head [data-testid="ctx-meter"]')).toBeNull();
   });
 });

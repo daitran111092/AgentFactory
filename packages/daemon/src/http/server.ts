@@ -4,8 +4,8 @@ import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { isAbsolute, resolve, join, dirname } from 'node:path';
-import type { ImageInput, InteractionAnswer, PinnedMessageDTO, SpawnBatchAnswerRow, StateSnapshot, UserInput, Vendor } from '@af/shared';
-import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isPermissionMode, type SessionSettingsPatch } from '@af/shared';
+import type { ImageInput, InteractionAnswer, PinnedMessageDTO, SessionEnvDTO, SpawnBatchAnswerRow, StateSnapshot, UserInput, Vendor } from '@af/shared';
+import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isPermissionMode, isVendor, type SessionSettingsPatch } from '@af/shared';
 import type { Config } from '../config.ts';
 import type { Repo, SessionPatch } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -35,6 +35,7 @@ import { validateIcon, ICON_TYPES, type IconExt } from '../hub/icon.ts';
 import { pickFolder } from '../fs/pickFolder.ts';
 import { PresenceService } from '../presence/service.ts';
 import { SpawnService, type SpawnBatchRequest } from '../sessions/spawn.ts';
+import { readEnv } from '../watch/sessionEnv.ts';
 
 /** GET /api/projects/suggested item. `hidden` marks a registered-but-hidden project (re-add un-hides). */
 interface SuggestedProjectDTO { root: string; name: string; aidlc: 'v0.8' | 'v1' | 'none'; exists: boolean; hidden?: boolean }
@@ -57,6 +58,8 @@ export interface ServerDeps {
   presence?: PresenceService;
   /** Ignition Companion state; routes are registered only when given. */
   companion?: CompanionStore;
+  /** HUD env of a cwd (git + config counts); defaults to readEnv. Injected in tests. */
+  readEnv?: (cwd: string) => Promise<SessionEnvDTO>;
 }
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -193,7 +196,14 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
 
   app.get('/api/sessions/:id/events', async (req: FastifyRequest<{ Params: { id: string } }>) => {
     if (!d.repo.getSession(req.params.id)) throw new AppError(404, 'Session not found');
-    return d.repo.eventsForSession(req.params.id, { excludeTypes: ['line.updated', 'line.removed', 'pins.updated', 'line.reported'] });
+    return d.repo.eventsForSession(req.params.id, { excludeTypes: ['line.updated', 'line.removed', 'pins.updated', 'line.reported', 'session.env'] });
+  });
+
+  // HUD: git state + Claude config counts of the session's cwd, computed fresh (live updates come as `session.env`).
+  app.get('/api/sessions/:id/env', async (req: FastifyRequest<{ Params: { id: string } }>): Promise<SessionEnvDTO> => {
+    const s = d.repo.getSession(req.params.id);
+    if (!s) throw new AppError(404, 'Session not found');
+    return (d.readEnv ?? readEnv)(s.cwd);
   });
 
   app.get('/api/sessions/:id/line', async (req: FastifyRequest<{ Params: { id: string } }>) => {
@@ -474,7 +484,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     const b = obj(req.body);
     const projectId = str(b.projectId, 'projectId');
     const settings = parseSettingsPatch(b); // validate before any side effect (history read, spawn)
-    if (b.vendor !== undefined && b.vendor !== 'claude' && b.vendor !== 'codex') throw bad('vendor must be claude or codex');
+    if (b.vendor !== undefined && !isVendor(b.vendor)) throw bad('vendor must be claude, codex or opencode');
     const vendor: Vendor | undefined = b.vendor;
     let prompt = parseInput(b);
     let title = typeof b.title === 'string' ? b.title : undefined;
@@ -668,7 +678,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     const reqs = b.sessions.map((v: unknown, i: number): SpawnBatchRequest => {
       const r = obj(v);
       if (r.items !== undefined && (!Array.isArray(r.items) || !r.items.every((x: unknown) => typeof x === 'string'))) throw bad(`sessions[${i}].items must be an array of strings`);
-      if (r.vendor !== undefined && r.vendor !== 'claude' && r.vendor !== 'codex') throw bad(`sessions[${i}].vendor must be 'claude' or 'codex'`);
+      if (r.vendor !== undefined && !isVendor(r.vendor)) throw bad(`sessions[${i}].vendor must be 'claude', 'codex' or 'opencode'`);
       return { projectId: str(r.projectId, `sessions[${i}].projectId`), title: str(r.title, `sessions[${i}].title`), prompt: str(r.prompt, `sessions[${i}].prompt`), items: r.items, vendor: r.vendor };
     });
     const gone = new AbortController();

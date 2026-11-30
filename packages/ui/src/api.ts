@@ -1,4 +1,4 @@
-import type { AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionSettingsResult, StateSnapshot, UserInput, Vendor } from '@af/shared';
+import type { AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionEnvDTO, SessionSettingsResult, StateSnapshot, UserInput, Vendor } from '@af/shared';
 
 const TOKEN_KEY = 'af_token';
 let token: string | null = null;
@@ -80,6 +80,7 @@ export const Api = {
   },
   sessionEvents: (id: string) => call<AppEvent[]>('GET', `/api/sessions/${id}/events`),
   sessionLine: (id: string) => call<SessionLineDTO>('GET', `/api/sessions/${id}/line`),
+  sessionEnv: (id: string) => call<SessionEnvDTO>('GET', `/api/sessions/${id}/env`),
   confirmUnit: (id: string, unitId: string) => call<SessionLineDTO>('POST', `/api/sessions/${id}/line/confirm`, { unitId }),
   pinMessage: (id: string, seq: number) => call<PinnedMessageDTO[]>('POST', `/api/sessions/${id}/pins`, { seq }),
   unpinMessage: (id: string, seq: number) => call<PinnedMessageDTO[]>('DELETE', `/api/sessions/${id}/pins/${seq}`),

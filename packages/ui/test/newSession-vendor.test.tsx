@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
-import type { AccountDTO, ProjectDTO, SessionDTO } from '@af/shared';
+import type { AccountDTO, ProjectDTO, SessionDTO, Vendor } from '@af/shared';
 import { NewSession } from '../src/components/NewSession.tsx';
 import { COMPOSER_PLACEHOLDER } from '../src/components/Composer.tsx';
 import { Api } from '../src/api.ts';
@@ -17,7 +17,7 @@ vi.mock('../src/api.ts', async (importOriginal) => {
 const acc = (id: string, over: Partial<AccountDTO> = {}): AccountDTO => ({ id, vendor: 'claude', label: `${id}@x`, email: null, plan: null, isDefault: false,
   loggedIn: true, loginPending: false, sortOrder: 0, fiveHour: null, week: null, usageAt: null, limitedUntil: null, loginError: null, authExpired: false, ...over });
 const proj: ProjectDTO = { id: 'P', root: '/work/P', name: 'P', aidlc: 'none', visible: true, createdAt: '' };
-const seed = (accounts: Record<string, AccountDTO>, defaultVendor: 'claude' | 'codex' = 'claude') => store.set(() => ({
+const seed = (accounts: Record<string, AccountDTO>, defaultVendor: Vendor = 'claude') => store.set(() => ({
   ...initialState, projects: { P: proj }, accounts,
   settings: { activeAccountId: 'c', activeCodexAccountId: 'x', defaultVendor, autoSwitch: true },
 }));
@@ -94,5 +94,25 @@ describe('NewSession · vendor toggle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
     expect(vi.mocked(Api.createSession).mock.calls[0]![0]).toMatchObject({ vendor: 'claude', permissionMode: 'default' });
+  });
+
+  it('offers OpenCode when its account is usable, keeps mode/effort, and creates with vendor opencode', async () => {
+    seed({ c: acc('c'), o: acc('o', { vendor: 'opencode' }) }, 'opencode');
+    render(<NewSession onCreated={() => {}} />);
+    expect(screen.getByRole('radio', { name: 'OpenCode' })).toBeChecked();
+    expect(screen.getByTestId('new-mode-select')).toBeInTheDocument();
+    expect(placeholder()).toBe(COMPOSER_PLACEHOLDER.opencode);
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
+    expect(vi.mocked(Api.createSession).mock.calls[0]![0]).toMatchObject({ vendor: 'opencode', permissionMode: 'default' });
+  });
+
+  it('hides OpenCode when it has no usable account and falls back to Claude', () => {
+    seed({ c: acc('c'), o: acc('o', { vendor: 'opencode', authExpired: true }) }, 'opencode');
+    render(<NewSession onCreated={() => {}} />);
+    expect(screen.queryByRole('radio', { name: 'OpenCode' })).toBeNull();
+    expect(screen.queryByTestId('vendor-toggle')).toBeNull();
+    expect(placeholder()).toBe(COMPOSER_PLACEHOLDER.claude);
   });
 });

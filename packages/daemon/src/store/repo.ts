@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import type { AppEvent, AppEventBody, HistoryEntry, Interaction, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, Slice, SessionLineDTO } from '@af/shared';
+import { isVendor, type AppEvent, type AppEventBody, type HistoryEntry, type Interaction, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type Slice, type SessionLineDTO } from '@af/shared';
 import { sessionIdOf } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
@@ -8,7 +8,7 @@ import type { ProjectMeta } from '../adapters/types.ts';
 import type { BacklogSection } from '../workflow/line-sources.ts';
 import type { KnownUnit } from '../workflow/work-units.ts';
 
-export type SessionPatch = Partial<Pick<SessionDTO, 'state' | 'claudeSessionId' | 'tokensIn' | 'tokensOut' | 'costUsd' | 'lastError' | 'title' | 'permissionMode' | 'effort' | 'favorite' | 'accountId' | 'needsReview' | 'inReview' | 'accountPinned' | 'ctxUsed' | 'ctxWindow' | 'groupId' | 'archivedAt' | 'parentId' | 'following' | 'familyColor'>>;
+export type SessionPatch = Partial<Pick<SessionDTO, 'state' | 'claudeSessionId' | 'tokensIn' | 'tokensOut' | 'costUsd' | 'lastError' | 'title' | 'permissionMode' | 'effort' | 'favorite' | 'accountId' | 'needsReview' | 'inReview' | 'accountPinned' | 'ctxUsed' | 'ctxWindow' | 'ctxCached' | 'groupId' | 'archivedAt' | 'parentId' | 'following' | 'familyColor'>>;
 export interface ZoneAlias { rawKey: string; zoneKey: string; label: string | null }
 type Row = Record<string, any>;
 
@@ -25,10 +25,10 @@ const toSession = (r: Row): SessionDTO => ({
   favorite: !!r.favorite,
   needsReview: !!r.needs_review,
   inReview: !!r.in_review,
-  vendor: r.vendor === 'codex' ? 'codex' : 'claude',
+  vendor: isVendor(r.vendor) ? r.vendor : 'claude',
   accountId: r.account_id ?? null,
   accountPinned: !!r.account_pinned,
-  ctxUsed: r.ctx_used ?? null, ctxWindow: r.ctx_window ?? null,
+  ctxUsed: r.ctx_used ?? null, ctxWindow: r.ctx_window ?? null, ctxCached: r.ctx_cached ?? null,
   groupId: r.group_id ?? null, archivedAt: r.archived_at ?? null,
   parentId: r.parent_id ?? null, following: !!r.following, familyColor: r.family_color ?? null,
   createdAt: r.created_at, updatedAt: r.updated_at,
@@ -50,7 +50,7 @@ const SESSION_COLS: Record<keyof SessionPatch, string> = {
   state: 'state', claudeSessionId: 'claude_session_id', tokensIn: 'tokens_in', tokensOut: 'tokens_out',
   costUsd: 'cost_usd', lastError: 'last_error', title: 'title', permissionMode: 'permission_mode', effort: 'effort',
   favorite: 'favorite', accountId: 'account_id', needsReview: 'needs_review', inReview: 'in_review',
-  accountPinned: 'account_pinned', ctxUsed: 'ctx_used', ctxWindow: 'ctx_window',
+  accountPinned: 'account_pinned', ctxUsed: 'ctx_used', ctxWindow: 'ctx_window', ctxCached: 'ctx_cached',
   groupId: 'group_id', archivedAt: 'archived_at',
   parentId: 'parent_id', following: 'following', familyColor: 'family_color',
 };
@@ -222,6 +222,10 @@ export class Repo {
   /** Drops a session's superseded pins.updated rows (each carries the full pin list). */
   prunePinEvents(sessionId: string, keepSeq: number): void {
     this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'pins.updated' AND seq < ?").run(sessionId, keepSeq);
+  }
+  /** Drops a session's superseded session.env rows (only the latest env matters). */
+  pruneEnvEvents(sessionId: string, keepSeq: number): void {
+    this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'session.env' AND seq < ?").run(sessionId, keepSeq);
   }
   lastSeq(): number {
     const r = this.db.prepare('SELECT MAX(seq) AS m FROM events').get() as Row;

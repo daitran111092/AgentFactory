@@ -43,6 +43,9 @@ describe('SessionManager', () => {
     runner.last.emit({ t: 'session.context', sessionId: s.id, window: 1000000 });
     await tick();
     expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 250, ctxWindow: 1000000, state: 'idle', needsReview: false });
+    runner.last.emit({ t: 'session.context', sessionId: s.id, used: 300, cached: 280 });
+    await tick();
+    expect(repo.getSession(s.id)).toMatchObject({ ctxUsed: 300, ctxCached: 280 });
     expect(events.map((e) => e.t)).not.toContain('session.context');
     expect(repo.eventsOfTypes(s.id, ['session.context'])).toEqual([]);
   });

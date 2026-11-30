@@ -51,6 +51,7 @@ export class UsagePoller {
     const activeId = this.d.accounts.settings().activeAccountId;
     const due = this.d.accounts.list().filter((a) => {
       if (!a.loggedIn || a.authExpired) return false;
+      if (a.vendor === 'opencode') return false; // no account-wide quota windows to probe
       if (a.limitedUntil && Date.parse(a.limitedUntil) > t) return false;
       const stale = a.id === activeId ? (this.d.staleMs ?? 600_000) : (this.d.idleStaleMs ?? 1_800_000);
       if (a.usageAt && t - Date.parse(a.usageAt) < stale) return false;

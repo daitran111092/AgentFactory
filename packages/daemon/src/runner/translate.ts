@@ -7,7 +7,7 @@ export interface CliLine {
   message?: { content?: string | Block[]; usage?: Record<string, unknown>; model?: string };
   /** assistant: the CLI's own error line carries e.g. 'authentication_failed'. */
   error?: string;
-  usage?: Record<string, unknown>; modelUsage?: Record<string, { contextWindow?: number } | undefined>; total_cost_usd?: number; duration_ms?: number; is_error?: boolean;
+  usage?: Record<string, unknown>; modelUsage?: Record<string, { contextWindow?: number } | undefined>; total_cost_usd?: number; duration_ms?: number; duration_api_ms?: number; is_error?: boolean;
   /** system/init: [{ name, status, source }] */
   mcp_servers?: unknown;
   /** system/status */
@@ -169,7 +169,8 @@ export class StreamTranslator {
     } else if (line.type === 'assistant') {
       const u = line.message?.usage;
       if (!line.parent_tool_use_id && u && [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].some((v) => typeof v === 'number')) {
-        out.push({ t: 'session.context', sessionId: sid, used: num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens) });
+        const cached = num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens);
+        out.push({ t: 'session.context', sessionId: sid, used: num(u.input_tokens) + cached, cached });
       }
       if (isAuthFailureLine(line)) out.push({ t: 'session.authFailed', sessionId: sid });
       for (const b of blocks(line)) {
@@ -235,7 +236,8 @@ export class StreamTranslator {
       out.push({ t: 'turn.finished', sessionId: sid,
         usage: { input: num(u.input_tokens), output: num(u.output_tokens), cacheRead: num(u.cache_read_input_tokens), cacheWrite: num(u.cache_creation_input_tokens) },
         costUsd: typeof line.total_cost_usd === 'number' ? line.total_cost_usd : null,
-        durationMs: num(line.duration_ms), isError: line.is_error === true });
+        durationMs: num(line.duration_ms), isError: line.is_error === true,
+        ...(num(line.duration_api_ms) > 0 ? { apiDurationMs: num(line.duration_api_ms) } : {}) });
     }
     return out;
   }

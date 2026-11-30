@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { loadSession } from '../state/connection.ts';
 import { groupItems, type ChatNode } from '../state/reduce.ts';
 import { groupIntoTurns, type Turn } from '../state/turns.ts';
-import { useStore } from '../state/store.ts';
+import { store, useStore } from '../state/store.ts';
 import { cycleMode } from '../state/settings.ts';
 import { fillComposer } from '../state/draft.ts';
 import { ChildrenStrip } from './ChildrenStrip.tsx';
@@ -41,6 +41,17 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
     return gid ? s.groups[s.sessions[sessionId]!.projectId]?.find((g) => g.id === gid)?.name : undefined;
   });
   const items = useStore((s) => s.items[sessionId]);
+  const hudEnv = useStore((s) => s.env[sessionId]);
+  /** Subagents the agent projection says are still running (background ones outlive their turn). */
+  const runningAgents = useStore((s) => Object.values(s.agents)
+    .filter((a) => a.sessionId === sessionId && a.ref !== 'main' && a.status === 'running').map((a) => a.ref).sort().join('|'));
+  // The daemon only pushes session.env when it changes (or while the process is live): fetch it once on open.
+  useEffect(() => {
+    let gone = false;
+    // A session.env that arrived meanwhile is newer: keep it.
+    Api.sessionEnv(sessionId).then((env) => { if (!gone) store.set((s) => (s.env[sessionId] ? s : { ...s, env: { ...s.env, [sessionId]: env } })); }).catch(() => {});
+    return () => { gone = true; };
+  }, [sessionId]);
   const hudAccount = useStore((s) => s.accounts[s.sessions[sessionId]?.accountId ?? s.settings?.activeAccountId ?? ''] ?? null);
   const interactions = useStore((s) => s.interactions);
   // This session's open questions render in the chat itself, so answering doesn't need the inbox drawer.
@@ -149,13 +160,14 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
 
   if (!session) return <div className="empty-state">{t('chat.notFound')}</div>;
   const codex = session.vendor === 'codex';
+  const claudeOnly = session.vendor === 'claude';
   const hasProcess = live || session.state === 'idle';
 
   const chat = (
     <section className={`chat${compact ? ' compact' : ''}`}>
       {!compact && <header className="chat-head" data-testid="chat-head" data-state={session.state}>
         <div>
-          <h1 data-testid="chat-title">{session.vendor === 'codex' && <VendorMark vendor="codex" compact />}{session.title}</h1>
+          <h1 data-testid="chat-title">{session.vendor !== 'claude' && <VendorMark vendor={session.vendor} compact />}{session.title}</h1>
           <div className="chat-sub">
             <small data-testid="chat-project">{projects[session.projectId]?.name}{groupName && <> / <span className="chat-group">{groupName}</span></>}</small>
           </div>
@@ -202,9 +214,10 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
         <RunningIndicator visible={live} />
         <div ref={endRef} />
       </div>
-      <HudBar session={session} account={hudAccount} />
+      <HudBar session={session} account={hudAccount} items={items} projectName={projects[session.projectId]?.name}
+        projectBranch={projects[session.projectId]?.branch} env={hudEnv} runningAgents={runningAgents} />
       <ChildrenStrip sessionId={sessionId} onOpen={onOpenSession} />
-      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={!codex} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
+      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={claudeOnly} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
         // Re-arm the pending-bottom latch so the next nodes update (the user
         // message that echoes back + Claude's first tokens) forces a scroll
         // to the tail — the user sees the running-indicator animation without

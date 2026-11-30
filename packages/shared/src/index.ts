@@ -58,8 +58,11 @@ export interface ProjectDTO {
 export interface UsageWindow { used: number; resetsAt: string }            // used = utilization 0..1, resetsAt ISO
 export type LimitWindow = 'five_hour' | 'seven_day';
 export interface RateLimitInfo { status: string; window: LimitWindow | null; resetsAt: string | null; fiveHour: UsageWindow | null; week: UsageWindow | null }
-/** Which CLI an account belongs to. Only Claude accounts run sessions (for now); Codex accounts are listed with their quota. */
-export type Vendor = 'claude' | 'codex';
+/** Which coding agent CLI runs a session / owns an account. */
+export const VENDORS = ['claude', 'codex', 'opencode'] as const;
+export type Vendor = (typeof VENDORS)[number];
+export const isVendor = (v: unknown): v is Vendor => typeof v === 'string' && (VENDORS as readonly string[]).includes(v);
+export const VENDOR_LABELS: Record<Vendor, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 export interface AccountDTO {
   id: string; vendor: Vendor; label: string; email: string | null; plan: string | null; isDefault: boolean;
   loggedIn: boolean; loginPending: boolean; sortOrder: number;
@@ -100,6 +103,8 @@ export interface SessionDTO {
   accountPinned: boolean;
   /** Context-window usage (tokens) of the main agent's last call, and the model's window; null until known. */
   ctxUsed: number | null; ctxWindow: number | null;
+  /** The cache part (read + creation) of ctxUsed; null / absent until known. */
+  ctxCached?: number | null;
   /** User group inside the project (null = project root). Kept while archived so Unarchive returns it there. */
   groupId: string | null;
   /** Set when the session went to Archived (auto after a business day idle, or by hand); null = not archived. */
@@ -134,7 +139,7 @@ export type InteractionPayload =
 
 /** One proposed child of a `spawn_batch` card (spec session-split); `permissionMode` = the default the card shows. */
 export interface SpawnBatchRow {
-  projectId: string; projectName: string; title: string; prompt: string; items: string[]; vendor: 'claude' | 'codex'; permissionMode: string;
+  projectId: string; projectName: string; title: string; prompt: string; items: string[]; vendor: Vendor; permissionMode: string;
 }
 /** Per-row edit in a `spawn_batch` answer; rows the answer omits stay included and unedited. */
 export interface SpawnBatchAnswerRow { index: number; include: boolean; prompt?: string; permissionMode?: string }
@@ -154,6 +159,12 @@ export interface Interaction {
 }
 
 export interface Usage { input: number; output: number; cacheRead: number; cacheWrite: number }
+
+/** HUD: git state of a session's cwd (null when not a git checkout). `branch` = short sha when detached. */
+export interface SessionGitDTO { branch: string; dirty: boolean; ahead: number; behind: number }
+/** HUD: how many Claude config items apply in the session's cwd (counted like the claude-hud statusline). */
+export interface SessionConfigCountsDTO { claudeMd: number; rules: number; mcps: number; hooks: number }
+export interface SessionEnvDTO { git: SessionGitDTO | null; config: SessionConfigCountsDTO }
 
 /** A step the main agent reports through the factory MCP tools (spec reported-line §2). */
 export type ReportTool = 'step' | 'tasks' | 'task';
@@ -178,7 +189,9 @@ export type AppEventBody =
   | { t: 'tool.result'; sessionId: string; agentRef: AgentRef; toolUseId: string; ok: boolean; summary: string }
   | { t: 'agent.spawned'; sessionId: string; agentRef: AgentRef; parentRef: AgentRef; kind: string; description: string }
   | { t: 'agent.finished'; sessionId: string; agentRef: AgentRef }
-  | { t: 'turn.finished'; sessionId: string; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean }
+  | { t: 'turn.finished'; sessionId: string; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean;
+      /** Time spent waiting on the model API (excludes tool runs); for output tok/s. */
+      apiDurationMs?: number }
   | { t: 'files.touched'; sessionId: string; agentRef: AgentRef; paths: string[] }
   | { t: 'interaction.raised'; interaction: Interaction }
   | { t: 'interaction.resolved'; interaction: Interaction }
@@ -192,7 +205,9 @@ export type AppEventBody =
   | { t: 'account.removed'; accountId: string }
   | { t: 'settings.updated'; settings: AppSettingsDTO }
   /** Runner-only (never persisted): the manager turns it into ctxUsed/ctxWindow updates. */
-  | { t: 'session.context'; sessionId: string; used?: number; window?: number }
+  | { t: 'session.context'; sessionId: string; used?: number; window?: number; cached?: number }
+  /** Git state + config counts of the session's cwd (HUD); only the latest row per session is kept in the log. */
+  | { t: 'session.env'; sessionId: string; env: SessionEnvDTO }
   /** Runner-only (never persisted): the main agent answered with a login-expired message; the manager flags the account. */
   | { t: 'session.authFailed'; sessionId: string }
   /** One chat notice when an account's login is found expired (UI: "Đăng nhập lại"). */

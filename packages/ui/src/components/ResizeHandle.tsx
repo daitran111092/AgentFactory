@@ -1,8 +1,13 @@
+import { t } from '@af/shared';
 import { useEffect, useRef } from 'react';
 
+import { SIDEBAR_W } from '../layoutWidths.ts';
+
 const LS_KEY = 'af.sidebarWidth';
-const MIN_W = 200;
-const MAX_W = 500;
+const { def: DEF_W, min: MIN_W, max: MAX_W } = SIDEBAR_W;
+/** Arrow-key step in px; Shift makes it bigger. */
+const STEP = 10;
+const BIG_STEP = 40;
 
 interface ResizeHandleProps {
   onResize: (width: number) => void;
@@ -11,51 +16,106 @@ interface ResizeHandleProps {
   /** 'left' = the handle sits on the left edge: dragging left grows the element (a right-hand column). */
   edge?: 'left' | 'right';
   min?: number;
+  /** Largest width that is saved (End jumps here). */
   max?: number;
+  /** How wide it may get right now (the window may be too narrow for `max`): caps drag and arrow keys.
+   *  The saved width is not shrunk to it on reset / End, so it comes back on a wider window. */
+  limit?: number;
+  /** Width restored by double-click. */
+  def?: number;
   storageKey?: string;
+  /** Current width, exposed to assistive tech as aria-valuenow. */
+  value?: number;
+  label?: string;
 }
 
+function save(key: string, w: number) {
+  try { localStorage.setItem(key, String(w)); } catch { /* ignore */ }
+}
+
+/** Drag (mouse, pen or touch), arrow keys (Shift = bigger steps), Home/End, or double-click to reset. */
 export function ResizeHandle({
   onResize, target = () => document.querySelector('.sidebar') as HTMLElement | null,
-  edge = 'right', min = MIN_W, max = MAX_W, storageKey = LS_KEY,
+  edge = 'right', min = MIN_W, max = MAX_W, limit, def = DEF_W, storageKey = LS_KEY, value, label,
 }: ResizeHandleProps) {
-  const dragging = useRef(false);
-  const startX = useRef(0);
-  const startW = useRef(0);
+  /** Ends an in-progress drag; also run on unmount so no document listener outlives the handle. */
+  const stopDrag = useRef<(() => void) | null>(null);
+  const clamp = (w: number, hi = max) => Math.min(hi, Math.max(min, Math.round(w)));
+  /** Bounds for drag / arrows: what fits on screen now. */
+  const clampNow = (w: number) => clamp(w, Math.max(min, Math.min(max, limit ?? max)));
+  const commit = (w: number) => { onResize(w); save(storageKey, w); };
+  const currentWidth = () => target()?.getBoundingClientRect().width ?? def;
 
-  const onMouseDown = (e: React.MouseEvent) => {
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    dragging.current = true;
-    startX.current = e.clientX;
-    const el = target();
-    startW.current = el ? el.getBoundingClientRect().width : 260;
-    const widthAt = (x: number) => {
-      const delta = (x - startX.current) * (edge === 'left' ? -1 : 1);
-      return Math.min(max, Math.max(min, startW.current + delta));
-    };
+    stopDrag.current?.();
+    const handle = e.currentTarget;
+    const startX = e.clientX;
+    const startW = currentWidth();
+    const widthAt = (x: number) => clampNow(startW + (x - startX) * (edge === 'left' ? -1 : 1));
+    /** Last dragged width; null until the pointer moves, so a plain click never rewrites the saved width
+     *  (the on-screen width may be one the window squeezed). */
+    let last: number | null = null;
+    // Capture keeps the drag alive over the Monaco editor / xterm canvases, which would otherwise eat the moves.
+    try { handle.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+    document.body.classList.add('col-resizing');
 
-    const onMouseMove = (ev: MouseEvent) => {
-      if (!dragging.current) return;
-      onResize(widthAt(ev.clientX));
+    const onMove = (ev: PointerEvent) => {
+      if (last === null && ev.clientX === startX) return;
+      last = widthAt(ev.clientX);
+      onResize(last);
     };
-
-    const onMouseUp = (ev: MouseEvent) => {
-      if (!dragging.current) return;
-      dragging.current = false;
-      const newW = widthAt(ev.clientX);
-      onResize(newW);
-      try { localStorage.setItem(storageKey, String(newW)); } catch { /* ignore */ }
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
+    const end = (ev: PointerEvent) => {
+      stop();
+      if (ev.type === 'pointerup' && (last !== null || ev.clientX !== startX)) commit(widthAt(ev.clientX));
+      else if (last !== null) commit(last); // pointercancel: keep (and save) what is on screen
     };
-
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
+    const stop = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      document.body.classList.remove('col-resizing');
+      stopDrag.current = null;
+    };
+    stopDrag.current = stop;
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
   };
 
-  useEffect(() => () => { dragging.current = false; }, []);
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? BIG_STEP : STEP;
+    const grow = edge === 'left' ? 'ArrowLeft' : 'ArrowRight';
+    const shrink = edge === 'left' ? 'ArrowRight' : 'ArrowLeft';
+    let w: number;
+    if (e.key === grow) w = clampNow(currentWidth() + step);
+    else if (e.key === shrink) w = clampNow(currentWidth() - step);
+    else if (e.key === 'Home') w = min;
+    else if (e.key === 'End') w = max;
+    else return;
+    e.preventDefault();
+    commit(w);
+  };
 
-  return <div className={`resize-handle${edge === 'left' ? ' left' : ''}`} onMouseDown={onMouseDown} aria-hidden="true" />;
+  useEffect(() => () => stopDrag.current?.(), []);
+
+  return (
+    <div
+      className={`resize-handle${edge === 'left' ? ' left' : ''}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label ?? t('layout.resizeSidebar')}
+      title={label ?? t('layout.resizeSidebar')}
+      aria-valuemin={min}
+      aria-valuemax={Math.max(min, Math.min(max, limit ?? max))}
+      aria-valuenow={value === undefined ? undefined : Math.round(value)}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+      onDoubleClick={() => commit(clamp(def))}
+    />
+  );
 }
 
 /** A saved width from localStorage, or `def` when missing/out of range. */
@@ -71,5 +131,5 @@ export function loadWidth(key: string, def: number, min: number, max: number): n
 }
 
 export function loadSidebarWidth(): number {
-  return loadWidth(LS_KEY, 260, MIN_W, MAX_W);
+  return loadWidth(LS_KEY, DEF_W, MIN_W, MAX_W);
 }

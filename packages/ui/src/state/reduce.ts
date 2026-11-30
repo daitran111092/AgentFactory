@@ -1,12 +1,14 @@
-import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
+import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionEnvDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
 import { loadAllCleared } from '../line/line-clear.ts';
 
 export type ChatItem =
   | { kind: 'user'; seq: number; text: string; imageCount: number }
   | { kind: 'assistant'; seq: number; agentRef: AgentRef; text: string }
   | { kind: 'tool'; seq: number; agentRef: AgentRef; toolUseId: string; name: string; input: Record<string, unknown>; result: { ok: boolean; summary: string } | null }
-  | { kind: 'agent'; seq: number; agentRef: AgentRef; parentRef: AgentRef; description: string; agentKind: string; finished: boolean }
-  | { kind: 'turn'; seq: number; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean }
+  /** `at` = when it was first spawned (absent for items rebuilt from bare bodies). */
+  | { kind: 'agent'; seq: number; agentRef: AgentRef; parentRef: AgentRef; description: string; agentKind: string; finished: boolean; at?: string }
+  /** `at` = when the turn ended (prompt-cache countdown); `apiDurationMs` for output tok/s. */
+  | { kind: 'turn'; seq: number; usage: Usage; costUsd: number | null; durationMs: number; isError: boolean; at?: string; apiDurationMs?: number }
   | { kind: 'notice'; seq: number; text: string }
   /** A full-width rule in the transcript, e.g. after `/clear` (the messages above it stay). */
   | { kind: 'divider'; seq: number; text: string };
@@ -38,6 +40,8 @@ export interface UiState {
   lines: Record<string, SessionLineDTO>;
   /** Live MCP servers per session (only sessions whose process reported any). */
   mcp: Record<string, McpServerStatus[]>;
+  /** HUD: git state + config counts of each session's cwd (live, from `session.env`). */
+  env: Record<string, SessionEnvDTO>;
   /** Live `mcp-remote` login attempts by server url. */
   mcpLogins: Record<string, { state: McpLoginState; error?: string }>;
   /** Pinned messages per session, newest first (only sessions that have any). */
@@ -61,7 +65,7 @@ export interface UiState {
 
 export const initialState: UiState = {
   projects: {}, sessions: {}, interactions: {}, slices: { byId: {}, byProject: {} },
-  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, mcpLogins: {}, pins: {}, notices: [],
+  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, env: {}, mcpLogins: {}, pins: {}, notices: [],
   agents: {}, units: {}, zones: {}, groups: {}, hydrated: false,
   lineCleared: loadAllCleared(),
   accounts: {}, settings: null,
@@ -145,7 +149,8 @@ export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
   };
 }
 
-function applyItem(items: ChatItem[], b: AppEventBody, seq: number): ChatItem[] {
+function applyItem(items: ChatItem[], b: AppEventBody | AppEvent, seq: number): ChatItem[] {
+  const at = 'at' in b && typeof b.at === 'string' ? { at: b.at } : {};
   switch (b.t) {
     case 'message.user': return [...items, { kind: 'user', seq, text: b.text, imageCount: b.imageCount }];
     case 'message.assistant': return [...items, { kind: 'assistant', seq, agentRef: b.agentRef, text: b.text }];
@@ -154,14 +159,15 @@ function applyItem(items: ChatItem[], b: AppEventBody, seq: number): ChatItem[] 
     case 'agent.spawned':
       // A known ref spawned again is that subagent resumed: the same block, running again — never a second head.
       if (items.some((i) => i.kind === 'agent' && i.agentRef === b.agentRef)) return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: false } : i));
-      return [...items, { kind: 'agent', seq, agentRef: b.agentRef, parentRef: b.parentRef, description: b.description, agentKind: b.kind, finished: false }];
+      return [...items, { kind: 'agent', seq, agentRef: b.agentRef, parentRef: b.parentRef, description: b.description, agentKind: b.kind, finished: false, ...at }];
     case 'agent.finished': return items.map((i) => (i.kind === 'agent' && i.agentRef === b.agentRef ? { ...i, finished: true } : i));
     case 'session.compacted': return [...items, { kind: 'divider', seq, text: COMPACTED_DIVIDER() }];
     case 'session.cleared': return [...items, { kind: 'divider', seq, text: CLEARED_DIVIDER() }];
     // The empty result the CLI sends for `/clear` itself: no "Xong lượt" footer under the divider.
     case 'turn.finished':
       if (items.at(-1)?.kind === 'divider' && !b.isError && b.usage.input + b.usage.output === 0) return items;
-      return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError }];
+      return [...items, { kind: 'turn', seq, usage: b.usage, costUsd: b.costUsd, durationMs: b.durationMs, isError: b.isError, ...at,
+        ...(b.apiDurationMs ? { apiDurationMs: b.apiDurationMs } : {}) }];
     case 'account.switched': return [...items, { kind: 'notice', seq, text: switchNoticeText(b) }];
     case 'account.expired': return [...items, { kind: 'notice', seq, text: t('notice.accountExpired', { label: b.label }) }];
     case 'account.fallback': return [...items, { kind: 'notice', seq, text: fallbackNoticeText(b) }];
@@ -210,6 +216,7 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.pending = restPending;
       if (s.lines[e.sessionId]) { const { [e.sessionId]: _l, ...restLines } = s.lines; next.lines = restLines; }
       if (s.mcp[e.sessionId]) { const { [e.sessionId]: _m, ...restMcp } = s.mcp; next.mcp = restMcp; }
+      if (s.env[e.sessionId]) { const { [e.sessionId]: _v, ...restEnv } = s.env; next.env = restEnv; }
       if (s.pins[e.sessionId]) { const { [e.sessionId]: _p, ...restPins } = s.pins; next.pins = restPins; }
       const remainingInteractions = Object.entries(s.interactions).filter(([, i]) => i.sessionId !== e.sessionId);
       if (remainingInteractions.length !== Object.keys(s.interactions).length) {
@@ -275,6 +282,9 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.mcp = e.servers.length ? { ...rest, [e.sessionId]: e.servers } : rest;
       break;
     }
+    case 'session.env':
+      next.env = { ...s.env, [e.sessionId]: e.env };
+      break;
     case 'mcp.login':
       next.mcpLogins = { ...s.mcpLogins, [e.url]: e.error ? { state: e.state, error: e.error } : { state: e.state } };
       break;

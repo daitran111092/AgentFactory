@@ -21,6 +21,7 @@ const slashCommandList = (): SlashCommand[] => [
 export const COMPOSER_PLACEHOLDER: Record<Vendor, string> = {
   get claude() { return t('composer.placeholderClaude'); },
   get codex() { return t('composer.placeholderCodex'); },
+  get opencode() { return t('composer.placeholderOpencode'); },
 };
 
 interface Props {
@@ -34,7 +35,7 @@ interface Props {
   sessionId?: string;
   /** Shown left of the send button (chat: permission mode + effort). */
   controls?: ReactNode;
-  /** `/clear` and `/compact` (Claude only: a Codex session answers 400 for them). Default true. */
+  /** `/clear` and `/compact` (Claude only: Codex/OpenCode sessions answer 400 for them). Default true. */
   slashCommands?: boolean;
   /** Draft without a session (empty pane): seeds the text and reports every change. */
   initialText?: string;

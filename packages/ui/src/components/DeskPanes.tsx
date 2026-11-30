@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { t } from '@af/shared';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { Desk, Dir, Pane } from '../state/desks.ts';
 
 export const MIN_PANE_W = 280;
@@ -99,35 +100,81 @@ function lineBox(l: Line): CSSProperties {
   return { top: `calc(${at(l.r, MIN_PANE_H)} - ${HALF}px)`, height: `${DIVIDER}px`, left: h.pos, width: h.size };
 }
 
+/** Arrow-key step as a share of the axis; Shift makes it bigger. */
+const KEY_STEP = 0.02;
+const BIG_KEY_STEP = 0.1;
+
+/** Drag (mouse, pen or touch), arrow keys along its axis (Shift = bigger steps), Home/End, double-click = even split. */
 function Divider({ line, onRatio }: { line: Line; onRatio: Props['onRatio'] }) {
-  const { id, dir } = line;
-  const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const parent = e.currentTarget.parentElement; // the panes area: every divider's ratio is over its full axis
-    if (!parent) return;
-    const move = (ev: MouseEvent) => {
-      const rect = parent.getBoundingClientRect();
-      const row = dir === 'row';
-      const total = row ? rect.width : rect.height;
-      if (!(total > 0)) return;
-      const pos = (row ? ev.clientX - rect.left : ev.clientY - rect.top) / total;
-      onRatio(id, clampRatio(pos, total, row ? MIN_PANE_W : MIN_PANE_H));
-    };
-    const up = () => {
-      document.removeEventListener('mousemove', move);
-      document.removeEventListener('mouseup', up);
-    };
-    document.addEventListener('mousemove', move);
-    document.addEventListener('mouseup', up);
+  const { id, dir, r } = line;
+  const row = dir === 'row';
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
+  /** The panes area: every divider's ratio is over its full axis. */
+  const axis = (el: HTMLElement) => {
+    const rect = el.parentElement?.getBoundingClientRect();
+    return rect ? { start: row ? rect.left : rect.top, total: row ? rect.width : rect.height } : null;
   };
+  const set = (el: HTMLElement, value: number) => {
+    const a = axis(el);
+    if (a) onRatio(id, clampRatio(value, a.total, row ? MIN_PANE_W : MIN_PANE_H));
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    stopDrag.current?.();
+    const el = e.currentTarget;
+    try { el.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+    const cls = row ? 'col-resizing' : 'row-resizing';
+    document.body.classList.add(cls);
+    const move = (ev: PointerEvent) => {
+      const a = axis(el);
+      if (!a || !(a.total > 0)) return;
+      set(el, ((row ? ev.clientX : ev.clientY) - a.start) / a.total);
+    };
+    const stop = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', stop);
+      document.removeEventListener('pointercancel', stop);
+      document.body.classList.remove(cls);
+      stopDrag.current = null;
+    };
+    stopDrag.current = stop;
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', stop);
+    document.addEventListener('pointercancel', stop);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? BIG_KEY_STEP : KEY_STEP;
+    const [back, fwd] = row ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    let v: number;
+    if (e.key === fwd) v = r + step;
+    else if (e.key === back) v = r - step;
+    else if (e.key === 'Home') v = 0;
+    else if (e.key === 'End') v = 1;
+    else return;
+    e.preventDefault();
+    set(e.currentTarget, v);
+  };
+
   return (
     <div
       role="separator"
-      aria-orientation={dir === 'row' ? 'vertical' : 'horizontal'}
+      tabIndex={0}
+      aria-orientation={row ? 'vertical' : 'horizontal'}
+      aria-label={t('layout.resizePanes')}
+      title={t('layout.resizePanes')}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(r * 100)}
       data-testid={`desk-divider-${id}`}
       className={`desk-divider desk-divider--${dir}`}
       style={lineBox(line)}
-      onMouseDown={onMouseDown}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+      onDoubleClick={(e) => set(e.currentTarget, 0.5)}
     />
   );
 }

@@ -16,8 +16,13 @@ import { Notices } from './components/Notices.tsx';
 import { TerminalPanel } from './components/TerminalPanel.tsx';
 import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
-import { ResizeHandle, loadSidebarWidth } from './components/ResizeHandle.tsx';
+import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
+import { RIGHT_W, fitColumns, useViewportWidth } from './layoutWidths.ts';
+
+const PINNED_KEY = 'af.sidebarPinned';
+const loadSidebarPinned = (): boolean => { try { return localStorage.getItem(PINNED_KEY) === '1'; } catch { return false; } };
 import { FilesPane } from './files/FilesPane.tsx';
+import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
 import { ThemePicker } from './themes/ThemePicker.tsx';
 import { requestQuickOpen } from './files/quickOpen.ts';
@@ -57,9 +62,8 @@ export function App() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [sidebarW, setSidebarW] = useState(loadSidebarWidth);
-  // Session panel: a 36px rail by default (spec #2) — like the Worktree column, not remembered across reloads.
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const sideCol = sidebarOpen ? `${sidebarW}px` : '36px';
+  // Session panel: a 36px rail by default (spec #2); pinning it open (» / «) is remembered across reloads.
+  const [sidebarOpen, setSidebarOpen] = useState(loadSidebarPinned);
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
   // hand focus to the one that replaced it, or the next Tab falls through to the mode toggle.
   const sideToggleRef = useRef<HTMLButtonElement>(null);
@@ -103,6 +107,7 @@ export function App() {
   }, [peek]);
   const toggleSidebar = (open: boolean) => {
     sideToggled.current = true; pointerIn.current = false; clearPeekTimer(); setPeek('off'); setSidebarOpen(open);
+    try { localStorage.setItem(PINNED_KEY, open ? '1' : '0'); } catch { /* ignore */ }
   };
   useEffect(() => {
     if (!sideToggled.current) return;
@@ -146,14 +151,14 @@ export function App() {
   // Ctrl/Cmd+P: Quick Open (spec). Capture phase so Monaco / the tree can't swallow it, and it works from
   // any field; preventDefault keeps the browser's print dialog away. Chat switches to File mode first.
   // Ctrl+P inside the terminal is left to the shell (history-prev); Cmd+P there still opens the box. While another
-  // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex).
+  // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex). History switches too.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== 'p') return;
       if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
       e.preventDefault();
       if (addProjectOpen || accountsOpen || document.querySelector('[role="dialog"]:not(.fs-qo)')) return;
-      if (resolveMode(nav.get()) === 'chat') nav.set((n) => ({ ...n, mode: 'files' }));
+      if (resolveMode(nav.get()) !== 'files') nav.set((n) => ({ ...n, mode: 'files' }));
       requestQuickOpen();
     };
     window.addEventListener('keydown', onKey, { capture: true });
@@ -252,6 +257,9 @@ export function App() {
     }
   }, [deskSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const rightCol = mode === 'chat';
+  const [rightW, setRightW] = useState(() => loadWidth(RIGHT_W.key, RIGHT_W.def, RIGHT_W.min, RIGHT_W.max));
+  const fit = fitColumns(useViewportWidth(), sidebarOpen ? sidebarW : null, rightCol ? rightW : null);
+  const sideCol = sidebarOpen ? `${fit.side}px` : '36px';
 
   // Default cwd for the terminal: project root of the current session/view when we have one,
   // otherwise empty (the daemon falls back to its own cwd). Does not force-override once the
@@ -285,6 +293,7 @@ export function App() {
         <div className="mode-toggle" role="group" aria-label={t('app.mainMode')}>
           <button type="button" data-testid="mode-chat" aria-pressed={mode === 'chat'} className={mode === 'chat' ? 'on' : ''} onClick={() => setMode('chat')}>Chat</button>
           <button type="button" data-testid="mode-files" aria-pressed={mode === 'files'} className={mode === 'files' ? 'on' : ''} onClick={() => setMode('files')}>File</button>
+          <button type="button" data-testid="mode-history" aria-pressed={mode === 'history'} className={mode === 'history' ? 'on' : ''} onClick={() => setMode('history')}>{t('history.title')}</button>
         </div>
         <button
           type="button"
@@ -309,7 +318,7 @@ export function App() {
       </header>
       <Notices />
       {authFailed && <Reauth onToken={(t) => { setToken(t); store.set((s) => ({ ...s, authFailed: false })); setAttempt((n) => n + 1); }} />}
-      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) 280px` : `${sideCol} minmax(0, 1fr)` }}>
+      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) ${fit.right}px` : `${sideCol} minmax(0, 1fr)` }}>
         <div className={`sidebar-wrap${sidebarOpen ? '' : ' closed'}`}>
           {sidebarOpen ? (
             <>
@@ -322,7 +331,7 @@ export function App() {
                 onHide={() => toggleSidebar(false)}
                 toggleRef={sideToggleRef}
               />
-              <ResizeHandle onResize={setSidebarW} />
+              <ResizeHandle onResize={setSidebarW} value={fit.side} limit={fit.sideMax} label={t('layout.resizeSidebar')} />
             </>
           ) : (
             <div className="side-rail" onMouseEnter={enterPeekZone} onMouseLeave={leavePeekZone}>
@@ -350,11 +359,15 @@ export function App() {
               toggleRef={sideToggleRef}
               pinned={false}
             />
+            {/* Same width as the pinned panel: resizing here is kept when it gets pinned. */}
+            <ResizeHandle onResize={setSidebarW} target={() => peekEl.current} value={sidebarW} label={t('layout.resizeSidebar')} />
           </div>
         )}
         <main className="main">
           {mode === 'files' ? (
             <FilesPane sessionId={viewSession} variant="full" />
+          ) : mode === 'history' ? (
+            <HistoryPane onOpened={open} />
           ) : (
             <DeskPanes
               key={desk.id}
@@ -374,7 +387,9 @@ export function App() {
             />
           )}
         </main>
-        {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)} />}
+        {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)}
+          resizer={<ResizeHandle onResize={setRightW} target={() => document.querySelector('.right-col') as HTMLElement | null} edge="left"
+            min={RIGHT_W.min} max={RIGHT_W.max} limit={fit.rightMax} def={RIGHT_W.def} storageKey={RIGHT_W.key} value={fit.right} label={t('layout.resizeRight')} />} />}
       </div>
       <AddProjectDialog
         open={addProjectOpen}

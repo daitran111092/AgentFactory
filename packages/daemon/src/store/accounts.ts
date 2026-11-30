@@ -1,4 +1,4 @@
-import { t, type UsageWindow, type Vendor } from '@af/shared';
+import { isVendor, t, type UsageWindow, type Vendor } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
 
@@ -7,6 +7,9 @@ export const DEFAULT_ACCOUNT_LABEL = t('account.defaultLabel');
 /** The Codex CLI's own login (~/.codex); only present when a codex binary was found. */
 export const CODEX_DEFAULT_ID = 'codex-default';
 export const CODEX_DEFAULT_LABEL = t('account.codexDefaultLabel');
+/** The OpenCode CLI's own credentials (global); only present when an opencode binary was found. */
+export const OPENCODE_DEFAULT_ID = 'opencode-default';
+export const OPENCODE_DEFAULT_LABEL = t('account.opencodeDefaultLabel');
 
 export interface AccountRow {
   id: string; vendor: Vendor; label: string; configDir: string | null; email: string | null; plan: string | null;
@@ -19,7 +22,7 @@ type Row = Record<string, any>;
 const win = (used: unknown, at: unknown): UsageWindow | null =>
   typeof used === 'number' && typeof at === 'string' ? { used, resetsAt: at } : null;
 const toRow = (r: Row): AccountRow => ({
-  id: r.id, vendor: r.vendor === 'codex' ? 'codex' : 'claude', label: r.label, configDir: r.config_dir ?? null, email: r.email ?? null, plan: r.plan ?? null,
+  id: r.id, vendor: isVendor(r.vendor) ? r.vendor : 'claude', label: r.label, configDir: r.config_dir ?? null, email: r.email ?? null, plan: r.plan ?? null,
   loggedIn: !!r.logged_in, sortOrder: r.sort_order,
   fiveHour: win(r.five_hour_used, r.five_hour_resets_at), week: win(r.week_used, r.week_resets_at),
   usageAt: r.usage_at ?? null, limitedUntil: r.limited_until ?? null, authExpired: !!r.auth_expired, createdAt: r.created_at,
@@ -39,6 +42,11 @@ export class AccountsRepo {
     const found = this.get(CODEX_DEFAULT_ID);
     if (found) return found;
     return this.insert({ id: CODEX_DEFAULT_ID, label: CODEX_DEFAULT_LABEL, configDir: null, vendor: 'codex' });
+  }
+  ensureOpencodeDefault(): AccountRow {
+    const found = this.get(OPENCODE_DEFAULT_ID);
+    if (found) return found;
+    return this.insert({ id: OPENCODE_DEFAULT_ID, label: OPENCODE_DEFAULT_LABEL, configDir: null, vendor: 'opencode' });
   }
   list(): AccountRow[] {
     return (this.db.prepare('SELECT * FROM accounts ORDER BY sort_order, created_at').all() as Row[]).map(toRow);

@@ -13,6 +13,11 @@ describe('persistence', () => {
     expect(initialNav()).toEqual({ mode: 'files' });
   });
 
+  it('History is a saved mode too', () => {
+    saveNav({ mode: 'history' });
+    expect(loadNav()).toEqual({ mode: 'history' });
+  });
+
   it('an unknown saved mode (the removed Map) loads as no choice and resolves to Chat', () => {
     localStorage.setItem(NAV_KEY, JSON.stringify({ mode: 'map', focus: { projectId: 'P' } }));
     expect(loadNav()).toEqual({ mode: null });
@@ -44,6 +49,7 @@ describe('resolveMode', () => {
   it('follows the saved mode, and defaults to chat', () => {
     expect(resolveMode({ mode: 'files' })).toBe('files');
     expect(resolveMode({ mode: 'chat' })).toBe('chat');
+    expect(resolveMode({ mode: 'history' })).toBe('history');
     expect(resolveMode({ mode: null })).toBe('chat');
     expect(resolveMode({ mode: 'map' } as unknown as NavState)).toBe('chat');
   });

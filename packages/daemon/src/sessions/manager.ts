@@ -12,6 +12,7 @@ import { AppError } from '../util/errors.ts';
 import type { AccountPort } from '../accounts/service.ts';
 import type { AgentTracker } from '../agents/tracker.ts';
 import { isBusy } from './idle.ts';
+import type { SessionEnvHooks } from '../watch/sessionEnv.ts';
 
 export interface CreateRequest {
   projectId: string; prompt: UserInput; resumeId?: string | null; title?: string; sliceId?: string | null;
@@ -25,6 +26,8 @@ interface Deps {
   agents?: Pick<AgentTracker, 'list'>; now?: () => number;
   /** After Mark Done has parked the session as `done` (ChildNotifier tells a following parent). */
   onMarkedDone?: (sessionId: string) => void;
+  /** HUD env tracker (git + config counts): told when a process starts, a turn ends and the process exits. */
+  env?: SessionEnvHooks;
 }
 
 /** Why the session's latest turn ended, when it matters to ChildNotifier: an auth failure or another error turn
@@ -64,7 +67,9 @@ const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en
 
 /** clear / updateSettings on a Codex session: the CLI knobs have no Codex counterpart yet (spec §5). */
 const CODEX_UNSUPPORTED = t('codex.unsupported');
-const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : 'Claude');
+const OPENCODE_UNSUPPORTED = t('opencode.unsupported');
+const unsupportedFor = (v: Vendor): string => (v === 'opencode' ? OPENCODE_UNSUPPORTED : CODEX_UNSUPPORTED);
+const vendorName = (v: Vendor): string => (v === 'codex' ? 'Codex' : v === 'opencode' ? 'OpenCode' : 'Claude');
 
 /** setAccount refused: mid-turn or background work that stopProcess would kill (same copy as the UI chip). */
 const BUSY_ACCOUNT = t('session.busyAccount');
@@ -213,14 +218,14 @@ export class SessionManager {
   async clear(id: string): Promise<SessionDTO> {
     const cur = this.d.repo.getSession(id);
     if (!cur) throw new AppError(404, 'Session not found');
-    if (cur.vendor === 'codex') throw new AppError(400, CODEX_UNSUPPORTED);
+    if (cur.vendor !== 'claude') throw new AppError(400, unsupportedFor(cur.vendor));
     if (this.isBusy(id)) throw new AppError(409, BUSY_CLEAR);
     const h = this.live.get(id);
     if (h) {
       const dyingPump = this.pumps.get(id);
       this.startClearing(id);
       // Before the write: a fast conversation_reset + system/init during send() must keep its new id.
-      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
       try {
         await h.send({ text: '/clear' });
         this.activity.set(id, this.now());
@@ -232,7 +237,7 @@ export class SessionManager {
       }
     }
     this.d.bus.publish({ t: 'session.cleared', sessionId: id });
-    return this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+    return this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
   }
 
   private startClearing(id: string): void {
@@ -273,6 +278,7 @@ export class SessionManager {
     const vendor = r.resumeId ? 'claude' : this.resolveVendor(r.vendor, p.accountId);
     const codex = vendor === 'codex';
     if (codex && !this.d.accounts?.hasUsable('codex')) throw new AppError(400, t('account.noCodex'));
+    if (vendor === 'opencode' && !this.d.accounts?.hasUsable('opencode')) throw new AppError(400, t('account.noOpencode'));
     const now = new Date().toISOString();
     const s: SessionDTO = {
       id: randomUUID(), projectId: p.id, sliceId: r.sliceId ?? null, cwd: p.root, claudeSessionId: r.resumeId ?? null,
@@ -284,7 +290,7 @@ export class SessionManager {
       needsReview: false,
       vendor,
       accountId: r.accountId ?? null,
-      accountPinned: r.accountPinned ?? false, ctxUsed: null, ctxWindow: null, groupId: null, archivedAt: null,
+      accountPinned: r.accountPinned ?? false, ctxUsed: null, ctxWindow: null, ctxCached: null, groupId: null, archivedAt: null,
       parentId: r.parentId ?? null, following: r.following ?? false, familyColor: r.familyColor ?? null, inReview: false,
       createdAt: now, updatedAt: now,
     };
@@ -295,12 +301,12 @@ export class SessionManager {
   }
 
   /** Spec §4: the request's vendor → the vendor of the project's default account → `defaultVendor`. An implicit
-   *  Codex with no usable Codex account falls back to Claude (only an explicit pick gets the "no Codex" 400). */
+   *  non-Claude vendor with no usable account falls back to Claude (only an explicit pick gets the "no account" 400). */
   private resolveVendor(explicit: Vendor | undefined, projectAccountId: string | null | undefined): Vendor {
     if (explicit) return explicit;
     const port = this.d.accounts;
     const v = (projectAccountId ? port?.vendorOf(projectAccountId) : null) ?? port?.defaultVendor() ?? 'claude';
-    return v === 'codex' && !port?.hasUsable('codex') ? 'claude' : v;
+    return v !== 'claude' && !port?.hasUsable(v) ? 'claude' : v;
   }
 
   async send(id: string, input: UserInput): Promise<SessionDTO> {
@@ -425,6 +431,7 @@ export class SessionManager {
     if (this.live.has(id)) throw new AppError(409, t('session.closeBeforeDelete'));
     this.limitHit.delete(id); this.autoResumes.delete(id); this.userClosed.delete(id); this.activity.delete(id); this.refreshOnIdle.delete(id);
     this.turnEnds.delete(id);
+    this.d.env?.exited(id);
     this.d.repo.deleteSession(id);
     this.d.bus.publish({ t: 'session.removed', sessionId: id, projectId: s.projectId });
   }
@@ -531,6 +538,7 @@ export class SessionManager {
     const updated = this.update(s.id, { state: 'running', lastError: null, ...(acc ? { accountId: acc.id } : {}), ...(unpin ? { accountPinned: false } : {}) });
     if (fallback) this.d.bus.publish(fallback);
     this.pumps.set(s.id, this.pump(s.id, h));
+    this.d.env?.started(s.id, updated.cwd);
     return updated;
   }
 
@@ -553,8 +561,9 @@ export class SessionManager {
     // Runner-only: updates the row (only the fields present), never lands in the event log or the bus.
     if (b.t === 'session.context') {
       const cur = this.d.repo.getSession(id);
-      const patch: { ctxUsed?: number; ctxWindow?: number } = {};
+      const patch: { ctxUsed?: number; ctxWindow?: number; ctxCached?: number } = {};
       if (typeof b.used === 'number' && b.used !== cur?.ctxUsed) patch.ctxUsed = b.used;
+      if (typeof b.cached === 'number' && b.cached !== cur?.ctxCached) patch.ctxCached = b.cached;
       if (typeof b.window === 'number' && b.window !== cur?.ctxWindow) patch.ctxWindow = b.window;
       if (Object.keys(patch).length) this.update(id, patch, { touch: false });
       return;
@@ -577,7 +586,7 @@ export class SessionManager {
       if (c) c.reset = true;
       this.d.bus.publish(b);
       // Until the new system/init lands, a resume must not bring the old conversation back.
-      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null });
+      this.update(id, { claudeSessionId: null, ctxUsed: null, ctxWindow: null, ctxCached: null });
       return;
     }
     if (b.t === 'session.mcp') { if (b.servers.length) this.mcp.set(id, b.servers); else this.mcp.delete(id); }
@@ -586,6 +595,7 @@ export class SessionManager {
     if (RUNNER_ACTIVITY.has(b.t) && byMain(b) && this.d.repo.getSession(id)?.state === 'idle') this.update(id, { state: 'running' });
     this.d.bus.publish(b);
     if (b.t === 'turn.finished') {
+      this.d.env?.turnFinished(id);
       const s = this.d.repo.getSession(id)!;
       const authFailed = this.authFailedTurn.delete(id);
       const interrupted = this.interrupting.delete(id);
@@ -635,6 +645,7 @@ export class SessionManager {
     this.interrupting.delete(id);
     this.refreshOnIdle.delete(id);
     if (this.mcp.delete(id)) this.d.bus.publish({ t: 'session.mcp', sessionId: id, servers: [] });
+    this.d.env?.exited(id);
     this.d.onExit?.(id);
     const expected = this.stopping.delete(id) || ev.code === 0 || ev.code === 130 || ev.signal === 'SIGINT';
     this.update(id, expected

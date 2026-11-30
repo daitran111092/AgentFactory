@@ -1,4 +1,4 @@
-import { isPermissionMode, type InteractionAnswer, type InteractionPayload, type ObservedPermissionMode, type PermissionMode, type SessionDTO, type SessionState, type SpawnBatchRow } from '@af/shared';
+import { isPermissionMode, type InteractionAnswer, type InteractionPayload, type ObservedPermissionMode, type PermissionMode, type SessionDTO, type SessionState, type SpawnBatchRow, type Vendor } from '@af/shared';
 import type { Repo } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
 import type { Broker } from '../interactions/broker.ts';
@@ -8,7 +8,7 @@ import { AppError } from '../util/errors.ts';
 
 export interface ChildInfo { id: string; title: string; projectId: string; projectName: string; state: SessionState; following: boolean }
 export interface SpawnRequest { projectId: string; prompt: string; title?: string }
-export interface SpawnBatchRequest { projectId: string; title: string; prompt: string; items?: string[]; vendor?: 'claude' | 'codex' }
+export interface SpawnBatchRequest { projectId: string; title: string; prompt: string; items?: string[]; vendor?: Vendor }
 export interface SpawnBatchResult { created: { index: number; sessionId: string; title: string }[]; skipped: { index: number; reason: string }[] }
 
 /** Modes a child inherits from its parent; anything else (plan, CLI-only modes) → default, so the child runs its prompt now. */

@@ -1,4 +1,4 @@
-import { t } from '@af/shared';
+import { t, VENDOR_LABELS, VENDORS } from '@af/shared';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { EffortLevel, PermissionMode, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
@@ -28,13 +28,18 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
     () => [...new Set([...list.map((p) => p.root), ...suggestions])].filter((r) => !hiddenByRoot.has(r)),
     [list, suggestions, hiddenByRoot],
   );
-  // The vendor choice is offered only when a Codex account could run a session (logged in, not expired, not limited:
-  // the daemon's hasUsable); the request always carries the vendor shown, and the daemon remembers it on create.
+  // A vendor is offered only when one of its accounts could run a session (logged in, not expired, not limited:
+  // the daemon's hasUsable); Claude is always offered. The request carries the vendor shown, and the daemon
+  // remembers it on create.
   const accounts = useStore((s) => s.accounts);
   const defaultVendor = useStore((s) => s.settings?.defaultVendor ?? 'claude');
-  const hasCodex = useMemo(() => Object.values(accounts).some((a) => a.vendor === 'codex' && a.loggedIn && !a.authExpired && !isLimited(a)), [accounts]);
+  const usable = useMemo(() => {
+    const has = (v: Vendor) => Object.values(accounts).some((a) => a.vendor === v && a.loggedIn && !a.authExpired && !isLimited(a));
+    return { claude: true, codex: has('codex'), opencode: has('opencode') } satisfies Record<Vendor, boolean>;
+  }, [accounts]);
+  const offered = useMemo(() => VENDORS.filter((v) => usable[v]), [usable]);
   const [picked, setPicked] = useState<Vendor | null>(saved?.vendor ?? null);
-  const vendor: Vendor = hasCodex ? picked ?? defaultVendor : 'claude';
+  const vendor: Vendor = picked && offered.includes(picked) ? picked : offered.includes(defaultVendor) ? defaultVendor : 'claude';
   const [text, setText] = useState(saved?.text ?? '');
   useEffect(() => { if (draftKey) paneDrafts.set(draftKey, { text, root, vendor: picked ?? undefined }); }, [draftKey, text, root, picked]);
   const hiddenPick = hiddenByRoot.get(root.trim());
@@ -57,17 +62,17 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
           {t('project.hiddenNote', { name: hiddenPick.name })}
         </p>
       )}
-      {hasCodex && (
+      {offered.length > 1 && (
         <div className="vendor-toggle" role="radiogroup" aria-label="Vendor" data-testid="vendor-toggle">
-          {(['claude', 'codex'] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={vendor === v} aria-label={v === 'codex' ? 'Codex' : 'Claude'}
+          {offered.map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={vendor === v} aria-label={VENDOR_LABELS[v]}
               className={`btn xs${vendor === v ? ' on' : ''}`} onClick={() => setPicked(v)}>
-              <VendorMark vendor={v} compact /> {v === 'codex' ? 'Codex' : 'Claude'}
+              <VendorMark vendor={v} compact /> {VENDOR_LABELS[v]}
             </button>
           ))}
         </div>
       )}
-      {vendor === 'claude' && <div className="new-session-settings">
+      {vendor !== 'codex' && <div className="new-session-settings">
         <label htmlFor={modeId}>{t('session.permissionMode')}</label>
         <select id={modeId} data-testid="new-mode-select" value={settings.permissionMode}
           onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
@@ -82,7 +87,7 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
       <Composer autoFocus={autoFocus} initialText={saved?.text} onTextChange={draftKey ? setText : undefined} placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel={t('session.start')} onSubmit={async (input) => {
         const p = await Api.addProject(root.trim());
         store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
-        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, ...(vendor === 'claude' ? { permissionMode: settings.permissionMode, effort: settings.effort } : {}) });
+        const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, ...(vendor === 'codex' ? {} : { permissionMode: settings.permissionMode, effort: settings.effort }) });
         onCreated(s.id);
       }} />
     </section>

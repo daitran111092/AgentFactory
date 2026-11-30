@@ -8,14 +8,14 @@ import { VendorRunner } from '../src/runner/vendor.ts';
 import type { AccountPort } from '../src/accounts/service.ts';
 import { FakeRunner, tick } from './fake-runner.ts';
 
-/** Two Claude accounts (A, B) and two Codex accounts (X, Y). */
+/** Two Claude accounts (A, B), two Codex accounts (X, Y) and one OpenCode account (O). */
 class FakeAccounts implements AccountPort {
-  vendors: Record<string, Vendor> = { A: 'claude', B: 'claude', X: 'codex', Y: 'codex' };
-  dirs: Record<string, string | null> = { A: null, B: '/acc/B', X: '/codex/X', Y: '/codex/Y' };
-  activeIds: Record<Vendor, string> = { claude: 'A', codex: 'X' };
+  vendors: Record<string, Vendor> = { A: 'claude', B: 'claude', X: 'codex', Y: 'codex', O: 'opencode' };
+  dirs: Record<string, string | null> = { A: null, B: '/acc/B', X: '/codex/X', Y: '/codex/Y', O: null };
+  activeIds: Record<Vendor, string> = { claude: 'A', codex: 'X', opencode: 'O' };
   def: Vendor = 'claude';
   limited = new Set<string>();
-  usable: Record<Vendor, boolean> = { claude: true, codex: true };
+  usable: Record<Vendor, boolean> = { claude: true, codex: true, opencode: true };
   active(v: Vendor = 'claude') { const id = this.activeIds[v]; return { id, configDir: this.dirs[id] ?? null }; }
   autoSwitch() { return true; }
   label(id: string) { return `acc-${id}`; }
@@ -131,7 +131,7 @@ describe('SessionManager × vendor', () => {
     runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'th-1' });
     hitLimit(s.id);
     await settle();
-    expect(acc.activeIds).toEqual({ claude: 'A', codex: 'Y' });
+    expect(acc.activeIds).toEqual({ claude: 'A', codex: 'Y', opencode: 'O' });
     expect(runner.starts[1].opts).toMatchObject({ vendor: 'codex', configDir: '/codex/Y', resumeId: 'th-1' });
     expect(events).toContainEqual(expect.objectContaining({ t: 'account.switched', sessionId: s.id, fromLabel: 'acc-X', toLabel: 'acc-Y' }));
   });
@@ -170,13 +170,15 @@ describe('SessionManager × vendor', () => {
 
 describe('VendorRunner', () => {
   it('routes start() by opts.vendor (default claude)', () => {
-    const claude = new FakeRunner(), codex = new FakeRunner();
-    const r = new VendorRunner({ claude, codex });
+    const claude = new FakeRunner(), codex = new FakeRunner(), opencode = new FakeRunner();
+    const r = new VendorRunner({ claude, codex, opencode });
     r.start({ sessionId: 's1', cwd: '/w' });
     r.start({ sessionId: 's2', cwd: '/w', vendor: 'claude' });
     r.start({ sessionId: 's3', cwd: '/w', vendor: 'codex' });
+    r.start({ sessionId: 's4', cwd: '/w', vendor: 'opencode' });
     expect(claude.starts.map((s) => s.opts.sessionId)).toEqual(['s1', 's2']);
     expect(codex.starts.map((s) => s.opts.sessionId)).toEqual(['s3']);
+    expect(opencode.starts.map((s) => s.opts.sessionId)).toEqual(['s4']);
     expect(r.kind).toBe('cli');
   });
 });

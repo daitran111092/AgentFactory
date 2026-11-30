@@ -158,3 +158,33 @@ describe('rail waiting icons', () => {
     expect(screen.getByTestId('chat')).toHaveAttribute('data-sid', 's2');
   });
 });
+
+describe('sidebar pin is remembered; the hover panel resizes too', () => {
+  it('pinning from the peek survives a remount, unpinning too', () => {
+    seed();
+    const first = render(<App />);
+    fireEvent.mouseEnter(rail()); ms(160);
+    fireEvent.click(screen.getByTestId('sidebar-toggle')); // » pin
+    expect(localStorage.getItem('af.sidebarPinned')).toBe('1');
+    first.unmount();
+    const second = render(<App />);
+    expect(rail()).toBeNull();
+    expect(cols(second.container).startsWith('260px')).toBe(true);
+    fireEvent.click(screen.getByTestId('sidebar-toggle')); // « unpin
+    expect(localStorage.getItem('af.sidebarPinned')).toBe('0');
+    second.unmount();
+    render(<App />);
+    expect(rail()).not.toBeNull();
+  });
+  it('the peek overlay has a resize handle that changes (and saves) the shared sidebar width', () => {
+    seed();
+    render(<App />);
+    fireEvent.mouseEnter(rail()); ms(160);
+    const handle = peekEl()!.querySelector('.resize-handle') as HTMLElement;
+    expect(handle).toHaveAttribute('role', 'separator');
+    Object.defineProperty(peekEl()!, 'getBoundingClientRect', { value: () => ({ width: 260 }), configurable: true });
+    fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+    expect(peekEl()!.style.width).toBe('300px');
+    expect(localStorage.getItem('af.sidebarWidth')).toBe('300');
+  });
+});

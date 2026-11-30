@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { awaitsReloginConfirm, type AccountDTO, type AppSettingsDTO, type UsageWindow, type Vendor, t } from '@af/shared';
+import { awaitsReloginConfirm, type AccountDTO, type AppSettingsDTO, type UsageWindow, type Vendor, t, VENDOR_LABELS } from '@af/shared';
 import { Api } from '../api.ts';
 import { fmtCountdown, fmtPct, fmtReset, isLimited, level, remaining } from './usageLevel.ts';
 
@@ -41,8 +41,9 @@ export function fmtResetFull(iso: string, now: number): string {
 }
 
 const VENDOR: Record<Vendor, { glyph: string; name: string }> = {
-  claude: { glyph: '✳', name: 'Claude' },
-  codex: { glyph: '>_', name: 'Codex' },
+  claude: { glyph: '✳', name: VENDOR_LABELS.claude },
+  codex: { glyph: '>_', name: VENDOR_LABELS.codex },
+  opencode: { glyph: '{}', name: VENDOR_LABELS.opencode },
 };
 
 /** Corner mark telling Claude and Codex accounts apart (card corner, dock ring, dialog row). */
@@ -86,7 +87,7 @@ function Acct({ a, active, now, onSwitch }: { a: AccountDTO; active: boolean; no
   const limited = isLimited(a, now);
   return (
     <div className={`acct vendor-${a.vendor}${active ? ' active' : ''}${limited ? ' limited' : ''}${a.authExpired ? ' expired' : ''}`}
-      data-testid={active ? (a.vendor === 'codex' ? 'codex-account-card' : 'account-card') : 'acct-other'} data-expired={a.authExpired || undefined}>
+      data-testid={active ? (a.vendor === 'claude' ? 'account-card' : `${a.vendor}-account-card`) : 'acct-other'} data-expired={a.authExpired || undefined}>
       <VendorMark vendor={a.vendor} />
       <div className="ah">
         <AccountName a={a} />
@@ -94,8 +95,8 @@ function Acct({ a, active, now, onSwitch }: { a: AccountDTO; active: boolean; no
         {active
           ? <>
               <span className="acct-tag">ACTIVE</span>
-              <button type="button" className="icon-btn sm" aria-label={t('account.refreshUsage')} title={t('account.refreshUsage')}
-                onClick={() => Api.refreshUsage(a.id).catch(() => {})}>↻</button>
+              {a.vendor !== 'opencode' && <button type="button" className="icon-btn sm" aria-label={t('account.refreshUsage')} title={t('account.refreshUsage')}
+                onClick={() => Api.refreshUsage(a.id).catch(() => {})}>↻</button>}
             </>
           : blocked(a)
             ? <span className="acct-tag bad">{t('account.expiredTag')}</span>
@@ -107,22 +108,28 @@ function Acct({ a, active, now, onSwitch }: { a: AccountDTO; active: boolean; no
       {a.loginError && !a.loginPending && <div className="acct-msg" data-testid="account-card-login-error" title={a.loginError}>⚠ {a.loginError}</div>}
       {limited
         ? <div className="lim">{limitedText(a, now)}</div>
-        : <div className="arings"><Ring name="5h" w={a.fiveHour} now={now} /><Ring name="Week" w={a.week} now={now} /></div>}
+        : a.vendor === 'opencode'
+          ? <div className="acct-msg">{t('account.opencodeManaged')}</div>
+          : <div className="arings"><Ring name="5h" w={a.fiveHour} now={now} /><Ring name="Week" w={a.week} now={now} /></div>}
     </div>
   );
 }
 
-/** Active account first, then the other logged-in (or expired) Claude ones by priority, then the Codex ones. */
-function ordered(accounts: Record<string, AccountDTO>, settings: AppSettingsDTO | null): { claude: AccountDTO[]; codex: AccountDTO[] } {
+/** Active account first, then the other logged-in (or expired) Claude ones by priority, then Codex, then OpenCode. */
+function ordered(accounts: Record<string, AccountDTO>, settings: AppSettingsDTO | null): { claude: AccountDTO[]; codex: AccountDTO[]; opencode: AccountDTO[] } {
   const active = settings ? accounts[settings.activeAccountId] : undefined;
-  if (!active) return { claude: [], codex: [] };
   const shown = Object.values(accounts)
-    .filter((a) => a.id !== active.id && (a.loggedIn || a.authExpired))
+    .filter((a) => a.id !== active?.id && (a.loggedIn || a.authExpired))
     .sort((a, b) => a.sortOrder - b.sortOrder);
   // The active Codex account leads its group (it may be logged out, in which case it is simply absent).
   const codex = shown.filter((a) => a.vendor === 'codex');
   const activeCodex = settings?.activeCodexAccountId ? codex.find((a) => a.id === settings.activeCodexAccountId) : undefined;
-  return { claude: [active, ...shown.filter((a) => a.vendor !== 'codex')], codex: activeCodex ? [activeCodex, ...codex.filter((a) => a !== activeCodex)] : codex };
+  const opencode = shown.filter((a) => a.vendor === 'opencode');
+  return {
+    claude: active ? [active, ...shown.filter((a) => a.vendor === 'claude')] : shown.filter((a) => a.vendor === 'claude'),
+    codex: activeCodex ? [activeCodex, ...codex.filter((a) => a !== activeCodex)] : codex,
+    opencode,
+  };
 }
 
 const r = 12, c = 2 * Math.PI * r;
@@ -131,8 +138,8 @@ const r = 12, c = 2 * Math.PI * r;
  *  `current` (RightColumn: the session's account switcher) fills that box instead of the plain name. */
 export function AccountDock({ accounts, settings, now: nowProp, currentId, current }: Props & { currentId?: string | null; current?: ReactNode }) {
   const now = nowProp ?? Date.now();
-  const { claude, codex } = ordered(accounts, settings);
-  const all = [...claude, ...codex];
+  const { claude, codex, opencode } = ordered(accounts, settings);
+  const all = [...claude, ...codex, ...opencode];
   const cur = currentId ? accounts[currentId] : undefined;
   const items = useRef(new Map<string, HTMLSpanElement>());
   const [caretX, setCaretX] = useState<number | null>(null);
@@ -141,7 +148,7 @@ export function AccountDock({ accounts, settings, now: nowProp, currentId, curre
     const el = cur ? items.current.get(cur.id) : undefined;
     setCaretX(el ? el.offsetLeft + el.offsetWidth / 2 : null);
   }, [cur?.id, order]);
-  if (!claude.length) return null;
+  if (!all.length) return null;
   return (
     <div className="adock-wrap">
       {cur && (
@@ -156,7 +163,7 @@ export function AccountDock({ accounts, settings, now: nowProp, currentId, curre
         const rem = limited ? 0 : a.fiveHour ? remaining(a.fiveHour)! : null;
         const pct = rem === null ? '—' : fmtPct(rem);
         return (
-          <span key={a.id} className={`adock-item vendor-${a.vendor}${i === claude.length ? ' first-codex' : ''}`}
+          <span key={a.id} className={`adock-item vendor-${a.vendor}${i === claude.length && codex.length ? ' first-codex' : i === claude.length + codex.length && opencode.length ? ' first-opencode' : ''}`}
             data-current={a.id === cur?.id || undefined}
             ref={(el) => { if (el) items.current.set(a.id, el); else items.current.delete(a.id); }}>
           <svg className={`ring mini lvl-${level(rem)}${i === 0 ? ' active' : ''}${a.authExpired ? ' expired' : ''}`}
@@ -187,8 +194,8 @@ export function AccountCard({ accounts, settings, now: nowProp }: Props) {
   }, [nowProp]);
   const now = nowProp ?? Date.now();
 
-  const { claude: [active, ...others], codex } = ordered(accounts, settings);
-  if (!active) return null;
+  const { claude: [active, ...others], codex, opencode } = ordered(accounts, settings);
+  if (!active && !codex.length && !opencode.length) return null;
   const choose = (a: AccountDTO) => {
     if (!blocked(a)) Api.patchAppSettings({ activeAccountId: a.id }).catch(() => {});
   };
@@ -198,10 +205,12 @@ export function AccountCard({ accounts, settings, now: nowProp }: Props) {
 
   return (
     <div className="accounts">
-      <Acct a={active} active now={now} onSwitch={() => {}} />
+      {active && <Acct a={active} active now={now} onSwitch={() => {}} />}
       {others.map((a) => <Acct key={a.id} a={a} active={false} now={now} onSwitch={() => choose(a)} />)}
       {codex.length > 0 && <div className="acct-group" data-testid="codex-group">Codex</div>}
       {codex.map((a) => <Acct key={a.id} a={a} active={a.id === settings?.activeCodexAccountId} now={now} onSwitch={() => chooseCodex(a)} />)}
+      {opencode.length > 0 && <div className="acct-group acct-group-opencode" data-testid="opencode-group">OpenCode</div>}
+      {opencode.map((a) => <Acct key={a.id} a={a} active now={now} onSwitch={() => {}} />)}
     </div>
   );
 }

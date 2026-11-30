@@ -8,7 +8,7 @@ import type { Repo } from '../store/repo.ts';
 import { AppError } from '../util/errors.ts';
 
 /** Per-session MCP routes: the servers come from the session's cwd (`.mcp.json` + `~/.claude.json`); `login.env` never leaves the daemon.
- *  Codex sessions load no MCP servers, so their list is empty and their actions 404. */
+ *  Codex/OpenCode sessions use their own MCP config, so their list is empty and their actions 404. */
 export function registerMcpRoutes(app: FastifyInstance, d: { repo: Repo; logins: McpLoginService; sessions: Pick<SessionManager, 'reconnect'> }): void {
   const cwdOf = (id: string): string | null => {
     const s = d.repo.getSession(id);

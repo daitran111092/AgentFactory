@@ -78,6 +78,7 @@ const ADDED_COLUMNS: Record<string, [name: string, decl: string][]> = {
     ['account_pinned', 'INTEGER NOT NULL DEFAULT 0'],
     ['ctx_used', 'INTEGER'],
     ['ctx_window', 'INTEGER'],
+    ['ctx_cached', 'INTEGER'],
     ['group_id', 'TEXT'],
     ['archived_at', 'TEXT'],
     ['parent_id', 'TEXT'],

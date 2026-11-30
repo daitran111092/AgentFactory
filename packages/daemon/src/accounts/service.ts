@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { RELOGIN_CONFIRM_HINT, t as tr, type AccountDTO, type AppSettingsDTO, type RateLimitInfo, type Vendor } from '@af/shared';
+import { isVendor, RELOGIN_CONFIRM_HINT, t as tr, type AccountDTO, type AppSettingsDTO, type RateLimitInfo, type Vendor } from '@af/shared';
 import type { EventBus } from '../events/bus.ts';
-import { AccountsRepo, CODEX_DEFAULT_ID, CODEX_DEFAULT_LABEL, DEFAULT_ACCOUNT_ID, DEFAULT_ACCOUNT_LABEL, type AccountRow } from '../store/accounts.ts';
+import { AccountsRepo, CODEX_DEFAULT_ID, CODEX_DEFAULT_LABEL, DEFAULT_ACCOUNT_ID, DEFAULT_ACCOUNT_LABEL, OPENCODE_DEFAULT_ID, OPENCODE_DEFAULT_LABEL, type AccountRow } from '../store/accounts.ts';
 import { AppError } from '../util/errors.ts';
 import type { AuthCli, LoginProcess } from './auth.ts';
 import { mkdirSync } from 'node:fs';
@@ -44,6 +44,8 @@ export interface AccountServiceDeps {
   codexHome?: string;
   /** Codex login/status; absent ⇒ no codex binary found: no Codex accounts are offered or created. */
   codexAuth?: AuthCli;
+  /** OpenCode login/status; absent ⇒ no opencode binary found: no OpenCode account is offered. */
+  opencodeAuth?: AuthCli;
   now?: () => number; loginPollMs?: number; loginTimeoutMs?: number;
   /** Called after a verified successful login (main.ts: refresh that account's idle live sessions). */
   onLoggedIn?: (accountId: string) => void;
@@ -61,7 +63,7 @@ const FIVE_HOURS = 5 * 3600_000;
 const K_ACTIVE = 'active_account_id', K_ACTIVE_CODEX = 'active_codex_account_id', K_VENDOR = 'default_vendor', K_AUTO = 'auto_switch';
 
 /** Placeholder labels written by earlier (Vietnamese) builds; still treated as placeholders. */
-const LEGACY_PLACEHOLDER_LABELS = ['Account mới', 'Mặc định (~/.claude)', 'Mặc định (~/.codex)']; // legacy match
+const LEGACY_PLACEHOLDER_LABELS = ['Account mới', 'Mặc định (~/.claude)', 'Mặc định (~/.codex)', 'Mặc định (~/.opencode)']; // legacy match
 
 export class AccountService implements AccountPort {
   private logins = new Map<string, { proc: LoginProcess; timer: NodeJS.Timeout }>();
@@ -76,13 +78,15 @@ export class AccountService implements AccountPort {
   async boot(): Promise<void> {
     this.d.repo.ensureDefault();
     if (this.d.codexAuth) this.d.repo.ensureCodexDefault();
+    if (this.d.opencodeAuth) this.d.repo.ensureOpencodeDefault();
     if (this.d.codexHome) for (const a of this.d.repo.list()) if (a.vendor === 'codex' && a.configDir) provisionCodexDir(a.configDir, this.d.codexHome);
     await Promise.all(this.d.repo.list().map((a) => this.refreshAuth(a.id)));
   }
 
   // ── queries ───────────────────────────────────────────────
   private dto(r: AccountRow): AccountDTO {
-    return { id: r.id, vendor: r.vendor, label: r.label, email: r.email, plan: r.plan, isDefault: r.id === DEFAULT_ACCOUNT_ID || r.id === CODEX_DEFAULT_ID,
+    return { id: r.id, vendor: r.vendor, label: r.label, email: r.email, plan: r.plan,
+      isDefault: r.id === DEFAULT_ACCOUNT_ID || r.id === CODEX_DEFAULT_ID || r.id === OPENCODE_DEFAULT_ID,
       loggedIn: r.loggedIn, loginPending: this.logins.has(r.id), sortOrder: r.sortOrder,
       fiveHour: r.fiveHour, week: r.week, usageAt: r.usageAt, limitedUntil: r.limitedUntil,
       loginError: this.loginErrors.get(r.id) ?? null, authExpired: r.authExpired };
@@ -94,8 +98,12 @@ export class AccountService implements AccountPort {
   setDefaultVendor(v: Vendor): void { this.setSettings({ defaultVendor: v }); }
   label(id: string): string { return this.d.repo.get(id)?.label ?? id; }
   vendorOf(id: string): Vendor | null { return this.d.repo.get(id)?.vendor ?? null; }
-  /** Codex rows only exist when codexAuth does (boot/create), so the fallback never runs a codex row through claude. */
-  private authOf(r: AccountRow): AuthCli { return r.vendor === 'codex' && this.d.codexAuth ? this.d.codexAuth : this.d.auth; }
+  /** Codex/OpenCode rows only exist when their auth CLI does (boot/create), so the fallback never runs them through claude. */
+  private authOf(r: AccountRow): AuthCli {
+    if (r.vendor === 'codex' && this.d.codexAuth) return this.d.codexAuth;
+    if (r.vendor === 'opencode' && this.d.opencodeAuth) return this.d.opencodeAuth;
+    return this.d.auth;
+  }
   configDirOf(id: string): string | null { return this.d.repo.get(id)?.configDir ?? null; }
   private must(id: string): AccountRow {
     const r = this.d.repo.get(id);
@@ -105,6 +113,7 @@ export class AccountService implements AccountPort {
 
   /** The vendor's stored active account (else its default row), before any usability fallback; null if none. */
   private storedActive(vendor: Vendor): AccountRow | null {
+    if (vendor === 'opencode') return this.d.repo.get(OPENCODE_DEFAULT_ID) ?? this.d.repo.list().find((a) => a.vendor === 'opencode') ?? null;
     const stored = this.d.repo.getSetting(vendor === 'codex' ? K_ACTIVE_CODEX : K_ACTIVE);
     const s = stored ? this.d.repo.get(stored) : undefined;
     return s?.vendor === vendor ? s : this.d.repo.get(vendor === 'codex' ? CODEX_DEFAULT_ID : DEFAULT_ACCOUNT_ID) ?? null;
@@ -121,11 +130,13 @@ export class AccountService implements AccountPort {
   private loggedOut(r: AccountRow): boolean { return this.usability(r.id) === 'logged-out'; }
 
   settings(): AppSettingsDTO {
+    const stored = this.d.repo.getSetting(K_VENDOR);
     return { activeAccountId: this.effectiveActive('claude') ?? DEFAULT_ACCOUNT_ID, autoSwitch: this.d.repo.getSetting(K_AUTO) !== 'false', activeCodexAccountId: this.effectiveActive('codex'),
-      defaultVendor: this.d.repo.getSetting(K_VENDOR) === 'codex' ? 'codex' : 'claude' };
+      defaultVendor: isVendor(stored) ? stored : 'claude' };
   }
   autoSwitch(): boolean { return this.settings().autoSwitch; }
   active(vendor: Vendor = 'claude'): { id: string; configDir: string | null } {
+    if (vendor === 'opencode') return { id: this.storedActive('opencode')?.id ?? '', configDir: null };
     const s = this.settings();
     const id = vendor === 'codex' ? s.activeCodexAccountId ?? '' : s.activeAccountId;
     return { id, configDir: this.configDirOf(id) };
@@ -177,17 +188,20 @@ export class AccountService implements AccountPort {
       if (this.blockedExpired(t)) throw new AppError(400, tr('account.loginExpired'));
       this.d.repo.setSetting(key, id);
     }
-    if (p.defaultVendor !== undefined) this.d.repo.setSetting(K_VENDOR, p.defaultVendor === 'codex' ? 'codex' : 'claude');
+    if (p.defaultVendor !== undefined) this.d.repo.setSetting(K_VENDOR, isVendor(p.defaultVendor) ? p.defaultVendor : 'claude');
     if (p.autoSwitch !== undefined) this.d.repo.setSetting(K_AUTO, String(p.autoSwitch));
     const s = this.settings();
     this.d.bus.publish({ t: 'settings.updated', settings: s });
     return s;
   }
   setActive(id: string): void {
-    this.setSettings(this.must(id).vendor === 'codex' ? { activeCodexAccountId: id } : { activeAccountId: id });
+    const vendor = this.must(id).vendor;
+    if (vendor === 'opencode') return; // one global OpenCode account: already active
+    this.setSettings(vendor === 'codex' ? { activeCodexAccountId: id } : { activeAccountId: id });
   }
 
   create(vendor: Vendor = 'claude'): AccountDTO {
+    if (vendor === 'opencode') throw new AppError(400, tr('opencode.accountsUnsupported'));
     if (vendor === 'codex' && !this.d.codexAuth) throw new AppError(400, tr('codex.notFound'));
     const id = randomUUID();
     const dir = join(this.d.accountsRoot, id);
@@ -201,7 +215,8 @@ export class AccountService implements AccountPort {
     if (!r) return false;
     const st = await this.authOf(r).status(r.configDir);
     // Placeholder labels (new account, or a default account before we know its email) become the email.
-    const labelIsPlaceholder = r.label === tr('account.newLabel') || LEGACY_PLACEHOLDER_LABELS.includes(r.label) || r.label === DEFAULT_ACCOUNT_LABEL || r.label === CODEX_DEFAULT_LABEL;
+    const labelIsPlaceholder = r.label === tr('account.newLabel') || LEGACY_PLACEHOLDER_LABELS.includes(r.label)
+      || r.label === DEFAULT_ACCOUNT_LABEL || r.label === CODEX_DEFAULT_LABEL || r.label === OPENCODE_DEFAULT_LABEL;
     this.d.repo.update(id, { loggedIn: st.loggedIn, email: st.email ?? r.email, plan: st.plan ?? r.plan,
       ...(st.loggedIn && st.email && labelIsPlaceholder ? { label: st.email } : {}) });
     return st.loggedIn;
@@ -281,6 +296,7 @@ export class AccountService implements AccountPort {
 
   async logout(id: string): Promise<AccountDTO> {
     const r = this.must(id);
+    if (r.vendor === 'opencode') throw new AppError(400, tr('opencode.logoutUnsupported'));
     await this.authOf(r).logout(r.configDir);
     const wasActive = this.active(r.vendor).id === id;
     this.d.repo.update(id, { loggedIn: false });
@@ -294,7 +310,7 @@ export class AccountService implements AccountPort {
 
   remove(id: string, inUse: (id: string) => boolean): void {
     const r = this.must(id);
-    if (id === DEFAULT_ACCOUNT_ID || id === CODEX_DEFAULT_ID) throw new AppError(400, tr('account.cannotDeleteDefault'));
+    if (id === DEFAULT_ACCOUNT_ID || id === CODEX_DEFAULT_ID || id === OPENCODE_DEFAULT_ID) throw new AppError(400, tr('account.cannotDeleteDefault'));
     if (this.active(r.vendor).id === id) throw new AppError(409, tr('account.deleteActive'));
     if (inUse(id)) throw new AppError(409, tr('account.deleteBusy'));
     const login = this.logins.get(id);

@@ -149,6 +149,18 @@ describe('<AccountCard>', () => {
     expect(Api.patchAppSettings).toHaveBeenCalledWith({ activeAccountId: 'b' });
   });
 
+  it('shows the OpenCode account in its own group, always ACTIVE, with no quota rings or logout', () => {
+    const all = { ...accounts, oc: acc('oc', { vendor: 'opencode', fiveHour: null, week: null }) };
+    render(<AccountCard accounts={all} settings={settings} now={NOW} />);
+    expect(screen.getByTestId('opencode-group')).toHaveTextContent('OpenCode');
+    const card = screen.getByTestId('opencode-account-card');
+    expect(card).toHaveClass('vendor-opencode');
+    expect(within(card).getByTestId('vendor-opencode')).toHaveAttribute('title', 'OpenCode');
+    expect(within(card).getByText('ACTIVE')).toBeInTheDocument();
+    expect(within(card).queryByTestId('ring-5h')).toBeNull();
+    expect(within(card).queryByRole('button', { name: /Refresh usage/ })).toBeNull();
+  });
+
   it('renders nothing before the snapshot arrives', () => {
     const { container } = render(<AccountCard accounts={{}} settings={null} />);
     expect(container).toBeEmptyDOMElement();
@@ -257,6 +269,14 @@ describe('<AccountDock>', () => {
     expect(items.map((i) => i.querySelector('.vendor-mark')!.getAttribute('title'))).toEqual(['Claude', 'Claude', 'Codex']);
     expect(items[2]).toHaveClass('first-codex');
     expect(items[2].querySelector('title')!.textContent).toMatch(/^Codex · cx@x/);
+  });
+
+  it('OpenCode rings follow Codex behind their own divider', () => {
+    const all = { ...accounts, cx: acc('cx', { vendor: 'codex', sortOrder: -5 }), oc: acc('oc', { vendor: 'opencode', sortOrder: 9 }) };
+    render(<AccountDock accounts={all} settings={settings} now={NOW} />);
+    const items = Array.from(screen.getByTestId('account-dock').querySelectorAll('.adock-item'));
+    expect(items.map((i) => i.querySelector('.vendor-mark')!.getAttribute('title'))).toEqual(['Claude', 'Claude', 'Codex', 'OpenCode']);
+    expect(items[3]).toHaveClass('first-opencode');
   });
 });
 

@@ -1,5 +1,5 @@
 import { t } from '@af/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AccountDTO, AppSettingsDTO, PinnedMessageDTO, SessionLineDTO, Vendor } from '@af/shared';
 import { Api } from '../api.ts';
 import { useStore } from '../state/store.ts';
@@ -20,11 +20,13 @@ interface Props {
   lines: Record<string, SessionLineDTO>;
   sessionId: string | null;
   onManage: () => void;
+  /** Drag handle on the left edge (owned by App, which owns the column width). */
+  resizer?: ReactNode;
 }
 
 /** Chat-mode right column: the open session's Tasks / Pinned tabs on top, a compact accounts dock
  *  (one 5h ring per account) at the bottom; hovering or focusing the dock opens the full panel. */
-export function RightColumn({ accounts, settings, lines, sessionId, onManage }: Props) {
+export function RightColumn({ accounts, settings, lines, sessionId, onManage, resizer }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -39,14 +41,18 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage }: 
   const line = sessionId ? lines[sessionId] : undefined;
   /** The open session's account (its own, else the app's active one for its vendor), boxed over the dock. */
   const session = useStore((s) => (sessionId ? s.sessions[sessionId] : undefined));
-  const currentId = session ? session.accountId ?? (session.vendor === 'codex' ? settings?.activeCodexAccountId : settings?.activeAccountId) ?? null : null;
-  /** Same as the dialog's "+ Claude / + Codex": create, then open the browser login; the card appears once logged in. */
+  const currentId = session ? session.accountId ?? (session.vendor === 'claude' ? settings?.activeAccountId
+    : session.vendor === 'codex' ? settings?.activeCodexAccountId
+      : Object.values(accounts).find((a) => a.vendor === 'opencode')?.id) ?? null : null;
+  /** Same as the dialog's "+ Claude / + Codex": create, then open the browser login; the card appears once logged in.
+   *  OpenCode has one global account instead (managed by its own CLI), so it has no "+" button. */
   const add = (vendor: Vendor) => {
     setError(null); setPicking(false);
     Api.createAccount(vendor).then((a) => Api.loginAccount(a.id)).catch((e: Error) => setError(e.message));
   };
   return (
     <aside className="right-col" data-testid="right-col" aria-label={t('hud.tasksAccounts')}>
+      {resizer}
       <div className="rc-title rc-tabs" role="tablist" aria-label="Tasks / Pinned">
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-tasks" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>{tasksLabel(line)}</button>
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>

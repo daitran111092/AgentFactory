@@ -1,4 +1,4 @@
-import { t } from '@af/shared';
+import { t, VENDOR_LABELS } from '@af/shared';
 import { useState, type DragEvent } from 'react';
 import type { AccountDTO } from '@af/shared';
 import type { GroupItem, ProjectItem } from '../../sidebar/tree.ts';
@@ -60,9 +60,9 @@ function GroupNode({ g, projectId, ctx }: { g: GroupItem; projectId: string; ctx
 }
 
 /** One project: header (name, branch, ❓ / 👋), its groups, ungrouped sessions, Archived, "+ Session" / "+ Group". */
-/** Account picker rows grouped by vendor. Both vendors can be a project default. */
+/** Account picker rows grouped by vendor. Any vendor's account can be a project default. */
 export function AccountRows({ accounts, current, onPick }: { accounts: AccountDTO[]; current: string | null; onPick(id: string): void }) {
-  const groups = [['claude', 'Claude'], ['codex', 'Codex']] as const;
+  const groups = (['claude', 'codex', 'opencode'] as const).map((v) => [v, VENDOR_LABELS[v]] as const);
   return (
     <>
       {groups.map(([vendor, name]) => {
