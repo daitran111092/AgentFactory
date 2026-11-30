@@ -18,6 +18,9 @@ import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
 import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
 import { RIGHT_W, fitColumns, useViewportWidth } from './layoutWidths.ts';
+
+const PINNED_KEY = 'af.sidebarPinned';
+const loadSidebarPinned = (): boolean => { try { return localStorage.getItem(PINNED_KEY) === '1'; } catch { return false; } };
 import { FilesPane } from './files/FilesPane.tsx';
 import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
@@ -59,8 +62,8 @@ export function App() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [sidebarW, setSidebarW] = useState(loadSidebarWidth);
-  // Session panel: a 36px rail by default (spec #2) — like the Worktree column, not remembered across reloads.
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Session panel: a 36px rail by default (spec #2); pinning it open (» / «) is remembered across reloads.
+  const [sidebarOpen, setSidebarOpen] = useState(loadSidebarPinned);
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
   // hand focus to the one that replaced it, or the next Tab falls through to the mode toggle.
   const sideToggleRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +107,7 @@ export function App() {
   }, [peek]);
   const toggleSidebar = (open: boolean) => {
     sideToggled.current = true; pointerIn.current = false; clearPeekTimer(); setPeek('off'); setSidebarOpen(open);
+    try { localStorage.setItem(PINNED_KEY, open ? '1' : '0'); } catch { /* ignore */ }
   };
   useEffect(() => {
     if (!sideToggled.current) return;
@@ -355,6 +359,8 @@ export function App() {
               toggleRef={sideToggleRef}
               pinned={false}
             />
+            {/* Same width as the pinned panel: resizing here is kept when it gets pinned. */}
+            <ResizeHandle onResize={setSidebarW} target={() => peekEl.current} value={sidebarW} label={t('layout.resizeSidebar')} />
           </div>
         )}
         <main className="main">
