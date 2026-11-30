@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS work_units (
 CREATE TABLE IF NOT EXISTS pinned_messages (
   session_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, pinned_at TEXT NOT NULL,
   PRIMARY KEY (session_id, seq));
+CREATE TABLE IF NOT EXISTS closed_tasks (
+  session_id TEXT NOT NULL, unit_id TEXT NOT NULL, closed_at TEXT NOT NULL, PRIMARY KEY (session_id, unit_id));
 CREATE TABLE IF NOT EXISTS pr_calls (
   session_id TEXT NOT NULL, call_seq INTEGER NOT NULL, repo TEXT, number INTEGER, status TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER NOT NULL, created_at INTEGER NOT NULL,

@@ -15,6 +15,13 @@ export function taskRows(line: SessionLineDTO | undefined): TaskRow[] {
   });
 }
 
+/** Rows the user closed (in `closed` and still DONE) vs the rest; both keep the line's creation order. A closed task the agent
+ *  reopened (no longer DONE) is back in `open`. */
+export function splitClosed(rows: TaskRow[], closed: ReadonlySet<string>): { open: TaskRow[]; closed: TaskRow[] } {
+  const isClosed = (r: TaskRow) => r.badge === 'DONE' && closed.has(r.id);
+  return { open: rows.filter((r) => !isClosed(r)), closed: rows.filter(isClosed) };
+}
+
 /** Compact elapsed time: "(<1m)", "(4m)", "(1h 05m)". */
 export function fmtElapsed(ms: number): string {
   const m = Math.floor(Math.max(0, ms) / 60_000);

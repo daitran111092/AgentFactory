@@ -32,9 +32,9 @@ export function defaultDesks(): DesksState {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ratio = (v: unknown): number => (typeof v === 'number' && v > 0 && v < 1 ? v : 0.5);
 
-function parseDesk(raw: unknown): Desk | null {
+/** seen: sessions already placed by earlier Desks (one session, one pane, across Desks). */
+function parseDesk(raw: unknown, seen: Set<string>): Desk | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || !Array.isArray(raw.panes)) return null;
-  const seen = new Set<string>();
   const panes: Pane[] = [];
   for (const p of raw.panes.slice(0, MAX_PANES)) {
     if (!isObj(p) || typeof p.id !== 'string') continue;
@@ -61,8 +61,9 @@ export function parseDesks(raw: unknown): DesksState {
   if (!isObj(raw) || !Array.isArray(raw.desks)) return defaultDesks();
   const ids = new Set<string>();
   const list: Desk[] = [];
+  const seen = new Set<string>();
   for (const x of raw.desks) {
-    const d = parseDesk(x);
+    const d = parseDesk(x, seen);
     if (d && !ids.has(d.id)) { ids.add(d.id); list.push(d); }
   }
   if (list.length === 0) return defaultDesks();
@@ -93,24 +94,60 @@ function withActive(s: DesksState, fn: (d: Desk) => Desk): DesksState {
 
 const setFocus = (d: Desk, focus: number): Desk => (d.focus === focus ? d : { ...d, focus });
 
-export function openInFocused(s: DesksState, sessionId: string): DesksState {
+/** Where a session already lives (one pane of one Desk), or null. */
+export function deskOf(s: DesksState, sessionId: string): { deskId: string; index: number } | null {
+  for (const d of s.desks) {
+    const index = d.panes.findIndex((p) => p.session === sessionId);
+    if (index >= 0) return { deskId: d.id, index };
+  }
+  return null;
+}
+
+/** The focused pane if empty, else the first empty pane, else -1. */
+export function emptyPaneIndex(d: Desk): number {
+  if (d.panes[d.focus]?.session === null) return d.focus;
+  return d.panes.findIndex((p) => p.session === null);
+}
+
+/** Switch to the Desk holding the session and focus its pane; null when it is open nowhere. */
+function goTo(s: DesksState, sessionId: string): DesksState | null {
+  const at = deskOf(s, sessionId);
+  if (!at) return null;
+  const moved = switchDesk(s, at.deskId);
+  return withActive(moved, (d) => setFocus(d, at.index));
+}
+
+/** Put `pane` in the active Desk: into an empty pane (keeping its id), else a new pane, else a new Desk after it. */
+function place(s: DesksState, pane: Omit<Pane, 'id'>): DesksState {
+  const cur = activeDesk(s);
+  if (emptyPaneIndex(cur) < 0 && cur.panes.length >= MAX_PANES) {
+    const d: Desk = { ...makeDesk(), panes: [{ id: newId(), ...pane }] };
+    const i = s.desks.indexOf(cur);
+    return { desks: [...s.desks.slice(0, i + 1), d, ...s.desks.slice(i + 1)], activeId: d.id };
+  }
   return withActive(s, (d) => {
-    const at = d.panes.findIndex((p) => p.session === sessionId);
-    if (at >= 0) return setFocus(d, at);
-    return { ...d, panes: d.panes.map((p, i) => (i === d.focus ? { id: p.id, session: sessionId } : p)) };
+    const e = emptyPaneIndex(d);
+    if (e >= 0) return { ...d, panes: d.panes.map((p, i) => (i === e ? { id: p.id, ...pane } : p)), focus: e };
+    const panes = [...d.panes, { id: newId(), ...pane }];
+    return { ...d, dir: d.panes.length === 1 ? 'row' : d.dir, panes, focus: panes.length - 1 };
   });
 }
 
-export function openBeside(s: DesksState, sessionId: string): DesksState {
-  return withActive(s, (d) => {
-    const at = d.panes.findIndex((p) => p.session === sessionId);
-    if (at >= 0) return setFocus(d, at);
-    if (d.panes.length >= MAX_PANES) {
-      return { ...d, panes: d.panes.map((p, i) => (i === d.focus ? { id: p.id, session: sessionId } : p)) };
-    }
-    const panes = [...d.panes, { id: newId(), session: sessionId }];
-    return { ...d, dir: d.panes.length === 1 ? 'row' : d.dir, panes, focus: panes.length - 1 };
-  });
+/** Plain open (sidebar click, ❓, deep link, child links): go where it lives, else place it in the active Desk. */
+export function openSession(s: DesksState, sessionId: string): DesksState {
+  return goTo(s, sessionId) ?? place(s, { session: sessionId });
+}
+
+/** Cmd/Ctrl+click: go where it lives, else replace the focused pane's session. */
+export function openReplace(s: DesksState, sessionId: string): DesksState {
+  return goTo(s, sessionId) ?? withActive(s, (d) => ({
+    ...d, panes: d.panes.map((p, i) => (i === d.focus ? { id: p.id, session: sessionId } : p)),
+  }));
+}
+
+/** New session for a project: an empty pane preset to `root`, placed like openSession. */
+export function placeEmpty(s: DesksState, root?: string): DesksState {
+  return place(s, root ? { session: null, root } : { session: null });
 }
 
 export function addPane(s: DesksState, dir?: Dir): DesksState {
@@ -134,20 +171,13 @@ export function focusPane(s: DesksState, index: number): DesksState {
   return withActive(s, (d) => (index < 0 || index >= d.panes.length ? d : setFocus(d, index)));
 }
 
-export function setEmpty(s: DesksState, root?: string): DesksState {
-  return withActive(s, (d) => ({
-    ...d,
-    panes: d.panes.map((p, i) => (i === d.focus ? (root ? { id: p.id, session: null, root } : { id: p.id, session: null }) : p)),
-  }));
-}
-
+/** A session created in an empty pane fills it, in whichever Desk the pane is (the user may have moved on). */
 export function fillPane(s: DesksState, paneId: string, sessionId: string): DesksState {
-  return withActive(s, (d) => {
-    const i = d.panes.findIndex((p) => p.id === paneId);
-    if (i < 0 || d.panes[i].session === sessionId) return d;
-    if (d.panes.some((p) => p.session === sessionId)) return d;
-    return { ...d, panes: d.panes.map((p, j) => (j === i ? { id: p.id, session: sessionId } : p)) };
-  });
+  if (deskOf(s, sessionId)) return s;
+  const d = s.desks.find((x) => x.panes.some((p) => p.id === paneId));
+  if (!d) return s;
+  const next = { ...d, panes: d.panes.map((p) => (p.id === paneId ? { id: p.id, session: sessionId } : p)) };
+  return { ...s, desks: s.desks.map((x) => (x === d ? next : x)) };
 }
 
 export function setRatio(s: DesksState, key: keyof Ratios, value: number): DesksState {

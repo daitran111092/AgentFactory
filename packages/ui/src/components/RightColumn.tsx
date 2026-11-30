@@ -13,6 +13,7 @@ type Tab = 'tasks' | 'pins';
 const TAB_LS_KEY = 'af.rightTab';
 const loadTab = (): Tab => { try { return localStorage.getItem(TAB_LS_KEY) === 'pins' ? 'pins' : 'tasks'; } catch { return 'tasks'; } };
 const NO_PINS: PinnedMessageDTO[] = [];
+const NO_CLOSED: string[] = [];
 
 interface Props {
   accounts: Record<string, AccountDTO>;
@@ -36,6 +37,8 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage, re
   const [tab, setTabState] = useState<Tab>(loadTab);
   const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_LS_KEY, t); } catch { /* ignore */ } };
   const pins = useStore((s) => (sessionId && s.pins[sessionId]) || NO_PINS);
+  const closedIds = useStore((s) => (sessionId && s.closedTasks[sessionId]) || NO_CLOSED);
+  const setClosed = (unitIds: string[], closed: boolean) => { if (sessionId) void Api.setTasksClosed(sessionId, unitIds, closed).catch(() => {}); };
   const items = useStore((s) => (sessionId ? s.items[sessionId] : undefined));
   const visibleSeqs = useMemo(() => new Set((items ?? []).map((it) => it.seq)), [items]);
   const line = sessionId ? lines[sessionId] : undefined;
@@ -58,7 +61,8 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage, re
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>
       </div>
       <div className="rc-body" role="tabpanel">
-        {tab === 'tasks' ? <TaskList line={line} />
+        {tab === 'tasks' ? <TaskList key={sessionId ?? ''} line={line} closedIds={closedIds}
+            onClose={(ids) => setClosed(ids, true)} onReopen={(id) => setClosed([id], false)} />
           : sessionId ? <PinnedPanel pins={pins} visibleSeqs={visibleSeqs} onJump={(seq) => requestPinJump(sessionId, seq)}
             onUnpin={(seq) => { void Api.unpinMessage(sessionId, seq).catch(() => {}); }} />
           : <p className="rc-empty">{t('hud.noSession')}</p>}

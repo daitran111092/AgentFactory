@@ -5,6 +5,8 @@ export interface RelayConfig {
   accessAud: string | null;
   uiDir: string | null;
   fcmServiceAccount: object | null;
+  /** Android app allowed to open the UI as a Trusted Web Activity (RELAY_TWA_PACKAGE + RELAY_TWA_SHA256); null = none. */
+  twa: { packageName: string; sha256: string[] } | null;
 }
 
 export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
@@ -17,6 +19,8 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     try { fcmServiceAccount = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON); }
     catch { throw new Error('Invalid FCM_SERVICE_ACCOUNT_JSON (not valid JSON)'); }
   }
+  const twaPackage = env.RELAY_TWA_PACKAGE ?? '';
+  const twaSha = (env.RELAY_TWA_SHA256 ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   return {
     port,
     bridgeSecret,
@@ -24,5 +28,6 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     accessAud: env.CF_ACCESS_AUD ?? null,
     uiDir: env.RELAY_UI_DIR ?? null,
     fcmServiceAccount,
+    twa: twaPackage && twaSha.length ? { packageName: twaPackage, sha256: twaSha } : null,
   };
 }

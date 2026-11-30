@@ -29,8 +29,8 @@ import { requestQuickOpen } from './files/quickOpen.ts';
 import { sessionFromHash } from './deeplink.ts';
 import { resyncPresence, setPresenceSession, startPresence } from './state/presence.ts';
 import {
-  activeDesk, addPane, closePane, deskSessionIds, desks, fillPane, focusPane, focusedSession, forgetSession,
-  openBeside, openInFocused, setEmpty, setRatio, switchDesk, useDesks, type DesksState,
+  activeDesk, addPane, closePane, deskSessionIds, desks, emptyPaneIndex, fillPane, focusPane, focusedSession, forgetSession,
+  openReplace, openSession, placeEmpty, setRatio, switchDesk, useDesks, type DesksState,
 } from './state/desks.ts';
 import { DeskPanes } from './components/DeskPanes.tsx';
 import { DeskBar } from './components/DeskBar.tsx';
@@ -124,8 +124,8 @@ export function App() {
 
   const mode: Mode = resolveMode(navState);
   const setMode = (m: Mode) => nav.set((n) => (n.mode === m ? n : { ...n, mode: m }));
-  const open = (id: string) => { desks.set((s) => openInFocused(s, id)); setMode('chat'); };
-  const openNext = (id: string) => { desks.set((s) => openBeside(s, id)); setMode('chat'); };
+  const open = (id: string) => { desks.set((s) => openSession(s, id)); setMode('chat'); };
+  const replace = (id: string) => { desks.set((s) => openReplace(s, id)); setMode('chat'); };
   // `#session=<id>` deep link (Ignition's notch). Held until the session arrives over the socket, then the hash is
   // cleared so the same link fired again still raises `hashchange`.
   const [linked, setLinked] = useState(() => sessionFromHash(location.hash));
@@ -187,15 +187,15 @@ export function App() {
       case 'openSession':
         open(action.id);
         break;
-      case 'openBeside':
-        openNext(action.id);
+      case 'openReplace':
+        replace(action.id);
         break;
       case 'newSession': {
-        // A fresh start for that project: the focused pane's old draft must not override the preset.
+        // A fresh start for that project: the reused empty pane's old draft must not override the preset.
         const d = activeDesk(desks.get());
-        const p = d.panes[d.focus];
-        if (p && p.session === null) paneDrafts.drop(p.id);
-        desks.set((s) => setEmpty(s, state.projects[action.projectId]?.root));
+        const e = emptyPaneIndex(d);
+        if (e >= 0) paneDrafts.drop(d.panes[e].id);
+        desks.set((s) => placeEmpty(s, state.projects[action.projectId]?.root));
         setMode('chat');
         break;
       }

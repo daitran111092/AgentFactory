@@ -1,4 +1,4 @@
-import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionEnvDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
+import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type ClosedTaskDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionEnvDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
 import { loadAllCleared } from '../line/line-clear.ts';
 
 export type ChatItem =
@@ -46,6 +46,8 @@ export interface UiState {
   mcpLogins: Record<string, { state: McpLoginState; error?: string }>;
   /** Pinned messages per session, newest first (only sessions that have any). */
   pins: Record<string, PinnedMessageDTO[]>;
+  /** Tasks-tab unit ids the user closed, per session (only sessions that have any). */
+  closedTasks: Record<string, string[]>;
   notices: Notice[];
   /** M3: agent projection of every session (not only open chats). */
   agents: AgentMap;
@@ -65,7 +67,7 @@ export interface UiState {
 
 export const initialState: UiState = {
   projects: {}, sessions: {}, interactions: {}, slices: { byId: {}, byProject: {} },
-  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, env: {}, mcpLogins: {}, pins: {}, notices: [],
+  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, env: {}, mcpLogins: {}, pins: {}, closedTasks: {}, notices: [],
   agents: {}, units: {}, zones: {}, groups: {}, hydrated: false,
   lineCleared: loadAllCleared(),
   accounts: {}, settings: null,
@@ -108,6 +110,12 @@ const unitsByProject = (xs: Unit[]): Record<string, Unit[]> => {
   return out;
 };
 
+const closedBySession = (xs: ClosedTaskDTO[]): Record<string, string[]> => {
+  const out: Record<string, string[]> = {};
+  for (const c of xs) (out[c.sessionId] ??= []).push(c.unitId);
+  return out;
+};
+
 const pinsBySession = (xs: PinnedMessageDTO[]): Record<string, PinnedMessageDTO[]> => {
   const out: Record<string, PinnedMessageDTO[]> = {};
   for (const p of xs) (out[p.sessionId] ??= []).push(p);
@@ -142,6 +150,7 @@ export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
     mcp: snap.mcp ?? {},
     mcpLogins: {},
     pins: pinsBySession(snap.pins ?? []),
+    closedTasks: closedBySession(snap.closedTasks ?? []),
     hydrated: true,
     lastSeq: snap.lastSeq,
     accounts: byId(snap.accounts ?? []),
@@ -218,6 +227,7 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       if (s.mcp[e.sessionId]) { const { [e.sessionId]: _m, ...restMcp } = s.mcp; next.mcp = restMcp; }
       if (s.env[e.sessionId]) { const { [e.sessionId]: _v, ...restEnv } = s.env; next.env = restEnv; }
       if (s.pins[e.sessionId]) { const { [e.sessionId]: _p, ...restPins } = s.pins; next.pins = restPins; }
+      if (s.closedTasks[e.sessionId]) { const { [e.sessionId]: _c, ...restClosed } = s.closedTasks; next.closedTasks = restClosed; }
       const remainingInteractions = Object.entries(s.interactions).filter(([, i]) => i.sessionId !== e.sessionId);
       if (remainingInteractions.length !== Object.keys(s.interactions).length) {
         next.interactions = Object.fromEntries(remainingInteractions);
@@ -288,6 +298,11 @@ export function reduce(s: UiState, e: AppEvent): UiState {
     case 'mcp.login':
       next.mcpLogins = { ...s.mcpLogins, [e.url]: e.error ? { state: e.state, error: e.error } : { state: e.state } };
       break;
+    case 'closed-tasks.updated': {
+      const { [e.sessionId]: _old, ...rest } = s.closedTasks;
+      next.closedTasks = e.unitIds.length ? { ...rest, [e.sessionId]: e.unitIds } : rest;
+      break;
+    }
     case 'pins.updated': {
       const { [e.sessionId]: _old, ...rest } = s.pins;
       next.pins = e.pins.length ? { ...rest, [e.sessionId]: e.pins } : rest;

@@ -23,8 +23,8 @@ export interface SessionRowProps {
   onMenu?: (id: string, x: number, y: number) => void;
   /** Group name shown as a tag (Archived rows remember where they came from). */
   groupTag?: string;
-  /** Cmd/Ctrl+click: open in a new pane of the active Desk. */
-  onOpenBeside?: (id: string) => void;
+  /** Cmd/Ctrl+click: replace the focused pane of the active Desk (or go where the session already is). */
+  onOpenReplace?: (id: string) => void;
   /** Open in another pane of the active Desk (not the focused one): a lighter mark than `selected`. */
   onDesk?: boolean;
 }
@@ -37,7 +37,7 @@ export const SESSION_DRAG = 'application/x-af-session';
  * visual-refinement and rename features can each own this file cleanly.
  * Every visual change to a session line belongs here.
  */
-export function SessionRow({ session, selected, asking, onOpen, onDelete, line, cleared, background = false, onMenu, groupTag, onOpenBeside, onDesk = false }: SessionRowProps) {
+export function SessionRow({ session, selected, asking, onOpen, onDelete, line, cleared, background = false, onMenu, groupTag, onOpenReplace, onDesk = false }: SessionRowProps) {
   const icon = modeIcon(session.permissionMode);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
@@ -131,7 +131,7 @@ export function SessionRow({ session, selected, asking, onOpen, onDelete, line, 
       className={`side-item st-${session.state} ${selected ? 'sel' : ''}${onDesk && !selected ? ' row--on-desk' : ''} ${currentFavorite ? 'fav' : ''}`}
       onClick={(e) => {
         if (editing) return;
-        if ((e.metaKey || e.ctrlKey) && onOpenBeside) onOpenBeside(session.id);
+        if ((e.metaKey || e.ctrlKey) && onOpenReplace) onOpenReplace(session.id);
         else onOpen(session.id);
       }}
       onContextMenu={handleContextMenu}

@@ -12,8 +12,8 @@ export interface SessionMenuProps {
   onArchive(archived: boolean): void;
   onDelete(): void;
   onClose(): void;
-  /** First item "Open beside": open in a new pane of the active Desk. */
-  onOpenBeside?(): void;
+  /** First item "Replace current pane": same as Cmd/Ctrl+click on the row. */
+  onOpenReplace?(): void;
 }
 
 /** A right-click popover at (x, y), kept on screen; closes on an outside click or Escape. Portalled to <body>:
@@ -63,13 +63,13 @@ export function SubMenu({ label, rows, testId, children }: { label: ReactNode; r
 }
 
 /** Right-click menu of a sidebar session: move to a group, Archive / Unarchive, delete. */
-export function SessionMenu({ session, groups, x, y, onMove, onNewGroup, onArchive, onDelete, onClose, onOpenBeside }: SessionMenuProps) {
+export function SessionMenu({ session, groups, x, y, onMove, onNewGroup, onArchive, onDelete, onClose, onOpenReplace }: SessionMenuProps) {
   const run = (fn: () => void) => () => { onClose(); fn(); };
   const archived = session.archivedAt !== null;
   return (
-    <PopMenu x={x} y={y} rows={groups.length + (onOpenBeside ? 7 : 5)} testId="session-menu" onClose={onClose}>
-      {onOpenBeside && <>
-        <button type="button" role="menuitem" data-testid="menu-open-beside" onClick={run(onOpenBeside)}>{t('sidebar.openBeside')}</button>
+    <PopMenu x={x} y={y} rows={groups.length + (onOpenReplace ? 7 : 5)} testId="session-menu" onClose={onClose}>
+      {onOpenReplace && <>
+        <button type="button" role="menuitem" data-testid="menu-replace-pane" onClick={run(onOpenReplace)}>{t('sidebar.replacePane')}</button>
         <hr />
       </>}
       <div className="side-menu-label">{t('sidebar.moveToGroup')}</div>

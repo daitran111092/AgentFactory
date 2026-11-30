@@ -51,6 +51,13 @@ export async function buildRelay(cfg: RelayConfig): Promise<FastifyInstance> {
 
   app.get('/healthz', async () => ({ ok: true }));
 
+  // Lets a companion Android app open this UI as a Trusted Web Activity (full screen, no URL bar).
+  // Set RELAY_TWA_PACKAGE + RELAY_TWA_SHA256 (the app's release signing key); Cloudflare Access must bypass this path.
+  app.get('/.well-known/assetlinks.json', async () => cfg.twa ? [{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: cfg.twa.packageName, sha256_cert_fingerprints: cfg.twa.sha256 },
+  }] : []);
+
   // Auth runs before the WS upgrade: a failing client gets HTTP 401 and is never registered.
   app.get('/bridge', {
     websocket: true,

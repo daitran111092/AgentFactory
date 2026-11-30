@@ -8,6 +8,7 @@ import { Banner } from './components/Banner.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { SessionView } from './components/SessionView.tsx';
 import { NewSession } from './components/NewSession.tsx';
+import { sessionFromHash } from './deeplink.ts';
 
 const TOKEN_KEY = 'relay-token';
 export function App() {
@@ -35,6 +36,20 @@ export function App() {
     return () => { conn.close(); setApi(null); };
   }, [store]);
   const st = store.getState();
+  // `#session=<id>` deep link (the Ignition Android app). Held until the session arrives, then the hash is
+  // cleared so the same link fired again still raises `hashchange`.
+  const [linked, setLinked] = useState(() => sessionFromHash(location.hash));
+  useEffect(() => {
+    const onHash = () => setLinked(sessionFromHash(location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    if (!linked || !st.sessions.some((s) => s.id === linked)) return;
+    setOpen(linked); setNewFor(null);
+    setLinked(null);
+    history.replaceState(null, '', location.pathname + location.search);
+  }, [linked, st.sessions]);
   const createdId = newReq ? createdSessionFor(st, newReq) : undefined;
   useEffect(() => {
     if (!createdId) return;

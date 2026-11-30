@@ -15,7 +15,7 @@ import { backgroundSessions } from './StatusDot.tsx';
 
 export type SidebarAction =
   | { type: 'openSession'; id: string }
-  | { type: 'openBeside'; id: string }
+  | { type: 'openReplace'; id: string }
   | { type: 'newSession'; projectId: string }
   | { type: 'hideProject'; id: string }
   | { type: 'deleteSession'; id: string };
@@ -73,7 +73,7 @@ export function Sidebar({ state, dispatch, current = null, onDesk, onAddProject 
     <SessionRow key={s.id} session={s} selected={current === s.id} asking={asking.has(s.id) || s.state === 'waiting'} background={background.has(s.id)}
       onOpen={(id) => dispatch({ type: 'openSession', id })} onDelete={(id) => dispatch({ type: 'deleteSession', id })}
       onMenu={(id, x, y) => setMenu({ id, x, y })} groupTag={tag}
-      onOpenBeside={(id) => dispatch({ type: 'openBeside', id })} onDesk={onDesk?.has(s.id) ?? false}
+      onOpenReplace={(id) => dispatch({ type: 'openReplace', id })} onDesk={onDesk?.has(s.id) ?? false}
       line={state.lines[s.id]} cleared={state.lineCleared[s.id]} />
   );
   const ctx: NodeCtx = {
@@ -126,7 +126,7 @@ export function Sidebar({ state, dispatch, current = null, onDesk, onAddProject 
     </nav>
     {menu && menuSession && (
       <SessionMenu session={menuSession} groups={state.groups[menuSession.projectId] ?? []} x={menu.x} y={menu.y} onClose={closeMenu}
-        onOpenBeside={() => dispatch({ type: 'openBeside', id: menuSession.id })}
+        onOpenReplace={() => dispatch({ type: 'openReplace', id: menuSession.id })}
         onMove={(groupId) => { void patch(menuSession.id, menuSession.archivedAt !== null ? { groupId, archived: false } : { groupId }); }}
         onNewGroup={() => { void newGroup(menuSession.projectId).then((id) => { if (id) void patch(menuSession.id, menuSession.archivedAt !== null ? { groupId: id, archived: false } : { groupId: id }); }); }}
         onArchive={(archived) => { void patch(menuSession.id, { archived }); }}

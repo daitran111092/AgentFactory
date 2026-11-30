@@ -409,6 +409,14 @@ html, body { max-width: 100vw; overflow-x: hidden; }
 .b-review .task-badge { color: var(--review); border-color: var(--review); }
 .b-fix .task-badge { color: var(--red); border-color: var(--red); }
 .b-done .task-badge { color: var(--green); border-color: var(--green); }
+.task-head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.task-x { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1; opacity: 0; }
+.task-row:hover .task-x, .task-x:focus-visible { opacity: 1; }
+.task-x:hover { color: var(--fg, inherit); }
+.task-closed { margin-top: 8px; }
+.task-closed-toggle { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 0; font: 600 11px var(--font-display); letter-spacing: .04em; }
+.task-closed ul { margin-top: 4px; }
+.task-row.closed { opacity: .55; }
 .task-time { flex: none; font-size: 11px; color: var(--muted); }
 
 /* ── Account rings (skins spec §3.1) ── */

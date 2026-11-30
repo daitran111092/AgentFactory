@@ -80,6 +80,7 @@ railway variable set RELAY_PORT=8080 --service relay --skip-deploys
 | `RELAY_PORT` | Port the relay listens on (default 8080). |
 | `CF_ACCESS_TEAM_DOMAIN` | `<team>.cloudflareaccess.com`, set in step 4. |
 | `CF_ACCESS_AUD` | Application Audience (AUD) tag of the phone's Access app, set in step 4. |
+| `RELAY_TWA_PACKAGE`, `RELAY_TWA_SHA256` | Optional. Android package name and its release signing SHA-256 fingerprint(s, comma-separated), served at `/.well-known/assetlinks.json` so a companion app can open the UI full screen as a Trusted Web Activity. Cloudflare Access must bypass that path. |
 
 Until both `CF_ACCESS_*` variables are set, the relay **rejects every phone**, so deploying before Cloudflare is ready is safe.
 

@@ -12,8 +12,8 @@ beforeEach(() => { localStorage.clear(); fontLinks().forEach((l) => l.remove());
 afterEach(cleanup);
 
 describe('theme runtime', () => {
-  it('offers the 7 approved themes, Shapez first and default', () => {
-    expect(THEMES.map((t) => t.id)).toEqual(['shapez', 'hud', 'jinx', 'jinx-blue', 'yone', 'strange', 'spidey']);
+  it('offers the 8 approved themes, Shapez first and default', () => {
+    expect(THEMES.map((t) => t.id)).toEqual(['shapez', 'hud', 'jinx', 'jinx-blue', 'yone', 'strange', 'spidey', 'xmas']);
     expect(DEFAULT_THEME).toBe('shapez');
   });
 
@@ -77,6 +77,16 @@ describe('decoration', () => {
       act(() => applyTheme(id));
       expect(container.querySelectorAll('img')).toHaveLength(0);
     }
+  });
+
+  it('Christmas draws its own snow, lights and tree: no artwork needed', () => {
+    const { container } = render(<><ThemeDecor /><ThemeBadge /></>);
+    act(() => applyTheme('xmas'));
+    expect(screen.getByTestId('xmas-snow')).toBeInTheDocument();
+    expect(container.querySelectorAll('.xm-bulb').length).toBeGreaterThan(10);
+    expect(container.querySelector('.badge-xmas svg')).toBeInTheDocument();
+    act(() => applyTheme('shapez'));
+    expect(screen.queryByTestId('xmas-snow')).toBeNull();
   });
 
   it('the graffiti wall is the same every time for a window size', () => {

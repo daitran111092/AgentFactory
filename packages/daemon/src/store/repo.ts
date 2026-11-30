@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { isVendor, type AppEvent, type AppEventBody, type HistoryEntry, type Interaction, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type Slice, type SessionLineDTO } from '@af/shared';
+import { isVendor, type AppEvent, type AppEventBody, type ClosedTaskDTO, type HistoryEntry, type Interaction, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionGroupDTO, type Slice, type SessionLineDTO } from '@af/shared';
 import { sessionIdOf } from '@af/shared';
 import type { Db } from './db.ts';
 import { AppError } from '../util/errors.ts';
@@ -159,6 +159,7 @@ export class Repo {
     this.db.prepare('DELETE FROM session_lines WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM confirmed_units WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM pinned_messages WHERE session_id = ?').run(id);
+    this.db.prepare('DELETE FROM closed_tasks WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM pr_calls WHERE session_id = ?').run(id);
     this.db.prepare('DELETE FROM events WHERE session_id = ?').run(id);
     const res = this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
@@ -227,6 +228,10 @@ export class Repo {
   pruneEnvEvents(sessionId: string, keepSeq: number): void {
     this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'session.env' AND seq < ?").run(sessionId, keepSeq);
   }
+  /** Drops a session's superseded closed-tasks.updated rows (each carries the full id list). */
+  pruneClosedTaskEvents(sessionId: string, keepSeq: number): void {
+    this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'closed-tasks.updated' AND seq < ?").run(sessionId, keepSeq);
+  }
   lastSeq(): number {
     const r = this.db.prepare('SELECT MAX(seq) AS m FROM events').get() as Row;
     return Number(r.m ?? 0);
@@ -269,6 +274,21 @@ export class Repo {
   }
   listPins(sessionId: string): PinnedMessageDTO[] {
     return (this.db.prepare('SELECT * FROM pinned_messages WHERE session_id = ? ORDER BY pinned_at DESC, seq DESC').all(sessionId) as Row[]).map(toPin);
+  }
+  /** Tasks the user closed (Tasks tab → Closed group); closing twice keeps the first close. */
+  closeTasks(sessionId: string, unitIds: string[], at = this.now()): void {
+    const ins = this.db.prepare('INSERT OR IGNORE INTO closed_tasks (session_id, unit_id, closed_at) VALUES (?, ?, ?)');
+    for (const u of unitIds) ins.run(sessionId, u, at);
+  }
+  reopenTask(sessionId: string, unitId: string): boolean {
+    return this.db.prepare('DELETE FROM closed_tasks WHERE session_id = ? AND unit_id = ?').run(sessionId, unitId).changes > 0;
+  }
+  listClosedTasks(sessionId: string): string[] {
+    return (this.db.prepare('SELECT unit_id FROM closed_tasks WHERE session_id = ? ORDER BY closed_at, unit_id').all(sessionId) as Row[]).map((r) => String(r.unit_id));
+  }
+  listAllClosedTasks(): ClosedTaskDTO[] {
+    return (this.db.prepare('SELECT * FROM closed_tasks ORDER BY session_id, closed_at, unit_id').all() as Row[])
+      .map((r) => ({ sessionId: String(r.session_id), unitId: String(r.unit_id), closedAt: String(r.closed_at) }));
   }
   listAllPins(): PinnedMessageDTO[] {
     return (this.db.prepare('SELECT * FROM pinned_messages ORDER BY pinned_at DESC, seq DESC').all() as Row[]).map(toPin);

@@ -17,6 +17,7 @@ export const THEMES: readonly ThemeDef[] = [
   { id: 'yone', label: 'Yone', fonts: ['Zen Antique', 'Shippori Mincho B1'], editor: { bg: '#07101a', fg: '#e4eef0', select: '#5a1824', line: '#86a2ad' } },
   { id: 'strange', label: 'Doctor Strange', fonts: ['Cinzel'], editor: { bg: '#0d1520', fg: '#f3ece2', select: '#5a3a10', line: '#a39a8c' } },
   { id: 'spidey', label: 'Spider-Man', fonts: ['Bebas Neue'], editor: { bg: '#0c1122', fg: '#f2f4f8', select: '#6a1016', line: '#9aa6bd' } },
+  { id: 'xmas', label: 'Christmas', fonts: ['Mountains of Christmas'], editor: { bg: '#0a1620', fg: '#f4efe6', select: '#5a1a22', line: '#8fa7b8' } },
 ];
 
 export const DEFAULT_THEME = 'shapez';

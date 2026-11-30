@@ -52,7 +52,7 @@ const row = (id: string) => document.querySelector(`[data-testid="session-item"]
 const rightSession = () => screen.getByTestId('right-col').dataset.session;
 
 describe('App · Desks', () => {
-  it('opens, opens beside, replaces the focused pane and follows the focused pane', () => {
+  it('plain click adds a pane; cmd+click replaces the focused pane; the rest follows the focused pane', () => {
     setup();
     render(<App />);
     expect(panes()).toHaveLength(1);
@@ -64,7 +64,7 @@ describe('App · Desks', () => {
     // n=1: no outline
     expect(panes()[0]).not.toHaveClass('desk-pane--focused');
 
-    fireEvent.click(row('s2'), { metaKey: true });
+    fireEvent.click(row('s2'));
     expect(shown()).toEqual(['T-s1', 'T-s2']);
     expect(focused()).toBe(1);
     expect(rightSession()).toBe('s2');
@@ -72,24 +72,65 @@ describe('App · Desks', () => {
     fireEvent.mouseDown(panes()[0]);
     expect(focused()).toBe(0);
     expect(rightSession()).toBe('s1');
-    fireEvent.click(row('s3'));
+    fireEvent.click(row('s3'), { metaKey: true });
     expect(shown()).toEqual(['T-s3', 'T-s2']);
 
     fireEvent.contextMenu(row('s4'));
-    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('menuitem', { name: 'Open beside' }));
-    expect(shown()).toEqual(['T-s3', 'T-s2', 'T-s4']);
-    expect(focused()).toBe(2);
+    fireEvent.click(within(screen.getByTestId('session-menu')).getByRole('menuitem', { name: 'Replace current pane' }));
+    expect(shown()).toEqual(['T-s4', 'T-s2']);
+    expect(focused()).toBe(0);
 
-    fireEvent.click(row('s2'));
-    expect(shown()).toEqual(['T-s3', 'T-s2', 'T-s4']);
+    // Cmd+click on a session already on the desk only focuses it.
+    fireEvent.click(row('s2'), { metaKey: true });
+    expect(shown()).toEqual(['T-s4', 'T-s2']);
     expect(focused()).toBe(1);
 
     // Sidebar: focused = selected, others on the desk get the lighter mark.
     expect(row('s2')).toHaveClass('sel');
     expect(row('s2')).not.toHaveClass('row--on-desk');
-    expect(row('s3')).toHaveClass('row--on-desk');
-    expect(row('s3')).not.toHaveClass('sel');
+    expect(row('s4')).toHaveClass('row--on-desk');
+    expect(row('s4')).not.toHaveClass('sel');
     expect(row('s1')).not.toHaveClass('row--on-desk');
+  });
+
+  it('plain click on a session in another desk switches to that desk', () => {
+    setup();
+    render(<App />);
+    openSidebar();
+    fireEvent.click(row('s1'));
+    fireEvent.click(screen.getByTestId('desk-new'));
+    expect(shown()).toEqual(['new']);
+    fireEvent.click(row('s1'));
+    const s = desks.get();
+    expect(s.activeId).toBe(s.desks[0].id);
+    expect(shown()).toEqual(['T-s1']);
+    expect(s.desks[1].panes.map((p) => p.session)).toEqual([null]);
+  });
+
+  it('cmd+click on a session in another desk switches, no replace', () => {
+    setup();
+    render(<App />);
+    openSidebar();
+    fireEvent.click(row('s1'));
+    fireEvent.click(screen.getByTestId('desk-new'));
+    fireEvent.click(row('s2'));
+    fireEvent.click(row('s1'), { metaKey: true });
+    const s = desks.get();
+    expect(s.activeId).toBe(s.desks[0].id);
+    expect(s.desks.map((d) => d.panes.map((p) => p.session))).toEqual([['s1'], ['s2']]);
+  });
+
+  it('a full desk opens the next session in a new desk', () => {
+    setup(['s1', 's2', 's3', 's4', 's5'].map((id) => session(id, { title: `T-${id}` })));
+    render(<App />);
+    openSidebar();
+    for (const id of ['s1', 's2', 's3', 's4']) fireEvent.click(row(id));
+    expect(panes()).toHaveLength(4);
+    fireEvent.click(row('s5'));
+    expect(screen.getAllByTestId('desk-tab')).toHaveLength(2);
+    const s = desks.get();
+    expect(s.activeId).toBe(s.desks[1].id);
+    expect(shown()).toEqual(['T-s5']);
   });
 
   it('a removed session leaves an empty pane behind', () => {
@@ -97,7 +138,7 @@ describe('App · Desks', () => {
     render(<App />);
     openSidebar();
     fireEvent.click(row('s1'));
-    fireEvent.click(row('s2'), { ctrlKey: true });
+    fireEvent.click(row('s2'));
     act(() => { store.set((s) => { const { s2: _gone, ...rest } = s.sessions; return { ...s, sessions: rest }; }); });
     expect(shown()).toEqual(['T-s1', 'new']);
   });
@@ -116,11 +157,11 @@ describe('App · Desks', () => {
     render(<App />);
     openSidebar();
     fireEvent.click(row('s1'));
-    fireEvent.click(row('s2'), { metaKey: true });
+    fireEvent.click(row('s2'));
     expect(archived()).toEqual([]);
     // Replace s1 (pane 0) with s3.
     fireEvent.mouseDown(panes()[0]);
-    fireEvent.click(row('s3'));
+    fireEvent.click(row('s3'), { metaKey: true });
     expect(archived()).toEqual([{ id: 's1', body: { archived: true } }]);
   });
 
@@ -191,25 +232,33 @@ describe('App · Desks', () => {
     expect(paneDrafts.get(id)).toBeUndefined();
   });
 
-  it('sidebar new session empties the focused pane with the project preset', () => {
+  it('sidebar new session fills the empty focused pane, appends when all are filled', () => {
     setup();
     render(<App />);
     openSidebar();
-    fireEvent.click(row('s1'));
-    fireEvent.click(row('s2'), { metaKey: true });
     fireEvent.click(screen.getByRole('button', { name: '+ Session' }));
-    expect(shown()).toEqual(['T-s1', 'new']);
-    expect(within(panes()[1]).getByTestId('project-root')).toHaveValue('/p');
+    expect(shown()).toEqual(['new']);
+    expect(within(panes()[0]).getByTestId('project-root')).toHaveValue('/p');
+    fireEvent.click(row('s1'));
+    fireEvent.click(row('s2'));
+    fireEvent.click(screen.getByRole('button', { name: '+ Session' }));
+    expect(shown()).toEqual(['T-s1', 'T-s2', 'new']);
+    expect(focused()).toBe(2);
+    expect(within(panes()[2]).getByTestId('project-root')).toHaveValue('/p');
   });
 
-  it('a deep link opens in the focused pane', () => {
+  it('a deep link to a session in another desk switches desk', () => {
     setup();
     render(<App />);
     openSidebar();
     fireEvent.click(row('s1'));
-    fireEvent.click(row('s2'), { metaKey: true });
-    act(() => { location.hash = '#session=s3'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
-    expect(shown()).toEqual(['T-s1', 'T-s3']);
+    fireEvent.click(row('s2'));
+    fireEvent.click(screen.getByTestId('desk-new'));
+    act(() => { location.hash = '#session=s1'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    const s = desks.get();
+    expect(s.activeId).toBe(s.desks[0].id);
+    expect(shown()).toEqual(['T-s1', 'T-s2']);
+    expect(focused()).toBe(0);
   });
 
   it('survives a reload with the same panes', () => {
@@ -217,7 +266,7 @@ describe('App · Desks', () => {
     const first = render(<App />);
     openSidebar();
     fireEvent.click(row('s1'));
-    fireEvent.click(row('s2'), { metaKey: true });
+    fireEvent.click(row('s2'));
     first.unmount();
     desks.replace(parseDesks(JSON.parse(localStorage.getItem(DESKS_KEY)!)));
     render(<App />);

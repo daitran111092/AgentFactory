@@ -6,7 +6,7 @@ vi.mock('../src/state/connection.ts', () => ({ connect: () => () => {}, loadSess
 vi.mock('../src/line/draw.ts', async (orig) => ({ ...(await orig<typeof import('../src/line/draw.ts')>()), drawScene: vi.fn() }));
 
 import { App } from '../src/App.tsx';
-import { defaultDesks, desks } from '../src/state/desks.ts';
+import { defaultDesks, desks, focusPane, openReplace } from '../src/state/desks.ts';
 import { store } from '../src/state/store.ts';
 import { initialNav, nav } from '../src/state/nav.ts';
 import { installCanvasStubs } from './helpers/canvas.ts';
@@ -35,14 +35,18 @@ const open = (id: string) => act(() => {
   location.hash = `#session=${id}`;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 });
+/** Cmd/Ctrl+click: the session takes the focused pane, so the one there leaves the Desk. */
+const replace = (id: string) => act(() => desks.set((s) => openReplace(s, id)));
 
 describe('App · Mark Done sessions go to Archived once left', () => {
-  it('archives a done session when another session is opened', () => {
-    setup([session('s1', { state: 'done' }), session('s2')]);
+  it('archives a done session when another session replaces it, not while it stays beside', () => {
+    setup([session('s1', { state: 'done' }), session('s2'), session('s3')]);
     render(<App />);
     open('s1');
+    open('s2'); // a new pane: s1 is still on the Desk
     expect(archived()).toEqual([]);
-    open('s2');
+    act(() => desks.set((s) => focusPane(s, 0)));
+    replace('s3');
     expect(archived()).toEqual([{ id: 's1', body: { archived: true } }]);
   });
 
@@ -52,7 +56,7 @@ describe('App · Mark Done sessions go to Archived once left', () => {
     open('s1');
     act(() => { store.set((s) => ({ ...s, sessions: { ...s.sessions, s1: { ...s.sessions.s1!, state: 'done' } } })); });
     expect(archived()).toEqual([]);
-    open('s2');
+    replace('s2');
     expect(archived()).toEqual([{ id: 's1', body: { archived: true } }]);
   });
 

@@ -189,14 +189,14 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
 
   app.get('/api/state', async (): Promise<StateSnapshot> => ({
     projects: d.repo.listProjects(), sessions: d.repo.listSessions(), interactions: d.broker.pending(),
-    slices: d.repo.getAllSlices(), units: d.world.getAllUnits(), zones: d.world.getAllZones(), agents: d.agents?.list() ?? [], lines: d.lines?.list() ?? [], pins: d.repo.listAllPins(), groups: d.repo.listGroups(), mcp: d.sessions.mcpStatus(),
+    slices: d.repo.getAllSlices(), units: d.world.getAllUnits(), zones: d.world.getAllZones(), agents: d.agents?.list() ?? [], lines: d.lines?.list() ?? [], pins: d.repo.listAllPins(), closedTasks: d.repo.listAllClosedTasks(), groups: d.repo.listGroups(), mcp: d.sessions.mcpStatus(),
     ...(d.accounts ? { accounts: d.accounts.list(), settings: d.accounts.settings() } : {}),
     lastSeq: d.bus.lastSeq(),
   }));
 
   app.get('/api/sessions/:id/events', async (req: FastifyRequest<{ Params: { id: string } }>) => {
     if (!d.repo.getSession(req.params.id)) throw new AppError(404, 'Session not found');
-    return d.repo.eventsForSession(req.params.id, { excludeTypes: ['line.updated', 'line.removed', 'pins.updated', 'line.reported', 'session.env'] });
+    return d.repo.eventsForSession(req.params.id, { excludeTypes: ['line.updated', 'line.removed', 'pins.updated', 'closed-tasks.updated', 'line.reported', 'session.env'] });
   });
 
   // HUD: git state + Claude config counts of the session's cwd, computed fresh (live updates come as `session.env`).
@@ -248,6 +248,21 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     if (!d.repo.getSession(req.params.id)) throw new AppError(404, 'Session not found');
     d.repo.unpinMessage(req.params.id, seq);
     return publishPins(req.params.id);
+  });
+
+  // Closed tasks (Tasks tab): ids ride in the body — unit ids hold '/', '#' and ':'.
+  app.post('/api/sessions/:id/closed-tasks', async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const { unitIds, closed } = obj(req.body);
+    if (!Array.isArray(unitIds) || !unitIds.length || !unitIds.every((u) => typeof u === 'string' && u)) throw bad('unitIds must be a non-empty array of ids');
+    if (typeof closed !== 'boolean') throw bad('closed must be a boolean');
+    const sessionId = req.params.id;
+    if (!d.repo.getSession(sessionId)) throw new AppError(404, 'Session not found');
+    if (closed) d.repo.closeTasks(sessionId, unitIds as string[]);
+    else for (const u of unitIds as string[]) d.repo.reopenTask(sessionId, u);
+    const ids = d.repo.listClosedTasks(sessionId);
+    const ev = d.bus.publish({ t: 'closed-tasks.updated', sessionId, unitIds: ids });
+    d.repo.pruneClosedTaskEvents(sessionId, ev.seq);
+    return ids;
   });
 
   app.get('/api/projects', async () => d.repo.listVisibleProjects());

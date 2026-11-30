@@ -222,12 +222,15 @@ export type AppEventBody =
   | { t: 'line.reported'; sessionId: string; tool: ReportTool; input: Record<string, unknown> }
   /** Full pin list of one session after a pin/unpin (newest first). */
   | { t: 'pins.updated'; sessionId: string; pins: PinnedMessageDTO[] }
+  | { t: 'closed-tasks.updated'; sessionId: string; unitIds: string[] }
   /** Full group list of one project after a create / rename / delete. */
   | { t: 'groups.updated'; projectId: string; groups: SessionGroupDTO[] }
   /** An `mcp-remote` login changed state; keyed by server url (shared by every session declaring it). */
   | { t: 'mcp.login'; url: string; state: McpLoginState; error?: string };
 
 /** A chat message the user pinned; `text` is a snapshot so the pin outlives the pruned event. */
+/** A Tasks-tab task the user closed (moved into the session's Closed group); unitId is the line unit id. */
+export interface ClosedTaskDTO { sessionId: string; unitId: string; closedAt: string }
 export interface PinnedMessageDTO { sessionId: string; seq: number; role: 'user' | 'assistant'; text: string; pinnedAt: string }
 
 export type AppEvent = AppEventBody & { seq: number; at: string };
@@ -539,7 +542,7 @@ export function applyAgentEvent(agents: AgentMap, e: AppEvent): AgentMap {
   }
 }
 
-export interface StateSnapshot { projects: ProjectDTO[]; sessions: SessionDTO[]; interactions: Interaction[]; slices?: Slice[]; units?: Unit[]; agents?: AgentDTO[]; zones?: ZoneDTO[]; accounts?: AccountDTO[]; settings?: AppSettingsDTO; lines?: SessionLineDTO[]; pins?: PinnedMessageDTO[]; groups?: SessionGroupDTO[]; mcp?: Record<string, McpServerStatus[]>; lastSeq: number }
+export interface StateSnapshot { projects: ProjectDTO[]; sessions: SessionDTO[]; interactions: Interaction[]; slices?: Slice[]; units?: Unit[]; agents?: AgentDTO[]; zones?: ZoneDTO[]; accounts?: AccountDTO[]; settings?: AppSettingsDTO; lines?: SessionLineDTO[]; pins?: PinnedMessageDTO[]; closedTasks?: ClosedTaskDTO[]; groups?: SessionGroupDTO[]; mcp?: Record<string, McpServerStatus[]>; lastSeq: number }
 
 export type RunnerEvent =
   | { kind: 'event'; body: AppEventBody }

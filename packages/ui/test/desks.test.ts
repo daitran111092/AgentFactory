@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DESKS_KEY, MAX_PANES, activeDesk, addPane, closePane, deleteDesk, deskSessionIds, deskTitle, defaultDesks, desks,
-  focusPane, focusedSession, fillPane, forgetSession, newDesk, openBeside, openInFocused, parseDesks, renameDesk,
-  setEmpty, setRatio, switchDesk, type DesksState, type Pane,
+  deskOf, emptyPaneIndex, focusPane, focusedSession, fillPane, forgetSession, newDesk, openReplace, openSession,
+  parseDesks, placeEmpty, renameDesk, setRatio, switchDesk, type Desk, type DesksState, type Pane,
 } from '../src/state/desks';
 
 let n = 0;
@@ -13,6 +13,9 @@ const mk = (sessions: (string | null)[], over: Partial<DesksState['desks'][0]> =
   activeId: 'd1',
 });
 const sess = (s: DesksState) => activeDesk(s).panes.map((p) => p.session);
+const desk = (id: string, sessions: (string | null)[], focus = 0): Desk =>
+  ({ id, name: null, dir: 'row', panes: sessions.map((x) => pane(x)), ratios: { outer: 0.5, inner1: 0.5, inner2: 0.5 }, focus });
+const two = (): DesksState => ({ desks: [desk('d1', ['a']), desk('d2', ['x', 'y'])], activeId: 'd1' });
 
 describe('defaultDesks / parseDesks', () => {
   it('default shape', () => {
@@ -43,6 +46,10 @@ describe('defaultDesks / parseDesks', () => {
     const dup = parseDesks({ desks: [d({ panes: [{ id: 'a', session: 's' }, { id: 'b', session: 's' }] })], activeId: 'd' });
     expect(sess(dup)).toEqual(['s', null]);
   });
+  it('parseDesks dedupes across desks', () => {
+    const raw = { desks: [{ id: 'd1', panes: [{ id: 'p1', session: 'a' }] }, { id: 'd2', panes: [{ id: 'p2', session: 'a' }, { id: 'p3', session: 'b' }] }], activeId: 'd1' };
+    expect(parseDesks(raw).desks.map((d) => d.panes.map((p) => p.session))).toEqual([['a'], [null, 'b']]);
+  });
   it('roundtrips', () => {
     const s = mk(['a', null, 'b']);
     expect(parseDesks(JSON.parse(JSON.stringify(s)))).toEqual(s);
@@ -50,36 +57,83 @@ describe('defaultDesks / parseDesks', () => {
 });
 
 describe('transitions', () => {
-  it('openInFocused replaces focused', () => {
-    expect(sess(openInFocused(mk(['a', 'b']), 'c'))).toEqual(['c', 'b']);
-  });
-  it('openInFocused already open elsewhere → focus only', () => {
-    const s = openInFocused(mk(['a', 'b']), 'b');
+  it('openSession in active desk → focus only', () => {
+    const s = openSession(mk(['a', 'b']), 'b');
     expect(sess(s)).toEqual(['a', 'b']);
     expect(activeDesk(s).focus).toBe(1);
   });
-  it('openInFocused same as focused → same ref', () => {
-    const s = mk(['a', 'b']);
-    expect(openInFocused(s, 'a')).toBe(s);
+  it('openSession in other desk → switch + focus', () => {
+    const s0 = two();
+    const s = openSession(s0, 'y');
+    expect(s.activeId).toBe('d2');
+    expect(activeDesk(s).focus).toBe(1);
+    expect(s.desks[0]).toBe(s0.desks[0]);
   });
-  it('openBeside n=1→2 row, focused', () => {
-    const s = openBeside(mk(['a']), 'b');
+  it('openSession fills focused empty pane, else first empty', () => {
+    expect(sess(openSession(mk([null, 'a']), 'c'))).toEqual(['c', 'a']);
+    const s = openSession(mk(['a', null]), 'c');
+    expect(sess(s)).toEqual(['a', 'c']);
+    expect(activeDesk(s).focus).toBe(1);
+  });
+  it('openSession appends n=1→2 row; n=2→3 keeps dir', () => {
+    const s = openSession(mk(['a'], { dir: 'col' }), 'b');
     expect(sess(s)).toEqual(['a', 'b']);
     expect(activeDesk(s)).toEqual(expect.objectContaining({ dir: 'row', focus: 1 }));
+    const t3 = openSession(mk(['a', 'b'], { dir: 'col' }), 'c');
+    expect(sess(t3)).toEqual(['a', 'b', 'c']);
+    expect(activeDesk(t3)).toEqual(expect.objectContaining({ dir: 'col', focus: 2 }));
   });
-  it('openBeside n=2→3 keeps dir', () => {
-    const s = openBeside(mk(['a', 'b'], { dir: 'col' }), 'c');
-    expect(sess(s)).toEqual(['a', 'b', 'c']);
-    expect(activeDesk(s).dir).toBe('col');
+  it('openSession at 4 → new desk after active', () => {
+    const s0: DesksState = { desks: [desk('d1', ['a', 'b', 'c', 'd']), desk('d2', ['x'])], activeId: 'd1' };
+    const s = openSession(s0, 'e');
+    expect(s.desks.map((d) => d.id)[0]).toBe('d1');
+    expect(s.desks[2].id).toBe('d2');
+    expect(s.activeId).toBe(s.desks[1].id);
+    expect(sess(s)).toEqual(['e']);
+    expect(s.desks[0]).toBe(s0.desks[0]);
   });
-  it('openBeside n=4 replaces focused', () => {
-    const s = openBeside(mk(['a', 'b', 'c', 'd'], { focus: 2 }), 'e');
-    expect(sess(s)).toEqual(['a', 'b', 'e', 'd']);
+  it('openSession already focused → same ref', () => {
+    const s = mk(['a', 'b']);
+    expect(openSession(s, 'a')).toBe(s);
   });
-  it('openBeside already open → focus only', () => {
-    const s = openBeside(mk(['a', 'b']), 'b');
-    expect(sess(s)).toEqual(['a', 'b']);
+  it('openReplace not open → replaces focused', () => {
+    const s = openReplace(mk(['a', 'b'], { focus: 1 }), 'c');
+    expect(sess(s)).toEqual(['a', 'c']);
+  });
+  it('openReplace in other desk → switch, no replace', () => {
+    const s0 = two();
+    const s = openReplace(s0, 'x');
+    expect(s.activeId).toBe('d2');
+    expect(activeDesk(s).focus).toBe(0);
+    expect(s.desks.map(deskSessionIds)).toEqual([['a'], ['x', 'y']]);
+  });
+  it('openReplace already focused → same ref', () => {
+    const s = mk(['a', 'b']);
+    expect(openReplace(s, 'a')).toBe(s);
+  });
+  it('placeEmpty reuses empty pane with root', () => {
+    const s0 = mk(['a', null]);
+    const s = placeEmpty(s0, '/r');
+    expect(activeDesk(s).panes[1]).toEqual({ id: activeDesk(s0).panes[1].id, session: null, root: '/r' });
     expect(activeDesk(s).focus).toBe(1);
+  });
+  it('placeEmpty appends, then new desk at 4', () => {
+    const s = placeEmpty(mk(['a']), '/r');
+    expect(activeDesk(s).panes[1]).toEqual(expect.objectContaining({ session: null, root: '/r' }));
+    expect(activeDesk(s).focus).toBe(1);
+    const full: DesksState = { desks: [desk('d1', ['a', 'b', 'c', 'd']), desk('d2', ['x'])], activeId: 'd1' };
+    const f = placeEmpty(full, '/r');
+    expect(f.desks).toHaveLength(3);
+    expect(f.activeId).toBe(f.desks[1].id);
+    expect(activeDesk(f).panes).toEqual([expect.objectContaining({ session: null, root: '/r' })]);
+  });
+  it('deskOf / emptyPaneIndex', () => {
+    expect(deskOf(two(), 'y')).toEqual({ deskId: 'd2', index: 1 });
+    expect(deskOf(two(), 'zz')).toBeNull();
+    expect(emptyPaneIndex(desk('d', [null, 'a']))).toBe(0);
+    expect(emptyPaneIndex(desk('d', ['a', null, null], 2))).toBe(2);
+    expect(emptyPaneIndex(desk('d', ['a', null, null], 0))).toBe(1);
+    expect(emptyPaneIndex(desk('d', ['a']))).toBe(-1);
   });
   it('addPane', () => {
     const s = addPane(mk(['a']), 'col');
@@ -107,16 +161,16 @@ describe('transitions', () => {
     const s = closePane(mk(['A', 'B', 'C'], { focus: 2 }), 0);
     expect(focusedSession(s)).toBe('C');
   });
-  it('focusPane / setEmpty / fillPane / setRatio', () => {
+  it('focusPane / fillPane / setRatio', () => {
     const s = mk(['a', 'b']);
     expect(focusedSession(focusPane(s, 1))).toBe('b');
     expect(focusPane(s, 5)).toBe(s);
-    const e = setEmpty(focusPane(s, 1), '/root');
-    expect(activeDesk(e).panes[1]).toEqual(expect.objectContaining({ session: null, root: '/root' }));
-    const id = activeDesk(e).panes[1].id;
+    const e = placeEmpty(s, '/root');
+    expect(activeDesk(e).panes[2]).toEqual(expect.objectContaining({ session: null, root: '/root' }));
+    const id = activeDesk(e).panes[2].id;
     const f = fillPane(e, id, 'z');
-    expect(activeDesk(f).panes[1].session).toBe('z');
-    expect(activeDesk(f).panes[1].root).toBeUndefined();
+    expect(activeDesk(f).panes[2].session).toBe('z');
+    expect(activeDesk(f).panes[2].root).toBeUndefined();
     const r = setRatio(s, 'outer', 0.7);
     expect(activeDesk(r).ratios.outer).toBe(0.7);
     expect(setRatio(s, 'outer', 0.5)).toBe(s);
@@ -126,6 +180,13 @@ describe('transitions', () => {
     const s = mk(['a', null]);
     const f = fillPane(s, activeDesk(s).panes[1].id, 'a');
     expect(sess(f)).toEqual(['a', null]);
+  });
+  it('fillPane finds the pane in an inactive desk; no duplicate across desks', () => {
+    const s0: DesksState = { desks: [desk('d1', [null]), desk('d2', ['x'])], activeId: 'd2' };
+    const f = fillPane(s0, s0.desks[0].panes[0].id, 'n');
+    expect(f.activeId).toBe('d2');
+    expect(f.desks.map(deskSessionIds)).toEqual([['n'], ['x']]);
+    expect(fillPane(s0, s0.desks[0].panes[0].id, 'x')).toBe(s0);
   });
   it('forgetSession in all desks', () => {
     let s = mk(['s1', 's2']);

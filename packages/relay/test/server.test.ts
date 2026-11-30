@@ -32,6 +32,22 @@ beforeEach(async () => {
 afterEach(async () => { delete process.env.RELAY_TEST_TOKEN; await app.close(); });
 
 describe('relay server', () => {
+  it('serves an empty Digital Asset Links list when no TWA app is configured', async () => {
+    const r = await app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual([]);
+  });
+  it('serves Digital Asset Links for the configured app so it opens the UI as a Trusted Web Activity', async () => {
+    const sha = Array.from({ length: 32 }, () => 'AB').join(':');
+    const twa = await buildRelay(loadRelayConfig({ RELAY_BRIDGE_SECRET: 'bsec', RELAY_TWA_PACKAGE: 'com.example.companion', RELAY_TWA_SHA256: sha }));
+    try {
+      const r = await twa.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+      expect(r.headers['content-type']).toMatch(/application\/json/);
+      const [stmt] = r.json();
+      expect(stmt.relation).toEqual(['delegate_permission/common.handle_all_urls']);
+      expect(stmt.target).toEqual({ namespace: 'android_app', package_name: 'com.example.companion', sha256_cert_fingerprints: [sha] });
+    } finally { await twa.close(); }
+  });
   it('rejects a bridge with a wrong secret', async () => {
     await expect(open('/bridge?secret=wrong')).rejects.toBeTruthy();
   });

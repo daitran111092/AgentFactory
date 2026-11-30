@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { useEffect } from 'react';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import { DeskPanes, clampRatio, layout, MIN_PANE_W, MIN_PANE_H } from '../src/components/DeskPanes.tsx';
-import { addPane, closePane, openBeside, type Desk, type Dir, type DesksState } from '../src/state/desks.ts';
+import { addPane, closePane, openSession, type Desk, type Dir, type DesksState } from '../src/state/desks.ts';
 
 afterEach(cleanup);
 
@@ -138,7 +138,7 @@ describe('DeskPanes', () => {
       let s: DesksState = { activeId: 'd', desks: [{ ...mk(0), panes: [{ id: 'p0', session: 'A' }] }] };
       const r = render(view(active(s)));
       const nodeA = r.getByTestId('probe-A');
-      s = openBeside(s, 'B'); r.rerender(view(active(s)));
+      s = openSession(s, 'B'); r.rerender(view(active(s)));
       s = addPane(s); r.rerender(view(active(s)));
       const cId = active(s).panes[2].id;
       s = addPane(s); r.rerender(view(active(s)));
@@ -159,7 +159,7 @@ describe('DeskPanes', () => {
 
     it('after a close leaves DOM focus nowhere, the focused pane\'s composer gets it (autoFocus no longer re-runs)', () => {
       let s: DesksState = { activeId: 'd', desks: [{ ...mk(0), panes: [{ id: 'p0', session: 'A' }] }] };
-      s = openBeside(s, 'B');
+      s = openSession(s, 'B');
       const v = (d: Desk) => <DeskPanes desk={d} renderPane={(p) => <textarea data-testid="composer-input" aria-label={p.session ?? ''} />} onFocus={() => {}} onRatio={() => {}} />;
       const r = render(v(active(s)));
       (document.activeElement as HTMLElement | null)?.blur();
@@ -170,7 +170,7 @@ describe('DeskPanes', () => {
     it('closing the first pane keeps the others (and their DOM) mounted', () => {
       mounts = {};
       let s: DesksState = { activeId: 'd', desks: [{ ...mk(0), panes: [{ id: 'p0', session: 'A' }] }] };
-      s = openBeside(s, 'B'); s = openBeside(s, 'C');
+      s = openSession(s, 'B'); s = openSession(s, 'C');
       const r = render(view(active(s)));
       const nodeC = r.getByTestId('probe-C');
       s = closePane(s, 0); r.rerender(view(active(s)));

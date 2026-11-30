@@ -11,7 +11,7 @@ import { App } from '../src/App.tsx';
 import { DeskBar } from '../src/components/DeskBar.tsx';
 import { store } from '../src/state/store.ts';
 import { initialNav, nav } from '../src/state/nav.ts';
-import { activeDesk, defaultDesks, desks, newDesk, openInFocused } from '../src/state/desks.ts';
+import { activeDesk, defaultDesks, desks, newDesk, openSession } from '../src/state/desks.ts';
 import { installCanvasStubs } from './helpers/canvas.ts';
 import { session, slice, uiState } from './helpers/world.ts';
 
@@ -49,7 +49,7 @@ describe('DeskBar', () => {
   it('title follows the first pane session, else "New desk"', () => {
     render(<DeskBar />);
     expect(labels()).toEqual(['New desk']);
-    act(() => desks.set((s) => openInFocused(s, 's1')));
+    act(() => desks.set((s) => openSession(s, 's1')));
     expect(labels()).toEqual(['T-s1']);
   });
 
@@ -75,7 +75,7 @@ describe('DeskBar', () => {
   });
 
   it('close on the active Desk selects a neighbour and leaves sessions alone', () => {
-    desks.set((s) => openInFocused(s, 's1'));
+    desks.set((s) => openSession(s, 's1'));
     desks.set(newDesk);
     render(<DeskBar />);
     expect(tabs()).toHaveLength(2);
@@ -92,7 +92,7 @@ describe('App: Desks', () => {
     fireEvent.keyDown(target, { key, ctrlKey: true, ...init });
 
   it('Ctrl+2 switches to Desk 2; switching unmounts Desk 1 panes', () => {
-    desks.set((s) => openInFocused(s, 's1'));
+    desks.set((s) => openSession(s, 's1'));
     desks.set(newDesk);
     desks.set((s) => ({ ...s, activeId: s.desks[0].id }));
     render(<App />);

@@ -83,6 +83,7 @@ export const Api = {
   sessionEnv: (id: string) => call<SessionEnvDTO>('GET', `/api/sessions/${id}/env`),
   confirmUnit: (id: string, unitId: string) => call<SessionLineDTO>('POST', `/api/sessions/${id}/line/confirm`, { unitId }),
   pinMessage: (id: string, seq: number) => call<PinnedMessageDTO[]>('POST', `/api/sessions/${id}/pins`, { seq }),
+  setTasksClosed: (id: string, unitIds: string[], closed: boolean) => call<string[]>('POST', `/api/sessions/${id}/closed-tasks`, { unitIds, closed }),
   unpinMessage: (id: string, seq: number) => call<PinnedMessageDTO[]>('DELETE', `/api/sessions/${id}/pins/${seq}`),
   listProjects: () => call<ProjectDTO[]>('GET', '/api/projects'),
   /** Opens the native Finder chooser on the daemon's Mac; `root` is null when cancelled. */
