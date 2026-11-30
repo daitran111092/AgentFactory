@@ -27,12 +27,12 @@ describe('HudBar', () => {
     const hud = screen.getByTestId('hud-bar');
     expect(hud).not.toHaveTextContent('NaN');
     expect(hud).not.toHaveTextContent('Context');
-    expect(hud).not.toHaveTextContent('5h');
+    expect(screen.queryByTestId('hud-5h')).toBeNull(); // not a text match: the session age (e.g. '⏱ 1515h') contains '5h'
     expect(hud).not.toHaveTextContent('$');
   });
   it('hides 5h when the account has no usage', () => {
     render(<HudBar session={session('s1')} account={acc({ fiveHour: null })} />);
-    expect(screen.getByTestId('hud-bar')).not.toHaveTextContent('5h');
+    expect(screen.queryByTestId('hud-5h')).toBeNull();
   });
   it('colours CTX by level', () => {
     const { rerender } = render(<HudBar session={{ ...session('s1'), ctxUsed: 150_000, ctxWindow: 200_000 }} account={null} />);
