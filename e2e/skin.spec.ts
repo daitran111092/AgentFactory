@@ -25,3 +25,22 @@ test('the Spider-Man skin hangs its spiders, and takes them down on leaving', as
   await picker.selectOption('shapez');
   await expect(page.getByTestId('spidey-danglers')).toHaveCount(0);
 });
+
+test('the themed picker opens a listbox, takes a click and the keyboard, and matches the skin', async ({ page }) => {
+  await page.goto(`/?token=${token()}`, { waitUntil: 'domcontentloaded' });
+  const trigger = page.locator('.ui-select-trigger.theme-select');
+  await trigger.click();
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  await list.locator('[role="option"][data-value="hud"]').click();
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'hud');
+  await expect(page.getByTestId('theme-select')).toHaveValue('hud');
+  // The popover takes the skin's tokens (HUD has square corners), not the OS menu look.
+  await trigger.click();
+  await expect(list).toHaveCSS('border-radius', '2px');
+
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'shapez');
+});
