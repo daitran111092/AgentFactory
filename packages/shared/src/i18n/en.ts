@@ -129,6 +129,8 @@ export const en = {
   'session.modeIcon.acceptEdits': 'auto-edit',
   'session.modeIcon.plan': 'plan',
   'session.effortDefault': 'Default',
+  'session.model': 'Model',
+  'session.modelDefault': 'Default',
   'session.effortDefaultNotice': 'Effort "Default" applies from the session\'s next start.',
   'session.modeChangeFailed': "Couldn't change the mode: {reason}",
   'session.cleared': '— context cleared —',

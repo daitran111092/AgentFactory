@@ -48,6 +48,7 @@ export class CliRunner implements Runner {
       ...(opts.resumeId ? ['--resume', opts.resumeId] : []),
       ...(opts.permissionMode ? ['--permission-mode', opts.permissionMode] : []),
       ...(opts.effort ? ['--effort', opts.effort] : []),
+      ...(opts.model ? ['--model', opts.model] : []),
     ];
     const child = spawn(this.cfg.claude.command, args, {
       cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'],

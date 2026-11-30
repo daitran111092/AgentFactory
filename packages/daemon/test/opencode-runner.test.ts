@@ -170,6 +170,15 @@ describe('OpencodeRunner', () => {
     ]);
   });
 
+  it('applies the chosen model on start through the ACP model config option', async () => {
+    const f = fake({ turns: [[{ say: 'ok' }]] });
+    const h = f.runner.start({ sessionId: 's1', cwd: tmpDir(), model: 'github-copilot/claude-opus-5.5', prompt: { text: 'go' } });
+    await collect(h, (_e, all) => turns(all) === 1); await h.stop();
+    expect(calls(f.log(), 'session/set_config_option').map((m) => m.params)).toEqual([
+      { sessionId: 'op-sess-0', configId: 'model', value: 'github-copilot/claude-opus-5.5' },
+    ]);
+  });
+
   it('applies the stored mode/effort on start, and setPermissionMode/setEffort while live', async () => {
     const f = fake({ turns: [[{ say: 'ok' }]] });
     const h = f.runner.start({ sessionId: 's1', cwd: tmpDir(), permissionMode: 'plan', effort: 'high', prompt: { text: 'go' } });

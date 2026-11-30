@@ -84,6 +84,23 @@ describe('NewSession — permission mode + effort', () => {
     expect(screen.getByTestId('new-effort-select')).toHaveValue('high');
   });
 
+  it('offers Default + the Claude models; sends the pick and remembers it', async () => {
+    vi.mocked(Api.addProject).mockResolvedValue(proj({ id: 'V', root: '/Users/me/visible-proj', name: 'visible-proj' }));
+    vi.mocked(Api.createSession).mockResolvedValue({ id: 'new-2' } as SessionDTO);
+    const onCreated = vi.fn();
+    render(<NewSession onCreated={onCreated} />);
+    expect(values('new-model-select')).toEqual(['', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+    expect(screen.getByTestId('new-model-select')).toHaveValue('');
+    fireEvent.change(screen.getByTestId('new-model-select'), { target: { value: 'claude-sonnet-5-5' } });
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-2'));
+    expect(Api.createSession).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }));
+    cleanup();
+    render(<NewSession onCreated={() => {}} />);
+    expect(screen.getByTestId('new-model-select')).toHaveValue('claude-sonnet-5-5');
+  });
+
   it('falls back to defaults when the stored choice is corrupt or not an app mode', () => {
     localStorage.setItem(NEW_SESSION_SETTINGS_KEY, JSON.stringify({ permissionMode: 'bypassPermissions', effort: 'ultra' }));
     render(<NewSession onCreated={() => {}} />);

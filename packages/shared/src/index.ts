@@ -14,6 +14,20 @@ export type ObservedPermissionMode = PermissionMode | (string & {});
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
+/** A model a new session can start on: `id` goes to the agent CLI, `label` is shown. */
+export interface ModelOption { id: string; label: string }
+/** Claude models offered when starting a session (`--model`); null = the CLI's own default (user settings). */
+export const CLAUDE_MODELS = [
+  { id: 'claude-fable-5-2', label: 'Fable 5.2' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+] as const;
+/** Any model id a vendor CLI could take — Claude (`opus`, `claude-opus-5-5[1m]`), Codex (`gpt-5.3-codex`),
+ *  OpenCode (`provider/model`, `google-vertex/claude-opus-5-5@default`) — never something that reads as a flag. */
+export const isModelId = (v: unknown): v is string =>
+  typeof v === 'string' && v.length <= 128 && /^[a-z0-9][a-z0-9._:/@\-]*(\[1m\])?$/i.test(v);
+
 export const isPermissionMode = (v: unknown): v is PermissionMode =>
   typeof v === 'string' && (PERMISSION_MODES as readonly string[]).includes(v);
 export const isEffortLevel = (v: unknown): v is EffortLevel =>
@@ -90,6 +104,8 @@ export interface SessionDTO {
   claudeSessionId: string | null; runner: 'cli' | 'sdk'; state: SessionState; title: string;
   tokensIn: number; tokensOut: number; costUsd: number; lastError: string | null;
   permissionMode: ObservedPermissionMode; effort: EffortLevel | null;
+  /** Model the session starts (and resumes) with; null / absent = the vendor CLI's default. */
+  model?: string | null;
   favorite: boolean;
   /** A turn ended and the user hasn't looked yet (purple dot); cleared by a new message or "Mark Done". */
   needsReview: boolean;

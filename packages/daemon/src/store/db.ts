@@ -73,6 +73,7 @@ const ADDED_COLUMNS: Record<string, [name: string, decl: string][]> = {
   sessions: [
     ['permission_mode', "TEXT NOT NULL DEFAULT 'default'"],
     ['effort', 'TEXT'],
+    ['model', 'TEXT'],
     ['favorite', 'INTEGER NOT NULL DEFAULT 0'],
     ['needs_review', 'INTEGER NOT NULL DEFAULT 0'],
     ['vendor', "TEXT NOT NULL DEFAULT 'claude'"],

@@ -183,9 +183,9 @@ function HistoryPreview({ entry, folder, appSessionId, onOpened }: {
             submitLabel={t(how === 'resume' ? 'history.howResume' : 'session.start')} onSubmit={async (input) => {
               const p = await Api.addProject(entry.projectRoot);
               store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
-              const { permissionMode, effort } = loadNewSessionDefaults();
+              const { permissionMode, effort, models } = loadNewSessionDefaults();
               const s = await Api.createSession({
-                projectId: p.id, text: input.text, images: input.images, title: entry.title, vendor: 'claude', permissionMode, effort,
+                projectId: p.id, text: input.text, images: input.images, title: entry.title, vendor: 'claude', permissionMode, effort, model: models.claude ?? null,
                 ...(how === 'resume' ? { resumeId: entry.claudeSessionId } : { continueFrom: entry.claudeSessionId }),
               });
               onOpened(s.id);

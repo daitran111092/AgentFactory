@@ -11,7 +11,7 @@ import { initialState } from '../src/state/reduce.ts';
 
 vi.mock('../src/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api.ts')>();
-  return { ...actual, Api: { ...actual.Api, suggestions: vi.fn(), addProject: vi.fn(), createSession: vi.fn() } };
+  return { ...actual, Api: { ...actual.Api, suggestions: vi.fn(), addProject: vi.fn(), createSession: vi.fn(), models: vi.fn() } };
 });
 
 const acc = (id: string, over: Partial<AccountDTO> = {}): AccountDTO => ({ id, vendor: 'claude', label: `${id}@x`, email: null, plan: null, isDefault: false,
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.mocked(Api.suggestions).mockResolvedValue([]);
   vi.mocked(Api.addProject).mockResolvedValue(proj);
   vi.mocked(Api.createSession).mockResolvedValue({ id: 's9' } as SessionDTO);
+  vi.mocked(Api.models).mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); store.set(() => initialState); });
 
@@ -85,6 +86,25 @@ describe('NewSession · vendor toggle', () => {
     expect(req).toMatchObject({ projectId: 'P', text: 'hi', vendor: 'codex' });
     expect(req).not.toHaveProperty('permissionMode');
     expect(req).not.toHaveProperty('effort');
+  });
+
+  it('Codex offers its CLI model list; the typed model is sent and remembered per vendor', async () => {
+    vi.mocked(Api.models).mockResolvedValue([{ id: 'gpt-5.3-codex', label: 'GPT-5.3 Codex' }]);
+    seed(both);
+    render(<NewSession onCreated={() => {}} />);
+    fireEvent.change(screen.getByTestId('new-model-select'), { target: { value: 'claude-haiku-5-5' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+    await waitFor(() => expect(Api.models).toHaveBeenCalledWith('codex'));
+    const input = screen.getByTestId('new-model-input') as HTMLInputElement;
+    expect(input.value).toBe('');
+    await waitFor(() => expect(document.getElementById(input.getAttribute('list')!)!.querySelector('option[value="gpt-5.3-codex"]')).not.toBeNull());
+    fireEvent.change(input, { target: { value: 'gpt-5.3-codex' } });
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(Api.createSession).toHaveBeenCalled());
+    expect(vi.mocked(Api.createSession).mock.calls[0]![0]).toMatchObject({ vendor: 'codex', model: 'gpt-5.3-codex' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
+    expect(screen.getByTestId('new-model-select')).toHaveValue('claude-haiku-5-5');
   });
 
   it('Claude explicitly chosen sends vendor claude with mode and effort', async () => {

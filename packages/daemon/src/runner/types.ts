@@ -6,6 +6,8 @@ export interface StartOptions {
   permissionMode?: PermissionMode;
   /** `--effort`; null/omitted ⇒ no flag (spec §2). */
   effort?: EffortLevel | null;
+  /** Model id: Claude `--model`, Codex thread `model`, OpenCode ACP `model` config option; null/omitted ⇒ the CLI default. */
+  model?: string | null;
   /** Config home of the account to run under — CLAUDE_CONFIG_DIR for Claude, CODEX_HOME for Codex,
    *  OPENCODE_CONFIG_DIR for OpenCode; null/omitted ⇒ the vendor's default account. */
   configDir?: string | null;

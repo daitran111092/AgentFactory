@@ -4,8 +4,8 @@ import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { isAbsolute, resolve, join, dirname } from 'node:path';
-import type { ImageInput, InteractionAnswer, PinnedMessageDTO, SessionEnvDTO, SpawnBatchAnswerRow, StateSnapshot, UserInput, Vendor } from '@af/shared';
-import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isPermissionMode, isVendor, type SessionSettingsPatch } from '@af/shared';
+import type { ImageInput, InteractionAnswer, ModelOption, PinnedMessageDTO, SessionEnvDTO, SpawnBatchAnswerRow, StateSnapshot, UserInput, Vendor } from '@af/shared';
+import { EFFORT_LEVELS, PERMISSION_MODES, isEffortLevel, isModelId, isPermissionMode, isVendor, type SessionSettingsPatch } from '@af/shared';
 import type { Config } from '../config.ts';
 import type { Repo, SessionPatch } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -50,6 +50,8 @@ export interface ServerDeps {
   lines?: LineTracker;
   /** Multi-account (spec accounts). Optional so older test bootstraps keep working. */
   accounts?: AccountService; poller?: UsagePoller;
+  /** Models offered on the New-session screen per vendor (GET /api/models/:vendor). */
+  models?: { list(vendor: Vendor): Promise<ModelOption[]> };
   /** Native folder chooser for "+ Thư mục". Injected in tests; defaults to the macOS osascript one. */
   pickFolder?: () => Promise<string | null>;
   /** `mcp-remote` browser logins (the per-session mcp routes). */
@@ -495,12 +497,20 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     return readTranscript(h.file, `history:${h.claudeSessionId}`, 500, { live });
   });
 
+  app.get('/api/models/:vendor', async (req: FastifyRequest<{ Params: { vendor: string } }>) => {
+    const { vendor } = req.params;
+    if (!isVendor(vendor)) throw bad('vendor must be claude, codex or opencode');
+    return { models: d.models ? await d.models.list(vendor) : [] };
+  });
+
   app.post('/api/sessions', async (req, reply) => {
     const b = obj(req.body);
     const projectId = str(b.projectId, 'projectId');
     const settings = parseSettingsPatch(b); // validate before any side effect (history read, spawn)
     if (b.vendor !== undefined && !isVendor(b.vendor)) throw bad('vendor must be claude, codex or opencode');
     const vendor: Vendor | undefined = b.vendor;
+    if (b.model !== undefined && b.model !== null && !isModelId(b.model)) throw bad('model must be null or a model id');
+    const model: string | null = b.model ?? null;
     let prompt = parseInput(b);
     let title = typeof b.title === 'string' ? b.title : undefined;
     let resumeId = typeof b.resumeId === 'string' ? b.resumeId : null;
@@ -519,7 +529,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
       title ??= h.title;
       resumeId = null;
     }
-    const s = d.sessions.create({ projectId, prompt, resumeId, title, sliceId, vendor, ...settings });
+    const s = d.sessions.create({ projectId, prompt, resumeId, title, sliceId, vendor, model, ...settings });
     // Picked on the New-session screen: the next one starts on it too (spec §4). Only here — children, gate
     // sessions and other internal creates must not move the user's default, nor a pick a resume overrode (→ Claude).
     if (vendor && vendor === s.vendor && d.accounts && d.accounts.defaultVendor() !== vendor) d.accounts.setDefaultVendor(vendor);

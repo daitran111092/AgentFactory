@@ -55,6 +55,16 @@ describe('POST /api/sessions · permission mode + effort', () => {
     expect(runner.starts[0].opts).toMatchObject({ permissionMode: 'default', effort: null });
   });
 
+  it('stores the chosen model and starts claude with it; rejects junk and flag-like values', async () => {
+    const s = await create({ model: 'claude-fable-5-2' });
+    expect(repo.getSession(s.id)).toMatchObject({ model: 'claude-fable-5-2' });
+    expect(runner.starts[0].opts).toMatchObject({ model: 'claude-fable-5-2' });
+    for (const model of ['--dangerously-skip-permissions', '', 42, 'a b', 'x'.repeat(129)]) {
+      const res = await call('POST', '/api/sessions', { projectId, text: 'x', model });
+      expect(res.statusCode, `model ${JSON.stringify(model)}`).toBe(400);
+    }
+  });
+
   it('rejects bypassPermissions, dontAsk and junk (Review Focus 1)', async () => {
     for (const permissionMode of JUNK_MODES) {
       const res = await call('POST', '/api/sessions', { projectId, text: 'x', permissionMode });

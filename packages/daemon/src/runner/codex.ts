@@ -167,6 +167,7 @@ export class CodexRunner implements Runner {
       queue.close();
     });
 
+    const model = opts.model ? { model: opts.model } : {};
     const startTimer = setTimeout(() => fail(CODEX_START_TIMEOUT), this.cfg.startTimeoutMs ?? 30_000);
     void (async () => {
       try { await request('initialize', { clientInfo: { name: 'agent-factory', version: '0' } }); } catch { return; }
@@ -174,8 +175,8 @@ export class CodexRunner implements Runner {
       let res: any;
       try {
         res = opts.resumeId
-          ? await request('thread/resume', { threadId: opts.resumeId, cwd: opts.cwd, ...THREAD_POLICY })
-          : await request('thread/start', { cwd: opts.cwd, ...THREAD_POLICY });
+          ? await request('thread/resume', { threadId: opts.resumeId, cwd: opts.cwd, ...THREAD_POLICY, ...model })
+          : await request('thread/start', { cwd: opts.cwd, ...THREAD_POLICY, ...model });
       } catch (err) {
         // Never fall back to a fresh thread: that would silently lose the conversation (spec §7).
         if (!exited) fail(opts.resumeId ? CODEX_RESUME_FAILED : t('codex.startFailed', { reason: (err as Error).message }));

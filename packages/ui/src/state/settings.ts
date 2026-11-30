@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isEffortLevel, t, isPermissionMode, nextPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch } from '@af/shared';
+import { VENDORS, isEffortLevel, isModelId, t, type Vendor, isPermissionMode, nextPermissionMode, type EffortLevel, type PermissionMode, type SessionDTO, type SessionSettingsPatch } from '@af/shared';
 import { Api } from '../api.ts';
 import { store } from './store.ts';
 import { pushNotice } from './reduce.ts';
@@ -69,8 +69,9 @@ export async function cycleMode(sessionId: string): Promise<void> {
 }
 
 export const NEW_SESSION_SETTINGS_KEY = 'af_new_session_settings';
-export interface NewSessionDefaults { permissionMode: PermissionMode; effort: EffortLevel | null }
-const DEFAULTS: NewSessionDefaults = { permissionMode: 'default', effort: null };
+/** `models`: last model picked per vendor (absent = the CLI default). */
+export interface NewSessionDefaults { permissionMode: PermissionMode; effort: EffortLevel | null; models: Partial<Record<Vendor, string>> }
+const DEFAULTS: NewSessionDefaults = { permissionMode: 'default', effort: null, models: {} };
 
 /** Last choice in "Session mới"; corrupt/unknown values fall back to the defaults. */
 export function loadNewSessionDefaults(): NewSessionDefaults {
@@ -79,6 +80,10 @@ export function loadNewSessionDefaults(): NewSessionDefaults {
     return {
       permissionMode: isPermissionMode(raw?.permissionMode) ? raw.permissionMode : DEFAULTS.permissionMode,
       effort: isEffortLevel(raw?.effort) ? raw.effort : DEFAULTS.effort,
+      models: Object.fromEntries(VENDORS.flatMap((v) => {
+        const m = (raw?.models as Record<string, unknown> | undefined)?.[v];
+        return isModelId(m) ? [[v, m]] : [];
+      })),
     };
   } catch {
     return DEFAULTS;

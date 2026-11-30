@@ -13,6 +13,7 @@ import { PermissionService } from './interactions/permission.ts';
 import { CliRunner } from './runner/cli.ts';
 import { CodexRunner, type CodexRunnerConfig } from './runner/codex.ts';
 import { OpencodeRunner } from './runner/opencode.ts';
+import { ModelCatalog } from './models/list.ts';
 import { VendorRunner } from './runner/vendor.ts';
 import { SessionManager } from './sessions/manager.ts';
 import { IdleSweeper } from './sessions/idle.ts';
@@ -128,7 +129,8 @@ members.start();
 
 const mcpLogins = new McpLoginService({ bus, onOk: (url) => { oauthUrls.add(url); sessions.refreshMcp(url).catch((err) => console.error('[mcp] refresh after login failed', err)); } });
 const companion = new CompanionStore(repo);
-const app = await buildServer({ cfg, token, repo, bus, broker, sessions, permissions, world, watcherPool, agents, lines, accounts, poller, mcpLogins, companion });
+const models = new ModelCatalog({ codex: cfg.codex, opencode: cfg.opencode });
+const app = await buildServer({ cfg, token, repo, bus, broker, sessions, permissions, world, watcherPool, agents, lines, accounts, poller, mcpLogins, companion, models });
 let bridgeClient: { stop(): void } | null = null;
 // Remote relay bridge (optional): on only when ~/.agent-factory/relay.json exists. Fail-safe:
 // any error here is logged and swallowed; the daemon is unaffected.

@@ -1,4 +1,4 @@
-import type { AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionEnvDTO, SessionSettingsResult, StateSnapshot, UserInput, Vendor } from '@af/shared';
+import type { ModelOption, AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionEnvDTO, SessionSettingsResult, StateSnapshot, UserInput, Vendor } from '@af/shared';
 
 const TOKEN_KEY = 'af_token';
 let token: string | null = null;
@@ -63,6 +63,8 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path
 export interface CreateSessionReq {
   projectId: string; text: string; images?: UserInput['images']; resumeId?: string; continueFrom?: string; title?: string; sliceId?: string | null;
   permissionMode?: PermissionMode; effort?: EffortLevel | null; vendor?: Vendor;
+  /** Model id for the vendor's CLI; null / omitted = its default. */
+  model?: string | null;
 }
 
 /** Item shape returned by GET /api/projects/suggested (folders under projectsDir not yet visible).
@@ -70,6 +72,8 @@ export interface CreateSessionReq {
 export interface SuggestedProject { root: string; name: string; aidlc: 'v0.8' | 'v1' | 'none'; exists: boolean; hidden?: boolean }
 
 export const Api = {
+  /** Models a new session of `vendor` can start on (Codex / OpenCode: asked from their CLI). */
+  models: (vendor: Vendor) => call<{ models: ModelOption[] }>('GET', `/api/models/${vendor}`).then((r) => r.models),
   state: () => call<StateSnapshot>('GET', '/api/state'),
   /** keepalive: survives the page unloading (pagehide). */
   presence: async (p: PresenceReport, keepalive = false): Promise<void> => {

@@ -220,6 +220,18 @@ describe('CliRunner', () => {
     expect(a2).not.toContain('--effort');
   });
 
+  it('passes --model when set and omits it when null', async () => {
+    const argvFile = join(tmpDir(), 'argv.jsonl');
+    const r = runner({ turns: [] }, { FAKE_CLAUDE_ARGV_FILE: argvFile });
+    const h1 = r.start({ sessionId: 's', cwd: tmpDir(), prompt: { text: 'a' }, model: 'claude-haiku-5-5' });
+    await collect(h1, (_e, all) => turns(all) === 1); await h1.stop();
+    const h2 = r.start({ sessionId: 's', cwd: tmpDir(), prompt: { text: 'b' }, model: null });
+    await collect(h2, (_e, all) => turns(all) === 1); await h2.stop();
+    const [a1, a2] = readFileSync(argvFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]);
+    expect(a1[a1.indexOf('--model') + 1]).toBe('claude-haiku-5-5');
+    expect(a2).not.toContain('--model');
+  });
+
   it('matches control_responses by request_id; the CLI status becomes a permissionMode event', async () => {
     const controlFile = join(tmpDir(), 'control.jsonl');
     const r = runner({ turns: [] }, { FAKE_CLAUDE_CONTROL_FILE: controlFile });

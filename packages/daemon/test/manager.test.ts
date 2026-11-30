@@ -330,6 +330,16 @@ describe('SessionManager · start flags', () => {
     expect(runner.starts[1].opts).toMatchObject({ permissionMode: 'default', effort: null });
   });
 
+  it('create stores the model and starts (and resumes) the runner with it; default null', async () => {
+    const a = mgr.create({ projectId, prompt: { text: 'a' }, model: 'claude-opus-5-5' });
+    expect(a).toMatchObject({ model: 'claude-opus-5-5' });
+    expect(repo.getSession(a.id)).toMatchObject({ model: 'claude-opus-5-5' });
+    expect(runner.starts[0].opts).toMatchObject({ model: 'claude-opus-5-5' });
+    const b = mgr.create({ projectId, prompt: { text: 'b' } });
+    expect(b).toMatchObject({ model: null });
+    expect(runner.starts[1].opts).toMatchObject({ model: null });
+  });
+
   it('never passes a mode outside the app list back as a start flag', async () => {
     const s = mgr.create({ projectId, prompt: { text: 'a' } });
     runner.last.emit({ t: 'session.claudeId', sessionId: s.id, claudeSessionId: 'c-8' });

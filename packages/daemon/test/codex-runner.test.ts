@@ -41,6 +41,17 @@ const calls = (log: any[], method: string) => log.filter((m) => m.method === met
 const answers = (log: any[]) => log.filter((m) => m.method === undefined && m.result?.decision).map((m) => m.result.decision);
 
 describe('CodexRunner', () => {
+  it('passes the chosen model on thread/start; none when unset', async () => {
+    const f = fake({ turns: [[{ say: 'a' }]] });
+    const h = f.runner.start({ sessionId: 's1', cwd: tmpDir(), prompt: { text: 'hi' }, model: 'gpt-5.3-codex' });
+    await collect(h, (_e, all) => turns(all) === 1); await h.stop();
+    expect(calls(f.log(), 'thread/start')[0].params).toMatchObject({ model: 'gpt-5.3-codex' });
+    const g = fake({ turns: [[{ say: 'b' }]] });
+    const h2 = g.runner.start({ sessionId: 's2', cwd: tmpDir(), prompt: { text: 'hi' } });
+    await collect(h2, (_e, all) => turns(all) === 1); await h2.stop();
+    expect(calls(g.log(), 'thread/start')[0].params).not.toHaveProperty('model');
+  });
+
   it('start without resume → thread/start, emits session.claudeId, runs the prompt', async () => {
     const f = fake({ turns: [[{ say: 'hello' }]] });
     const cwd = tmpDir();
