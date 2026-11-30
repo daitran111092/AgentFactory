@@ -1,0 +1,45 @@
+/* Skin "strange": loaded with its module only when this skin is chosen. Every rule is scoped to it. */
+:root[data-theme="strange"] {
+  --bg: #0b1018; --panel: rgba(12,20,34,.6); --panel-2: rgba(18,28,46,.7); --surface: #0f1826;
+  --line: rgba(255,190,60,.3); --line-2: rgba(255,190,60,.8); --text: #f3ece2; --muted: #a39a8c; --ink: #1a0b02;
+  --accent: #ffb52e; --accent-2: #fff1c2; --accent-soft: rgba(255,181,46,.13); --ok: #7dff6a; --warn: #ffc65a; --bad: #ff4a3d;
+  --glow: 0 0 6px rgba(255,255,255,.7), 0 0 14px rgba(255,190,60,.7), 0 0 30px rgba(255,120,0,.35); --text-glow: 0 0 6px rgba(255,245,210,.8), 0 0 14px rgba(255,170,40,.6);
+  --radius: 2px; --cut: 0px; --cut-sm: 0px;
+  --font-display: "Cinzel", serif; --font-ui: "Cinzel", "Be Vietnam Pro", serif;
+}
+/* ─── Doctor Strange ─── */
+:root[data-theme="strange"] body { background:
+  radial-gradient(ellipse 30% 25% at 18% 28%, rgba(70,95,130,.28), transparent 70%), radial-gradient(ellipse 35% 30% at 82% 72%, rgba(60,85,120,.25), transparent 70%),
+  radial-gradient(ellipse 22% 30% at 10% 85%, rgba(150,20,30,.22), transparent 70%), radial-gradient(ellipse 70% 70% at 52% 45%, #26313d, #121a24 55%, #090d13 100%); }
+.ds-mandala { left: 54%; top: 52%; width: 84vh; height: 84vh; margin: -42vh 0 0 -42vh; mix-blend-mode: screen; }
+.ds-mandala img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ds-mandala .a { animation: th-spin 70s linear infinite; opacity: .62; }
+.ds-mandala .b { inset: -9%; width: 118%; height: 118%; animation: th-spin 110s linear infinite reverse; opacity: .22; filter: hue-rotate(-12deg); }
+.ds-mandala .c { animation: ds-breath 5s ease-in-out infinite; opacity: .25; filter: blur(14px); }
+@keyframes th-spin { to { transform: rotate(360deg); } }
+@keyframes ds-breath { 50% { opacity: .45; transform: scale(1.03); } }
+.ds-flare { left: 54%; top: 52%; width: 60vh; height: 60vh; margin: -30vh 0 0 -30vh; border-radius: 50%; mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255,255,255,.55) 0 4%, rgba(255,240,190,.35) 12%, rgba(255,180,50,.14) 32%, transparent 62%); animation: ds-flare 3.2s ease-in-out infinite; }
+@keyframes ds-flare { 0%,100% { opacity: .65; transform: scale(.94); } 40% { opacity: 1; transform: scale(1.05); } 46% { opacity: .75; } 52% { opacity: 1; } }
+.ds-sparks { inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; }
+.badge-strange { position: relative; width: 200px; height: 188px; }
+.badge-strange img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ds-halo { position: absolute; left: 49%; top: 56.6%; width: 148px; height: 148px; margin: -74px 0 0 -74px; border-radius: 50%; box-shadow: 0 0 18px 3px rgba(255,138,31,.38); animation: ds-halo 2s ease-in-out infinite; }
+@keyframes ds-halo { 50% { box-shadow: 0 0 38px 12px rgba(255,138,31,.62); } }
+:root[data-theme="strange"] {
+  & .brand { font-family: "Cinzel", serif; font-weight: 700; letter-spacing: .16em; color: #fff1c2; text-shadow: 0 0 6px #fff, 0 0 16px rgba(255,170,40,.8); }
+  & .side-head b { font: 700 13px "Cinzel", serif; letter-spacing: .16em; color: #fff1c2; text-shadow: 0 0 6px rgba(255,255,255,.6), 0 0 14px rgba(255,170,40,.7); }
+  & .side-head b::before { content: "✦ "; color: #ff3b3b; text-shadow: 0 0 8px #c8202b; }
+  & .topbar, & .chat-head { border-top: 1px solid rgba(255,230,160,.6); }
+  & .btn.primary { background: linear-gradient(180deg, #fff1c2, #ffb52e 45%, #e07a00); border-color: #ff8a1f; box-shadow: 0 0 10px rgba(255,200,80,.6); }
+  & .btn.primary:hover:not(:disabled) { background: #7dff6a; border-color: #7dff6a; }
+  & .project-body { border-left: 1px solid rgba(90,140,200,.35); }
+  & .side-item.sel { background: linear-gradient(90deg, rgba(200,32,43,.32), rgba(30,58,95,.25) 60%, transparent); border-color: rgba(200,32,43,.6); }
+  & .msg.user .bubble { background: linear-gradient(135deg, rgba(150,18,28,.5), rgba(12,20,34,.75)); border-color: rgba(220,40,50,.7); }
+  & .msg.assistant { border-left-color: #ffb52e; background: linear-gradient(90deg, rgba(30,58,95,.7), rgba(12,20,34,.45) 85%); }
+  & .tool { border-color: rgba(90,140,200,.4); background-color: rgba(14,26,44,.75); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-mandala img, .ds-flare, .ds-halo { animation: none; }
+}

@@ -1,0 +1,48 @@
+/* Skin "jinx": loaded with its module only when this skin is chosen. Every rule is scoped to it. */
+:root:is([data-theme="jinx"], [data-theme="jinx-blue"]) {
+  --bg: #07040f; --panel: rgba(10,8,26,.7); --panel-2: rgba(34,16,64,.7); --surface: #120a26;
+  --line: rgba(79,182,255,.3); --line-2: rgba(255,46,170,.7); --text: #f1e6ff; --muted: #9a86c4; --ink: #12041c;
+  --accent: #ff2eaa; --accent-2: #4fb6ff; --accent-soft: rgba(79,182,255,.13); --ok: #5ef2d6; --warn: #ffc93c; --bad: #ff3b5c;
+  --glow: 0 0 10px rgba(79,182,255,.5), 0 0 24px rgba(255,46,170,.25); --text-glow: 0 0 8px rgba(255,46,170,.7), 0 0 18px rgba(79,182,255,.35);
+  --radius: 0px; --cut: 5px; --cut-sm: 3px;
+  --font-display: "Permanent Marker", "Chakra Petch", sans-serif; --font-ui: "Chakra Petch", "Be Vietnam Pro", sans-serif;
+}
+:root[data-theme="jinx-blue"] { --panel: rgba(7,10,28,.72); --line-2: rgba(79,182,255,.7); --accent-2: #4fb6ff; --surface: #0a0f2a; }
+/* ─── Jinx ─── */
+:root[data-theme="jinx"] body { background:
+  radial-gradient(circle at 18% 22%, rgba(255,46,170,.16) 0 2px, transparent 3px), radial-gradient(circle at 82% 30%, rgba(79,182,255,.18) 0 3px, transparent 4px),
+  radial-gradient(ellipse 40% 55% at 30% 45%, rgba(40,90,200,.35), transparent 70%), radial-gradient(ellipse 40% 55% at 72% 45%, rgba(200,30,140,.3), transparent 70%),
+  radial-gradient(ellipse 60% 60% at 50% 42%, #1c0c3a, #0b0620 50%, #06040d 85%); }
+:root[data-theme="jinx-blue"] body { background:
+  radial-gradient(circle at 18% 22%, rgba(79,182,255,.18) 0 2px, transparent 3px), radial-gradient(circle at 82% 30%, rgba(255,46,170,.16) 0 3px, transparent 4px),
+  radial-gradient(ellipse 55% 60% at 38% 45%, rgba(40,90,210,.4), transparent 70%), radial-gradient(ellipse 28% 40% at 78% 40%, rgba(200,30,140,.22), transparent 70%),
+  radial-gradient(ellipse 60% 60% at 50% 42%, #0f1238, #080a22 50%, #05040d 85%); }
+.jx-word { left: 50%; top: 46%; transform: translate(-50%,-50%) rotate(-7deg); font: 400 34vh/1 "Permanent Marker", cursive; color: transparent; opacity: .09; white-space: nowrap;
+  background: linear-gradient(90deg, #4fb6ff, #ff2eaa); -webkit-background-clip: text; background-clip: text; }
+.jx-halo { left: 50%; top: 16%; width: 340px; height: 90px; transform: translateX(-50%) rotate(-4deg); border: 3px solid #8fd8ff; border-radius: 50%; opacity: .16; box-shadow: 0 0 22px #4fb6ff, inset 0 0 18px #4fb6ff; }
+.jx-wall { inset: 0; width: 100%; height: 100%; }
+.jx-monkey { left: 55%; top: 50%; height: 62vh; transform: translate(-50%,-50%); opacity: .3; }
+.badge-jinx { max-width: 170px; max-height: 190px; opacity: .85; transform: rotate(-4deg); }
+:root:is([data-theme="jinx"], [data-theme="jinx-blue"]) {
+  & .brand { font-family: "Permanent Marker", cursive; font-size: 22px; transform: rotate(-2deg); }
+  & .side-head b { font: 400 16px "Permanent Marker", cursive; text-transform: none; }
+  & .side-head b::before { content: "✕ "; color: var(--accent-2); text-shadow: 0 0 8px var(--accent-2); }
+  & .project-header { border-image: linear-gradient(135deg, #ff2eaa, #7b3cff 55%, #4fb6ff) 1; }
+  & .project-header .name { font-family: "Permanent Marker", cursive; color: var(--accent-2); }
+  & .project-body { border-left: 2px dotted rgba(79,182,255,.45); }
+  & .side-item.sel { background: linear-gradient(90deg, rgba(79,182,255,.26), rgba(123,60,255,.12) 60%, transparent); }
+  & .topbar { position: relative; }
+  & .topbar::after { content: ""; position: absolute; top: 100%; left: 42%; width: 46px; height: 26px; z-index: 2; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 26'%3E%3Cpath d='M2 0h42v3c0 2-3 2-3 5v9c0 3-3 3-3 0V6c0-2-4-2-4 0v4c0 2-3 2-3 0V4c0-2-5-2-5 1v14c0 4-4 4-4 0V5c0-2-4-2-4 0v6c0 2-3 2-3 0V3C11 1 2 3 2 0z' fill='%23ff2eaa'/%3E%3C/svg%3E") no-repeat; filter: drop-shadow(0 0 4px #ff2eaa); }
+  & .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+  & .btn.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+  & .msg.user .bubble { background: linear-gradient(135deg, rgba(255,46,170,.2), rgba(123,60,255,.18)); }
+  & .msg.assistant { border-left: 3px solid #4fb6ff; background: linear-gradient(90deg, rgba(10,8,26,.82), rgba(10,8,26,.35) 85%); }
+}
+:root[data-theme="jinx-blue"] {
+  & .brand { color: #ff2eaa; }
+  & .side-head b, & .chat-head h1 { color: #4fb6ff; text-shadow: 0 0 8px rgba(79,182,255,.7); }
+  & .side-head b::before { color: #ff2eaa; }
+  & .project-header { border-image: linear-gradient(135deg, #4fb6ff, #3f6bff 60%, #ff2eaa) 1; }
+  & .msg.user .bubble { background: linear-gradient(135deg, rgba(79,182,255,.16), rgba(63,107,255,.14)); border-color: rgba(79,182,255,.55); }
+  & .mode-toggle button.on { background: #4fb6ff; }
+}

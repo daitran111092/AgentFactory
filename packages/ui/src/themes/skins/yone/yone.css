@@ -1,0 +1,46 @@
+/* Skin "yone": loaded with its module only when this skin is chosen. Every rule is scoped to it. */
+:root[data-theme="yone"] {
+  --bg: #06111a; --panel: rgba(6,10,20,.42); --panel-2: rgba(12,24,36,.8); --surface: #0a141e;
+  --line: rgba(224,40,63,.32); --line-2: rgba(224,40,63,.8); --text: #e4eef0; --muted: #86a2ad; --ink: #12040a;
+  --accent: #e0283f; --accent-2: #6fd3ff; --accent-soft: rgba(224,40,63,.14); --ok: #5fd3c4; --warn: #e8b04a; --bad: #ff4d5e;
+  --glow: 0 0 10px rgba(224,40,63,.5), 0 0 24px rgba(111,211,255,.18); --text-glow: 0 0 8px rgba(224,40,63,.55);
+  --radius: 2px; --cut: 0px; --cut-sm: 0px; --on-accent: #fff;
+  --font-display: "Zen Antique", "Shippori Mincho B1", serif; --font-ui: "Shippori Mincho B1", "Be Vietnam Pro", serif;
+}
+/* ─── Yone ─── */
+:root[data-theme="yone"] body { background: radial-gradient(ellipse 60% 70% at 52% 40%, #2a1838, #0d0a18 60%, #07060d 100%); }
+.y-facebox { left: 50%; top: 0; height: 100vh; aspect-ratio: 1920 / 2366; transform: translateX(-46%); }
+.y-face { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5;
+  -webkit-mask-image: radial-gradient(ellipse 60% 75% at 50% 42%, #000 60%, transparent 92%); mask-image: radial-gradient(ellipse 60% 75% at 50% 42%, #000 60%, transparent 92%); }
+.y-eyes { mix-blend-mode: screen; }
+.y-eye { position: absolute; width: 0; height: 0; }
+.y-eyesvg { position: absolute; overflow: visible; }
+.y-iris { animation: y-iris 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes y-iris { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .82; transform: scale(1.08); } }
+.y-puff { transform-box: fill-box; transform-origin: 100% 100%; animation: y-puff 4s linear infinite; opacity: 0; }
+@keyframes y-puff { 0% { transform: translate(5px,5px) scale(.85); opacity: 0; } 12% { opacity: .95; } 60% { opacity: .7; } 100% { transform: translate(-30px,-28px) scale(1.2); opacity: 0; } }
+.y-mist { left: 0; right: 0; bottom: 0; height: 32vh; background: linear-gradient(0deg, rgba(120,30,45,.28), transparent); }
+.y-leaf { width: 18px; height: 6px; border-radius: 50%; background: #6fae9a; opacity: .5; animation: y-drift linear infinite; }
+@keyframes y-drift { to { transform: translate(-60vw,30vh) rotate(720deg); } }
+.badge-yone { position: relative; width: 230px; height: 240px; }
+.badge-yone .sw { position: absolute; left: 50%; top: -6px; height: 252px; transform-origin: 50% 50%; }
+.badge-yone .m { position: absolute; left: 50%; top: 52px; width: 112px; transform: translateX(-50%); filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)) drop-shadow(0 0 10px rgba(224,40,63,.45)); }
+:root[data-theme="yone"] {
+  & .brand { font-family: "Zen Antique", serif; letter-spacing: .12em; color: #f3e9e9; text-shadow: 0 0 12px rgba(224,40,63,.6); }
+  & .side-head b { font: 700 14px "Shippori Mincho B1", serif; letter-spacing: .14em; color: #f3e9e9; text-shadow: none; }
+  & .side-head b::before { content: "刃 "; color: #e0283f; text-shadow: 0 0 8px rgba(224,40,63,.8); }
+  & .topbar, & .chat-head { position: relative; border-top: 1px solid rgba(224,40,63,.6); }
+  & .chat-head::after { content: "魂"; position: absolute; right: 4px; bottom: 4px; width: 18px; height: 18px; font: 700 11px/18px "Shippori Mincho B1", serif; color: #fff2f2; text-align: center; background: #b81f33; border-radius: 3px; box-shadow: 0 0 8px rgba(224,40,63,.6); }
+  & .btn.primary { background: linear-gradient(180deg, #e0283f, #9e1527); border-color: #e0283f; }
+  & .btn.primary:hover:not(:disabled) { background: #6fd3ff; color: #06111a; border-color: #6fd3ff; }
+  & .project-body { border-left: 1px solid rgba(111,211,255,.25); }
+  & .side-item.sel { background: linear-gradient(90deg, rgba(224,40,63,.24), transparent 75%); }
+  & .msg.user .bubble { background: rgba(6,10,20,.72); border-color: rgba(224,40,63,.55); }
+  & .msg.assistant { border-left-color: #6fd3ff; background: linear-gradient(90deg, rgba(6,10,20,.78), rgba(6,10,20,.4) 85%); }
+  & .tool { background-color: rgba(6,10,20,.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .y-iris, .y-leaf { animation: none; }
+  .y-puff { animation: none; opacity: .6; }
+}

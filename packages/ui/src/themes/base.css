@@ -1,0 +1,35 @@
+/* Rules every non-Shapez skin shares. Always loaded; each skin brings its own CSS in skins/<id>/ (see index.ts).
+   Shapez is the :root tokens in styles-theme.css and gets none of this. */
+:root:where([data-theme]:not([data-theme="shapez"])) {
+  --amber: var(--accent); --amber-soft: var(--accent-soft); --green: var(--ok); --red: var(--bad); --blue: var(--accent-2); --belt-run: var(--accent);
+  --sidebar-bg: var(--panel); --code-bg: rgba(0,0,0,.45); --render-bg: var(--surface); --on-accent: var(--ink); --accent-edge: var(--line-2);
+  --on-danger: var(--ink); --subagent: var(--accent-2); --review: var(--accent-2); --review-ring: var(--accent-soft); --idle: var(--muted);
+  --opt-on: var(--accent-soft); --card-edge: var(--line-2); --rail-bg: var(--panel); --rail-edge: var(--line);
+  --fav-bg: transparent; --fav-sel-bg: var(--accent-soft); --flash: var(--accent-soft);
+  --user-bubble: var(--accent-soft); --resize: var(--accent-soft); --error-text: var(--bad); --error-edge: var(--bad); --fs-error: var(--bad);
+  --select: var(--accent-soft); --select-strong: var(--accent-soft); --select-edge: var(--line-2); --link: var(--accent-2);
+  --sz-radius: var(--radius); --sz-border: 1px; --sz-shadow: none;
+}
+
+/* ─── shared by every theme ─── */
+:root:where([data-theme]:not([data-theme="shapez"])) {
+  & .app { position: relative; z-index: 1; background: none; }
+  & .main, & .chat, & .layout { background: none; }
+  & .topbar, & .sidebar, & .chat-head, & .composer { background: var(--panel); }
+  & .chat-head, & .composer { border-color: var(--line); }
+  & .brand { color: var(--accent); text-shadow: var(--text-glow); }
+  & .side-head b { font-family: var(--font-display); color: var(--accent); text-shadow: var(--text-glow); letter-spacing: .08em; }
+  & .project-header .name { font-family: var(--font-display); }
+  & .chat-head h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; text-shadow: var(--text-glow); }
+  & .side-item.sel { border-color: var(--line-2); background: var(--accent-soft); }
+  & .btn.primary { box-shadow: var(--glow); }
+  & .dialog, & .fs-qo { background: var(--surface); }
+  & .msg.assistant { padding: 6px 10px; border-left: 2px solid var(--line-2); background: linear-gradient(90deg, var(--panel), transparent 85%); }
+  & .sidebar { position: relative; }
+  & .sidebar > :not(.theme-badge) { position: relative; z-index: 1; }
+}
+.theme-decor { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.theme-decor > * { position: absolute; pointer-events: none; }
+.theme-badge { position: absolute; left: 0; right: 0; bottom: 96px; z-index: 0; display: grid; place-items: center; pointer-events: none; }
+
+.theme-select { max-width: 150px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--font-body); padding: 3px 6px; }

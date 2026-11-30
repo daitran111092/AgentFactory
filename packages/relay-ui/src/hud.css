@@ -1,4 +1,4 @@
-/* HUD skin for the phone app: the same tokens as the desktop "hud" theme (packages/ui/src/themes/themes.css). */
+/* HUD skin for the phone app: the same tokens as the desktop "hud" theme (packages/ui/src/themes/skins/hud/hud.css). */
 :root {
   --bg: #0b2236; --panel: rgba(16,58,88,.40); --panel-2: rgba(22,76,112,.52); --surface: #0e2c44;
   --line: rgba(63,212,255,.28); --line-2: rgba(63,212,255,.6); --text: #d6f4ff; --muted: #6fa6c2; --ink: #021019;
