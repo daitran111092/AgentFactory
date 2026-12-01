@@ -224,6 +224,10 @@ export class Repo {
   prunePinEvents(sessionId: string, keepSeq: number): void {
     this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'pins.updated' AND seq < ?").run(sessionId, keepSeq);
   }
+  /** Drops a session's superseded session.commands rows (each carries the full slash command list). */
+  pruneCommandsEvents(sessionId: string, keepSeq: number): void {
+    this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'session.commands' AND seq < ?").run(sessionId, keepSeq);
+  }
   /** Drops a session's superseded session.env rows (only the latest env matters). */
   pruneEnvEvents(sessionId: string, keepSeq: number): void {
     this.db.prepare("DELETE FROM events WHERE session_id = ? AND type = 'session.env' AND seq < ?").run(sessionId, keepSeq);

@@ -1,4 +1,4 @@
-import type { ModelOption, AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionEnvDTO, SessionSettingsResult, StateSnapshot, UserInput, Vendor } from '@af/shared';
+import type { ModelOption, AccountDTO, FsFilesResult, FsListResult, FsReadResult, FsWriteResult, FsRootsResult, AppEvent, AppEventBody, AppSettingsDTO, EffortLevel, HistoryEntry, Interaction, InteractionAnswer, McpLoginState, McpServerDTO, PermissionMode, PinnedMessageDTO, ProjectDTO, SessionDTO, SessionGroupDTO, SessionSettingsPatch, SessionLineDTO, SessionEnvDTO, SessionSettingsResult, SlashCommandDTO, StateSnapshot, UserInput, Vendor } from '@af/shared';
 
 const TOKEN_KEY = 'af_token';
 let token: string | null = null;
@@ -136,6 +136,8 @@ export const Api = {
     }
   },
   fsFiles: (root: string) => call<FsFilesResult>('GET', `/api/fs/files?${new URLSearchParams({ root })}`),
+  /** Slash commands for a project's new/empty composer (cached per cwd, else a ≤15 s claude probe). */
+  projectCommands: (projectId: string) => call<{ commands: SlashCommandDTO[] }>('GET', `/api/projects/${projectId}/commands`),
   mcpServers: (sessionId: string) => call<McpServerDTO[]>('GET', `/api/sessions/${sessionId}/mcp`),
   mcpLogin: (sessionId: string, name: string) => call<{ state: McpLoginState }>('POST', `/api/sessions/${sessionId}/mcp/${encodeURIComponent(name)}/login`),
   mcpReconnect: (sessionId: string, name: string) => call<{ suspended: string[] }>('POST', `/api/sessions/${sessionId}/mcp/${encodeURIComponent(name)}/reconnect`),

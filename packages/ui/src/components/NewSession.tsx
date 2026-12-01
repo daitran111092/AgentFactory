@@ -109,7 +109,7 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
           </>
         )}
       </div>
-      <Composer autoFocus={autoFocus} initialText={saved?.text} onTextChange={draftKey ? setText : undefined} placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel={t('session.start')} onSubmit={async (input) => {
+      <Composer autoFocus={autoFocus} slashCommands={vendor === 'claude'} projectId={list.find((p) => p.root === root.trim())?.id} cwd={root.trim() || undefined} initialText={saved?.text} onTextChange={draftKey ? setText : undefined} placeholder={COMPOSER_PLACEHOLDER[vendor]} submitLabel={t('session.start')} onSubmit={async (input) => {
         const p = await Api.addProject(root.trim());
         store.set((s) => (s.projects[p.id] ? s : { ...s, projects: { ...s.projects, [p.id]: p } }));
         const s = await Api.createSession({ projectId: p.id, text: input.text, images: input.images, vendor, model: model.trim() || null,

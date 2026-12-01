@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import readline from 'node:readline';
-import type { RunnerEvent, UserInput } from '@af/shared';
+import type { RunnerEvent, SlashCommandDTO, UserInput } from '@af/shared';
 import { claudeEnv } from '../accounts/env.ts';
 import { parseRateLimit, limitFromResult } from '../accounts/rateLimit.ts';
 import { AsyncQueue } from '../util/queue.ts';
+import { normalizeCommands, probeCommands } from './commands.ts';
 import { FACTORY_MCP, buildMcpServers, listSessionMcp, loadProjectEnv } from './projectMcp.ts';
 import { REPORT_PROMPT, SPAWN_PROMPT, SPLIT_PROMPT } from './report-prompt.ts';
 import { StreamTranslator, type CliLine } from './translate.ts';
@@ -151,8 +152,17 @@ export class CliRunner implements Runner {
       setPermissionMode: async (mode) => { await control({ subtype: 'set_permission_mode', mode }); },
       setEffort: async (level) => { await control({ subtype: 'apply_flag_settings', settings: { effortLevel: level } }); },
     };
+    // Slash commands for the composer's hints: never blocks start; an error/timeout just means no list.
+    control({ subtype: 'initialize' }).then((r) => {
+      if (exited) return;
+      queue.push({ kind: 'event', body: { t: 'session.commands', sessionId: opts.sessionId, commands: normalizeCommands(r) } });
+    }, () => {});
     if (opts.prompt) handle.send(opts.prompt).catch((err) => stderr.push(`send failed: ${err.message}`));
     return handle;
+  }
+
+  probeCommands(opts: { cwd: string; configDir: string | null }): Promise<SlashCommandDTO[]> {
+    return probeCommands(this.cfg.claude, opts.cwd, opts.configDir);
   }
 
   private userMessage(input: UserInput) {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   isPermissionMode, t,
   type AgentRef, type AppEventBody, type EffortLevel, type McpServerStatus, type PermissionMode, type RateLimitInfo, type RunnerEvent,
-  type SessionDTO, type SessionSettingsPatch, type SessionSettingsResult, type UserInput, type Vendor,
+  type SessionDTO, type SessionSettingsPatch, type SlashCommandDTO, type SessionSettingsResult, type UserInput, type Vendor,
 } from '@af/shared';
 import type { Repo, SessionPatch } from '../store/repo.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -109,6 +109,12 @@ export class SessionManager {
   private userClosed = new Set<string>();
   /** Session → MCP servers its live process reported (in-memory: the connections die with the process). */
   private mcp = new Map<string, McpServerStatus[]>();
+  /** Session → slash commands its live Claude process reported (`initialize`); dropped with the process. */
+  private commands = new Map<string, SlashCommandDTO[]>();
+  /** cwd → latest slash commands seen there (a live session or a probe): the list for a session not started yet. */
+  private cwdCommands = new Map<string, SlashCommandDTO[]>();
+  /** cwd → probe in flight, shared by concurrent projectCommands() calls. */
+  private commandProbes = new Map<string, Promise<SlashCommandDTO[]>>();
   /** Live session → ms epoch of its latest user send / runner event (idle auto-suspend). */
   private activity = new Map<string, number>();
   /** Live session → its `/clear` turn in flight (stdin write → that turn's result / exit / timeout); see clear(). */
@@ -264,6 +270,39 @@ export class SessionManager {
 
   /** Live MCP status of every running session that reported servers (for the /api/state snapshot). */
   mcpStatus(): Record<string, McpServerStatus[]> { return Object.fromEntries(this.mcp); }
+
+  /** Slash commands of every live session that reported them (for the /api/state snapshot). */
+  commandsStatus(): Record<string, SlashCommandDTO[]> { return Object.fromEntries(this.commands); }
+
+  /** Slash commands for a project's new/empty composer: the list last seen in its root, else a one-off probe of
+   *  claude on the project's default Claude account (cached per cwd; concurrent calls share the probe).
+   *  Throws 404 for an unknown project; [] when the runner cannot probe. */
+  async projectCommands(projectId: string): Promise<SlashCommandDTO[]> {
+    const p = this.d.repo.getProject(projectId);
+    if (!p) throw new AppError(404, 'Project not found');
+    const cwd = p.root;
+    const cached = this.cwdCommands.get(cwd);
+    if (cached) return cached;
+    const inflight = this.commandProbes.get(cwd);
+    if (inflight) return inflight;
+    const probe = this.d.runner.probeCommands;
+    if (!probe) return [];
+    const port = this.d.accounts;
+    const projAcc = p.accountId;
+    const configDir = !port ? null
+      : projAcc && port.vendorOf(projAcc) === 'claude' && port.usability(projAcc) === 'ok' ? port.configDirOf(projAcc)
+        : port.active('claude').configDir;
+    const run = probe.call(this.d.runner, { cwd, configDir })
+      .catch(() => [] as SlashCommandDTO[])
+      .then((cmds) => {
+        // An empty result (failure/timeout) is not cached: the next request tries again.
+        if (cmds.length && !this.cwdCommands.has(cwd)) this.cwdCommands.set(cwd, cmds);
+        return this.cwdCommands.get(cwd) ?? cmds;
+      })
+      .finally(() => this.commandProbes.delete(cwd));
+    this.commandProbes.set(cwd, run);
+    return run;
+  }
 
   boot(): void {
     for (const s of this.d.repo.listSessions()) {
@@ -594,6 +633,18 @@ export class SessionManager {
       return;
     }
     if (b.t === 'session.mcp') { if (b.servers.length) this.mcp.set(id, b.servers); else this.mcp.delete(id); }
+    if (b.t === 'session.commands') {
+      if (!b.commands.length) { if (!this.commands.delete(id)) return; }
+      else {
+        this.commands.set(id, b.commands);
+        const cwd = this.d.repo.getSession(id)?.cwd;
+        if (cwd) this.cwdCommands.set(cwd, b.commands);
+      }
+      // Each event carries the full list: only the latest row of the session is worth keeping in the log.
+      const ev = this.d.bus.publish(b);
+      this.d.repo.pruneCommandsEvents(id, ev.seq);
+      return;
+    }
     // A turn the CLI starts itself (a background task reporting back) arrives while we think it's idle.
     // Only the main agent's activity counts: a background subagent working after the turn ended is not a new turn.
     if (RUNNER_ACTIVITY.has(b.t) && byMain(b) && this.d.repo.getSession(id)?.state === 'idle') this.update(id, { state: 'running' });
@@ -649,6 +700,10 @@ export class SessionManager {
     this.interrupting.delete(id);
     this.refreshOnIdle.delete(id);
     if (this.mcp.delete(id)) this.d.bus.publish({ t: 'session.mcp', sessionId: id, servers: [] });
+    if (this.commands.delete(id)) {
+      const ce = this.d.bus.publish({ t: 'session.commands', sessionId: id, commands: [] });
+      this.d.repo.pruneCommandsEvents(id, ce.seq);
+    }
     this.d.env?.exited(id);
     this.d.onExit?.(id);
     const expected = this.stopping.delete(id) || ev.code === 0 || ev.code === 130 || ev.signal === 'SIGINT';

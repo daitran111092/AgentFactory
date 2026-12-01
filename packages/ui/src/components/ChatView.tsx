@@ -217,7 +217,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
       <HudBar session={session} account={hudAccount} items={items} projectName={projects[session.projectId]?.name}
         projectBranch={projects[session.projectId]?.branch} env={hudEnv} runningAgents={runningAgents} />
       <ChildrenStrip sessionId={sessionId} onOpen={onOpenSession} />
-      <Composer key={sessionId} sessionId={sessionId} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={claudeOnly} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
+      <Composer key={sessionId} sessionId={sessionId} projectId={session.projectId} cwd={session.cwd} running={session.state === 'running'} autoFocus={autoFocus && !compact} placeholder={COMPOSER_PLACEHOLDER[session.vendor]} slashCommands={claudeOnly} controls={codex ? undefined : <SessionControls session={session} />} onShiftTab={codex ? undefined : () => void cycleMode(sessionId)} onSubmit={async (input) => {
         // Re-arm the pending-bottom latch so the next nodes update (the user
         // message that echoes back + Claude's first tokens) forces a scroll
         // to the tail — the user sees the running-indicator animation without
