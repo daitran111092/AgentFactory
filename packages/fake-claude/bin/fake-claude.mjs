@@ -127,6 +127,20 @@ rl.on('line', (line) => {
     out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } });
     return;
   }
+  // `initialize` (slash commands list): answered before the control log / error hooks below so tests that count
+  // or fail set_permission_mode / apply_flag_settings requests are not affected. FAKE_CLAUDE_COMMANDS = JSON list
+  // overrides the default; FAKE_CLAUDE_IGNORE_INITIALIZE=1 never answers it.
+  if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') {
+    if (process.env.FAKE_CLAUDE_IGNORE_INITIALIZE === '1') return;
+    const commands = process.env.FAKE_CLAUDE_COMMANDS ? JSON.parse(process.env.FAKE_CLAUDE_COMMANDS) : [
+      { name: 'compact', description: 'Clear conversation history but keep a summary in context', argumentHint: '<optional custom summarization instructions>', builtin: true },
+      { name: 'review', description: 'Review a pull request', argumentHint: '', builtin: true },
+      { name: 'fake-skill', description: 'A skill of the fake CLI', argumentHint: '[topic]' },
+    ];
+    out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id,
+      response: { commands, output_style: 'default', available_output_styles: ['default'] } } });
+    return;
+  }
   if (msg.type === 'control_request') {
     if (process.env.FAKE_CLAUDE_CONTROL_FILE) appendFileSync(process.env.FAKE_CLAUDE_CONTROL_FILE, JSON.stringify({ session: factorySession, request: msg.request }) + '\n');
     if (process.env.FAKE_CLAUDE_IGNORE_CONTROL === '1') return; // simulates a CLI that never answers

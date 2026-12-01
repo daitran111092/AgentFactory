@@ -34,7 +34,8 @@ function Node({ node, onReuse }: { node: ChatNode; onReuse?: (text: string) => v
               onClick={(e) => { e.stopPropagation(); onReuse(it.text); }}><ReuseIcon /></button>
           )}
           {it.text.trim() && <PinButton seq={it.seq} />}
-          <div className="bubble">{it.text}{it.imageCount > 0 && <small> {t('chat.images', { n: it.imageCount })}</small>}</div>
+          <div className="bubble">{it.text}{it.imageCount > 0 && <small> {t('chat.images', { n: it.imageCount })}</small>}
+            {it.queued && <span className="queued-tag" data-testid="queued-tag" title={t('chat.queuedTitle')}>{t('chat.queued')}</span>}</div>
         </div>
       );
     case 'assistant':

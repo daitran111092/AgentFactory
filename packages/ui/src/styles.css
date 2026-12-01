@@ -180,8 +180,21 @@ html, body { max-width: 100vw; overflow-x: hidden; }
 .turn { color: var(--muted); font-size: 11.5px; font-family: var(--font-mono); }
 .turn.err { color: var(--amber); }
 
-.composer { border-top: 1px solid var(--line); padding: 10px 16px 14px; display: grid; gap: 8px; }
-.composer textarea { width: 100%; resize: vertical; min-height: 64px; max-height: 40vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; }
+.composer { border-top: 1px solid var(--line); padding: 10px 16px 14px; display: grid; gap: 8px; position: relative; }
+.composer textarea { width: 100%; resize: none; min-height: 64px; max-height: 40vh; overflow-y: auto; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; }
+.composer.dragging textarea { border-color: var(--accent, #6aa9ff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #6aa9ff) 35%, transparent); }
+.composer-popup { position: absolute; left: 16px; right: 16px; bottom: calc(100% - 4px); z-index: 30; max-height: 280px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  /* Solid, never the skin's see-through --panel: the list floats over the transcript. */
+  background: var(--surface, var(--panel)); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
+.composer-popup li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.composer-popup li.selected { background: color-mix(in srgb, var(--accent, #6aa9ff) 18%, transparent); }
+.composer-popup li b { font-weight: 600; flex: 0 0 auto; }
+.composer-popup li i { font-style: normal; opacity: 0.55; flex: 0 0 auto; }
+.composer-popup li span { color: var(--muted, var(--text)); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.composer-popup li.empty { opacity: 0.6; cursor: default; }
+.composer-row .size { font-size: 12px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.msg.user .queued-tag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; vertical-align: middle; border: 1px dashed currentColor; opacity: 0.75; }
+.composer-row .hint-running { color: var(--amber, #d8a33a); }
 .composer-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .composer-row .hint { flex: 1; }
 .composer-row .session-controls .ui-select-trigger { padding: 3px 6px; font-size: 12px; }

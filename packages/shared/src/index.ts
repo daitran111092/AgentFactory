@@ -140,6 +140,9 @@ export interface SessionGroupDTO { id: string; projectId: string; name: string; 
 /** One MCP server as the running claude process reports it in `system/init` (the factory bridge is never listed). */
 export type McpStatus = 'connected' | 'pending' | 'needs-auth' | 'failed' | (string & {});
 export interface McpServerStatus { name: string; status: McpStatus }
+/** A slash command the Claude CLI offers in a session (skills, custom/plugin commands, built-ins) — from its
+ *  stream-json `initialize` control response. `name` has no leading slash. */
+export interface SlashCommandDTO { name: string; description: string; argumentHint?: string; builtin?: boolean }
 /** Where a session MCP server is declared: `.mcp.json`, `~/.claude.json` projects[cwd] (local) or its top-level mcpServers (user / global). */
 export type McpScope = 'project' | 'local' | 'user';
 
@@ -199,6 +202,8 @@ export type AppEventBody =
   | { t: 'session.reviewed'; sessionId: string }
   /** MCP servers of the session's live process; `servers: []` once the process is gone. */
   | { t: 'session.mcp'; sessionId: string; servers: McpServerStatus[] }
+  /** Slash commands of the session's live Claude process; `commands: []` once the process is gone. */
+  | { t: 'session.commands'; sessionId: string; commands: SlashCommandDTO[] }
   | { t: 'message.user'; sessionId: string; text: string; imageCount: number }
   | { t: 'message.assistant'; sessionId: string; agentRef: AgentRef; text: string }
   | { t: 'tool.called'; sessionId: string; agentRef: AgentRef; toolUseId: string; name: string; input: Record<string, unknown> }
@@ -558,7 +563,7 @@ export function applyAgentEvent(agents: AgentMap, e: AppEvent): AgentMap {
   }
 }
 
-export interface StateSnapshot { projects: ProjectDTO[]; sessions: SessionDTO[]; interactions: Interaction[]; slices?: Slice[]; units?: Unit[]; agents?: AgentDTO[]; zones?: ZoneDTO[]; accounts?: AccountDTO[]; settings?: AppSettingsDTO; lines?: SessionLineDTO[]; pins?: PinnedMessageDTO[]; closedTasks?: ClosedTaskDTO[]; groups?: SessionGroupDTO[]; mcp?: Record<string, McpServerStatus[]>; lastSeq: number }
+export interface StateSnapshot { projects: ProjectDTO[]; sessions: SessionDTO[]; interactions: Interaction[]; slices?: Slice[]; units?: Unit[]; agents?: AgentDTO[]; zones?: ZoneDTO[]; accounts?: AccountDTO[]; settings?: AppSettingsDTO; lines?: SessionLineDTO[]; pins?: PinnedMessageDTO[]; closedTasks?: ClosedTaskDTO[]; groups?: SessionGroupDTO[]; mcp?: Record<string, McpServerStatus[]>; commands?: Record<string, SlashCommandDTO[]>; lastSeq: number }
 
 export type RunnerEvent =
   | { kind: 'event'; body: AppEventBody }

@@ -191,7 +191,7 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
 
   app.get('/api/state', async (): Promise<StateSnapshot> => ({
     projects: d.repo.listProjects(), sessions: d.repo.listSessions(), interactions: d.broker.pending(),
-    slices: d.repo.getAllSlices(), units: d.world.getAllUnits(), zones: d.world.getAllZones(), agents: d.agents?.list() ?? [], lines: d.lines?.list() ?? [], pins: d.repo.listAllPins(), closedTasks: d.repo.listAllClosedTasks(), groups: d.repo.listGroups(), mcp: d.sessions.mcpStatus(),
+    slices: d.repo.getAllSlices(), units: d.world.getAllUnits(), zones: d.world.getAllZones(), agents: d.agents?.list() ?? [], lines: d.lines?.list() ?? [], pins: d.repo.listAllPins(), closedTasks: d.repo.listAllClosedTasks(), groups: d.repo.listGroups(), mcp: d.sessions.mcpStatus(), commands: d.sessions.commandsStatus(),
     ...(d.accounts ? { accounts: d.accounts.list(), settings: d.accounts.settings() } : {}),
     lastSeq: d.bus.lastSeq(),
   }));
@@ -476,6 +476,11 @@ export async function buildServer(d: ServerDeps): Promise<FastifyInstance> {
     const p = d.repo.getProject(req.params.id);
     if (!p) throw new AppError(404, 'Project not found');
     return d.world.getSlices(p.id);
+  });
+
+  /** Slash commands for the project's new/empty composer: cached per cwd, else a one-off claude probe (≤15 s). */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/commands', async (req) => {
+    return { commands: await d.sessions.projectCommands(req.params.id) };
   });
 
   app.get('/api/project-suggestions', async () => {

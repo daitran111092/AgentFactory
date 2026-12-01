@@ -1,8 +1,9 @@
-import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type ClosedTaskDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionEnvDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
+import { agentKey, t, applyAgentEvent, projectIdOfSlice, type AccountDTO, type AgentMap, type AgentRef, type AppEvent, type AppEventBody, type AppSettingsDTO, type ClosedTaskDTO, type Interaction, type LimitWindow, type McpLoginState, type McpServerStatus, type PinnedMessageDTO, type ProjectDTO, type SessionDTO, type SessionEnvDTO, type SessionGroupDTO, type SessionLineDTO, type Slice, type SlashCommandDTO, type StateSnapshot, type Unit, type Usage, type ZoneDTO } from '@af/shared';
 import { loadAllCleared } from '../line/line-clear.ts';
 
 export type ChatItem =
-  | { kind: 'user'; seq: number; text: string; imageCount: number }
+  /** `queued`: sent while a turn was running; true until that turn's result (live only, never rebuilt from history). */
+  | { kind: 'user'; seq: number; text: string; imageCount: number; queued?: boolean }
   | { kind: 'assistant'; seq: number; agentRef: AgentRef; text: string }
   | { kind: 'tool'; seq: number; agentRef: AgentRef; toolUseId: string; name: string; input: Record<string, unknown>; result: { ok: boolean; summary: string } | null }
   /** `at` = when it was first spawned (absent for items rebuilt from bare bodies). */
@@ -40,6 +41,8 @@ export interface UiState {
   lines: Record<string, SessionLineDTO>;
   /** Live MCP servers per session (only sessions whose process reported any). */
   mcp: Record<string, McpServerStatus[]>;
+  /** Slash commands per live Claude session (only sessions whose process reported them, from `initialize`). */
+  commands: Record<string, SlashCommandDTO[]>;
   /** HUD: git state + config counts of each session's cwd (live, from `session.env`). */
   env: Record<string, SessionEnvDTO>;
   /** Live `mcp-remote` login attempts by server url. */
@@ -67,7 +70,7 @@ export interface UiState {
 
 export const initialState: UiState = {
   projects: {}, sessions: {}, interactions: {}, slices: { byId: {}, byProject: {} },
-  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, env: {}, mcpLogins: {}, pins: {}, closedTasks: {}, notices: [],
+  items: {}, itemsSeq: {}, lastSeq: 0, connected: false, authFailed: false, pending: {}, lines: {}, mcp: {}, commands: {}, env: {}, mcpLogins: {}, pins: {}, closedTasks: {}, notices: [],
   agents: {}, units: {}, zones: {}, groups: {}, hydrated: false,
   lineCleared: loadAllCleared(),
   accounts: {}, settings: null,
@@ -148,6 +151,7 @@ export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
     groups: groupsByProject(snap.groups ?? []),
     lines: Object.fromEntries((snap.lines ?? []).map((l) => [l.sessionId, l])),
     mcp: snap.mcp ?? {},
+    commands: snap.commands ?? {},
     mcpLogins: {},
     pins: pinsBySession(snap.pins ?? []),
     closedTasks: closedBySession(snap.closedTasks ?? []),
@@ -156,6 +160,18 @@ export function applySnapshot(s: UiState, snap: StateSnapshot): UiState {
     accounts: byId(snap.accounts ?? []),
     settings: snap.settings ?? s.settings,
   };
+}
+
+/** A message sent while Claude works waits for the running turn: tag it until that turn's result. */
+function markQueued(items: ChatItem[], e: AppEvent, running: boolean): ChatItem[] {
+  if (e.t === 'message.user' && running) {
+    const last = items[items.length - 1];
+    return last?.kind === 'user' ? [...items.slice(0, -1), { ...last, queued: true }] : items;
+  }
+  if (e.t === 'turn.finished' && items.some((i) => i.kind === 'user' && i.queued)) {
+    return items.map((i) => (i.kind === 'user' && i.queued ? { ...i, queued: false } : i));
+  }
+  return items;
 }
 
 function applyItem(items: ChatItem[], b: AppEventBody | AppEvent, seq: number): ChatItem[] {
@@ -225,6 +241,7 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.pending = restPending;
       if (s.lines[e.sessionId]) { const { [e.sessionId]: _l, ...restLines } = s.lines; next.lines = restLines; }
       if (s.mcp[e.sessionId]) { const { [e.sessionId]: _m, ...restMcp } = s.mcp; next.mcp = restMcp; }
+      if (s.commands[e.sessionId]) { const { [e.sessionId]: _k, ...restCmds } = s.commands; next.commands = restCmds; }
       if (s.env[e.sessionId]) { const { [e.sessionId]: _v, ...restEnv } = s.env; next.env = restEnv; }
       if (s.pins[e.sessionId]) { const { [e.sessionId]: _p, ...restPins } = s.pins; next.pins = restPins; }
       if (s.closedTasks[e.sessionId]) { const { [e.sessionId]: _c, ...restClosed } = s.closedTasks; next.closedTasks = restClosed; }
@@ -292,6 +309,11 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       next.mcp = e.servers.length ? { ...rest, [e.sessionId]: e.servers } : rest;
       break;
     }
+    case 'session.commands': {
+      const { [e.sessionId]: _old, ...rest } = s.commands;
+      next.commands = e.commands.length ? { ...rest, [e.sessionId]: e.commands } : rest;
+      break;
+    }
     case 'session.env':
       next.env = { ...s.env, [e.sessionId]: e.env };
       break;
@@ -317,7 +339,7 @@ export function reduce(s: UiState, e: AppEvent): UiState {
       const sid = 'sessionId' in e ? e.sessionId : null;
       if (sid) {
         if (s.items[sid] && e.seq > (s.itemsSeq[sid] ?? 0)) {
-          next.items = { ...s.items, [sid]: applyItem(s.items[sid], e, e.seq) };
+          next.items = { ...s.items, [sid]: markQueued(applyItem(s.items[sid], e, e.seq), e, s.sessions[sid]?.state === 'running' || s.sessions[sid]?.state === 'waiting') };
           next.itemsSeq = { ...s.itemsSeq, [sid]: e.seq };
         } else if (!s.items[sid]) {
           const pending = s.pending[sid] ?? [];

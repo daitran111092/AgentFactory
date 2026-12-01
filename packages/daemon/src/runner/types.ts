@@ -1,4 +1,4 @@
-import type { AgentRef, EffortLevel, PermissionMode, RunnerEvent, UserInput, Vendor } from '@af/shared';
+import type { AgentRef, EffortLevel, PermissionMode, RunnerEvent, SlashCommandDTO, UserInput, Vendor } from '@af/shared';
 
 export interface StartOptions {
   sessionId: string; cwd: string; resumeId?: string | null; prompt?: UserInput;
@@ -18,7 +18,9 @@ export interface StartOptions {
 /** stream-json control requests the app sends mid-session (spec §2, spiked with claude 2.1.153). */
 export type ControlRequest =
   | { subtype: 'set_permission_mode'; mode: PermissionMode }
-  | { subtype: 'apply_flag_settings'; settings: { effortLevel: EffortLevel } };
+  | { subtype: 'apply_flag_settings'; settings: { effortLevel: EffortLevel } }
+  /** Sent once right after spawn: the response lists the session's slash commands. */
+  | { subtype: 'initialize' };
 
 /** The claude process is gone (exited before or while a request was written/answered). */
 export class RunnerGoneError extends Error {
@@ -36,4 +38,8 @@ export interface RunHandle {
   setEffort(level: EffortLevel): Promise<void>;
 }
 
-export interface Runner { kind: 'cli' | 'sdk'; start(opts: StartOptions): RunHandle }
+export interface Runner {
+  kind: 'cli' | 'sdk'; start(opts: StartOptions): RunHandle;
+  /** One-off probe of the slash commands a Claude session in `cwd` would offer; [] on failure. Absent ⇒ no probe. */
+  probeCommands?(opts: { cwd: string; configDir: string | null }): Promise<SlashCommandDTO[]>;
+}
