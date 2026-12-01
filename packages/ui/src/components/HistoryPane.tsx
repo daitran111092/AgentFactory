@@ -6,6 +6,7 @@ import { groupItems, itemsFromBodies } from '../state/reduce.ts';
 import { groupIntoTurns } from '../state/turns.ts';
 import { loadNewSessionDefaults } from '../state/settings.ts';
 import { Composer } from './Composer.tsx';
+import { Select } from './Select.tsx';
 import { Transcript } from './Transcript.tsx';
 import { fmtAgo } from './usageLevel.ts';
 
@@ -81,10 +82,8 @@ export function HistoryPane({ onOpened }: { onOpened(sessionId: string): void })
         <p className="hint">{t('history.intro')}</p>
         <input type="search" data-testid="history-search" aria-label={t('history.search')} placeholder={t('history.search')}
           value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select data-testid="history-folder" aria-label={t('history.allFolders')} value={root} onChange={(e) => setRoot(e.target.value)}>
-          <option value="">{t('history.allFolders')}</option>
-          {folders.map((f) => <option key={f} value={f} title={f}>{folderName(f)}</option>)}
-        </select>
+        <Select data-testid="history-folder" aria-label={t('history.allFolders')} value={root} onChange={setRoot}
+          options={[{ value: '', label: t('history.allFolders') }, ...folders.map((f) => ({ value: f, label: folderName(f), title: f }))]} />
         {loadError && <div className="error">{loadError}</div>}
         {entries === null && !loadError && <div className="empty-state">{t('history.loading')}</div>}
         {entries && filtered.length === 0 && <div className="empty-state">{entries.length ? t('history.noMatch') : t('history.empty')}</div>}

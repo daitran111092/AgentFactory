@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { FsRootsResult, ProjectDTO } from '@af/shared';
 import { Api } from '../api.ts';
 import { ResizeHandle, loadWidth } from '../components/ResizeHandle.tsx';
+import { Select } from '../components/Select.tsx';
 import { filesStore, openTab, reveal, setExpanded, updateView, useFiles } from './state.ts';
 import { FileTree } from './FileTree.tsx';
 import { FileViewer } from './FileViewer.tsx';
@@ -139,19 +140,14 @@ export function FilesPane({ sessionId, variant }: Props) {
     <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`} onKeyDown={onKeyDown}>
       <div className="fs-side" ref={sideRef} style={full ? { width: treeW } : undefined}>
         <div className="fs-head">
-          <select
+          <Select
             data-testid="files-root"
             className="fs-root"
             aria-label={t('files.rootAria')}
             value={root ?? ''}
-            onChange={(e) => setRoot(key, e.target.value)}
-          >
-            {options.map((o) => (
-              <option key={o.path} value={o.path} title={o.path}>
-                {o.path === recent && o.path !== root ? `${o.label} ●` : o.label}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => setRoot(key, v)}
+            options={options.map((o) => ({ value: o.path, title: o.path, label: o.path === recent && o.path !== root ? `${o.label} ●` : o.label }))}
+          />
         </div>
         <div className="fs-tree" ref={treeBox}>
           {roots.error && !root && <div className="fs-error">{roots.error}</div>}

@@ -8,7 +8,8 @@ import { loadNewSessionDefaults, saveNewSessionDefaults, type NewSessionDefaults
 import { Composer, COMPOSER_PLACEHOLDER } from './Composer.tsx';
 import { VendorMark } from './AccountCard.tsx';
 import { isLimited } from './usageLevel.ts';
-import { EffortOptions, ModeOptions, ModelOptions } from './SessionControls.tsx';
+import { effortOptions, modeOptions, modelOptions } from './SessionControls.tsx';
+import { Select } from './Select.tsx';
 
 export interface NewSessionPreset { root?: string }
 
@@ -89,22 +90,16 @@ export function NewSession({ onCreated, preset, autoFocus = true, draftKey }: { 
       <div className="new-session-settings">
         {vendor !== 'codex' && <>
           <label htmlFor={modeId}>{t('session.permissionMode')}</label>
-          <select id={modeId} data-testid="new-mode-select" value={settings.permissionMode}
-            onChange={(e) => pick({ permissionMode: e.target.value as PermissionMode })}>
-            <ModeOptions />
-          </select>
+          <Select id={modeId} data-testid="new-mode-select" value={settings.permissionMode} options={modeOptions()}
+            onChange={(v) => pick({ permissionMode: v as PermissionMode })} />
           <label htmlFor={effortId}>Effort</label>
-          <select id={effortId} data-testid="new-effort-select" value={settings.effort ?? ''}
-            onChange={(e) => pick({ effort: e.target.value === '' ? null : (e.target.value as EffortLevel) })}>
-            <EffortOptions />
-          </select>
+          <Select id={effortId} data-testid="new-effort-select" value={settings.effort ?? ''} options={effortOptions()}
+            onChange={(v) => pick({ effort: v === '' ? null : (v as EffortLevel) })} />
         </>}
         <label htmlFor={modelId}>{t('session.model')}</label>
         {vendor === 'claude' ? (
-          <select id={modelId} data-testid="new-model-select" value={model}
-            onChange={(e) => pickModel(e.target.value)}>
-            <ModelOptions current={model || null} />
-          </select>
+          <Select id={modelId} data-testid="new-model-select" value={model} options={modelOptions(model || null)}
+            onChange={pickModel} />
         ) : (
           // Codex / OpenCode: long, account-dependent lists ⇒ a searchable field; empty = the CLI default.
           <>

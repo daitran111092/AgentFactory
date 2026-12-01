@@ -9,6 +9,7 @@
   --user-bubble: var(--accent-soft); --resize: var(--accent-soft); --error-text: var(--bad); --error-edge: var(--bad); --fs-error: var(--bad);
   --select: var(--accent-soft); --select-strong: var(--accent-soft); --select-edge: var(--line-2); --link: var(--accent-2);
   --sz-radius: var(--radius); --sz-border: 1px; --sz-shadow: none;
+  --ui-radius: var(--radius, 8px); --ui-menu-glow: var(--glow); /* <Select> corners + popover glow */
 }
 
 /* ─── shared by every theme ─── */
@@ -32,4 +33,4 @@
 .theme-decor > * { position: absolute; pointer-events: none; }
 .theme-badge { position: absolute; left: 0; right: 0; bottom: 96px; z-index: 0; display: grid; place-items: center; pointer-events: none; }
 
-.theme-select { max-width: 150px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: 600 12px var(--font-body); padding: 3px 6px; }
+.ui-select-trigger.theme-select { max-width: 150px; background: var(--panel-2); font: 600 12px var(--font-body); padding: 3px 8px; }

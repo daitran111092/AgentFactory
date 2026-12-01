@@ -1,5 +1,6 @@
 import { t } from '@af/shared';
 import { useState } from 'react';
+import { Select } from './Select.tsx';
 
 const MODES = ['default', 'acceptEdits', 'auto', 'plan'];
 
@@ -19,8 +20,7 @@ export function SpawnPromptField({ value, onChange, testId }: { value: string; o
 /** The 4 permission modes; an unknown mode from the payload is kept as an extra option. */
 export function SpawnModeSelect({ value, original, onChange, testId }: { value: string; original: string; onChange(v: string): void; testId: string }) {
   return (
-    <select data-testid={testId} aria-label={t('spawn.mode')} value={value} onChange={(e) => onChange(e.target.value)}>
-      {[...(MODES.includes(original) ? [] : [original]), ...MODES].map((m) => <option key={m} value={m}>{m}</option>)}
-    </select>
+    <Select data-testid={testId} aria-label={t('spawn.mode')} value={value} onChange={onChange}
+      options={[...(MODES.includes(original) ? [] : [original]), ...MODES].map((m) => ({ value: m, label: m }))} />
   );
 }
