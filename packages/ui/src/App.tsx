@@ -17,10 +17,13 @@ import { TerminalPanel } from './components/TerminalPanel.tsx';
 import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
 import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
-import { RIGHT_W, fitColumns, useViewportWidth } from './layoutWidths.ts';
+import { CHAT_MIN_W, RIGHT_W, SPLIT_W, fitColumns, fitSplit, useViewportWidth } from './layoutWidths.ts';
 
 const PINNED_KEY = 'af.sidebarPinned';
 const loadSidebarPinned = (): boolean => { try { return localStorage.getItem(PINNED_KEY) === '1'; } catch { return false; } };
+/** Chat | File split: the files panel shown beside the chat in Chat mode; remembered across reloads. */
+const SPLIT_KEY = 'af.filesSplit';
+const loadSplit = (): boolean => { try { return localStorage.getItem(SPLIT_KEY) === '1'; } catch { return false; } };
 import { FilesPane } from './files/FilesPane.tsx';
 import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
@@ -62,6 +65,14 @@ export function App() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [sidebarW, setSidebarW] = useState(loadSidebarWidth);
+  const [split, setSplitState] = useState(loadSplit);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  const setSplit = (on: boolean) => {
+    setSplitState(on);
+    try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+  };
+  const [splitW, setSplitW] = useState(() => loadWidth(SPLIT_W.key, SPLIT_W.def, SPLIT_W.min, SPLIT_W.max));
   // Session panel: a 36px rail by default (spec #2); pinning it open (» / «) is remembered across reloads.
   const [sidebarOpen, setSidebarOpen] = useState(loadSidebarPinned);
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
@@ -149,7 +160,8 @@ export function App() {
   };
 
   // Ctrl/Cmd+P: Quick Open (spec). Capture phase so Monaco / the tree can't swallow it, and it works from
-  // any field; preventDefault keeps the browser's print dialog away. Chat switches to File mode first.
+  // any field; preventDefault keeps the browser's print dialog away. Chat switches to File mode first, unless the
+  // Chat | File split is showing: then the box opens in the files panel beside the chat.
   // Ctrl+P inside the terminal is left to the shell (history-prev); Cmd+P there still opens the box. While another
   // dialog is open nothing opens, but print is still blocked. Ignored mid IME composition (Telex). History switches too.
   useEffect(() => {
@@ -158,7 +170,8 @@ export function App() {
       if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
       e.preventDefault();
       if (addProjectOpen || accountsOpen || document.querySelector('[role="dialog"]:not(.fs-qo)')) return;
-      if (resolveMode(nav.get()) !== 'files') nav.set((n) => ({ ...n, mode: 'files' }));
+      const m = resolveMode(nav.get());
+      if (m !== 'files' && !(m === 'chat' && splitRef.current)) nav.set((n) => ({ ...n, mode: 'files' }));
       requestQuickOpen();
     };
     window.addEventListener('keydown', onKey, { capture: true });
@@ -258,8 +271,17 @@ export function App() {
   }, [deskSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const rightCol = mode === 'chat';
   const [rightW, setRightW] = useState(() => loadWidth(RIGHT_W.key, RIGHT_W.def, RIGHT_W.min, RIGHT_W.max));
-  const fit = fitColumns(useViewportWidth(), sidebarOpen ? sidebarW : null, rightCol ? rightW : null);
+  const showSplit = mode === 'chat' && split;
+  const vw = useViewportWidth();
+  // With the split open the main area must hold the chat and the files panel: the side columns give way first.
+  const fit = fitColumns(vw, sidebarOpen ? sidebarW : null, rightCol ? rightW : null, showSplit ? CHAT_MIN_W + SPLIT_W.min : undefined);
   const sideCol = sidebarOpen ? `${fit.side}px` : '36px';
+  const splitFit = fitSplit(vw - (sidebarOpen ? fit.side : 36) - (rightCol ? fit.right : 0), splitW);
+  // From File mode the toggle goes back to Chat with the split on (same session, same open tabs).
+  const toggleSplit = () => {
+    if (mode !== 'chat') { setSplit(true); setMode('chat'); return; }
+    setSplit(!split);
+  };
 
   // Default cwd for the terminal: project root of the current session/view when we have one,
   // otherwise empty (the daemon falls back to its own cwd). Does not force-override once the
@@ -306,6 +328,12 @@ export function App() {
         >
           ▸_
         </button>
+        {mode !== 'history' && (
+          <button type="button" className={`btn ghost files-toggle ${showSplit ? 'on' : ''}`} data-testid="files-split-toggle"
+            aria-pressed={showSplit} aria-label={t('layout.filesSplit')} title={t('layout.filesSplit')} onClick={toggleSplit}>
+            📁
+          </button>
+        )}
         {mode === 'chat' && <DeskBar />}
         <span className="topbar-spacer" />
         <McpStatus servers={(chatSession && state.mcp[chatSession]) || []}
@@ -369,22 +397,34 @@ export function App() {
           ) : mode === 'history' ? (
             <HistoryPane onOpened={open} />
           ) : (
-            <DeskPanes
-              key={desk.id}
-              desk={desk}
-              onFocus={(i) => desks.set((s) => focusPane(s, i))}
-              onRatio={(k, v) => desks.set((s) => setRatio(s, k, v))}
-              renderPane={(pane, i) => pane.session ? (
-                <ChatView key={pane.session} sessionId={pane.session} autoFocus={i === desk.focus} onOpenSession={open} actions={actionsFor(i)} />
-              ) : (
-                <>
-                  {/* Empty panes have no header: when split, a slim bar holds the pane buttons (n=1 stays today's view). */}
-                  {paneCount >= 2 && <div className="pane-bar" data-testid="pane-bar">{actionsFor(i)}</div>}
-                  <NewSession key={`${pane.id}|${pane.root ?? ''}`} draftKey={pane.id} preset={{ root: pane.root }} autoFocus={i === desk.focus}
-                    onCreated={(id) => { desks.set((s) => fillPane(s, pane.id, id)); setMode('chat'); }} />
-                </>
+            <div className={`chat-split${showSplit ? ' on' : ''}`}>
+              <div className="chat-split-chat">
+                <DeskPanes
+                  key={desk.id}
+                  desk={desk}
+                  onFocus={(i) => desks.set((s) => focusPane(s, i))}
+                  onRatio={(k, v) => desks.set((s) => setRatio(s, k, v))}
+                  renderPane={(pane, i) => pane.session ? (
+                    <ChatView key={pane.session} sessionId={pane.session} autoFocus={i === desk.focus} onOpenSession={open} actions={actionsFor(i)} />
+                  ) : (
+                    <>
+                      {/* Empty panes have no header: when split, a slim bar holds the pane buttons (n=1 stays today's view). */}
+                      {paneCount >= 2 && <div className="pane-bar" data-testid="pane-bar">{actionsFor(i)}</div>}
+                      <NewSession key={`${pane.id}|${pane.root ?? ''}`} draftKey={pane.id} preset={{ root: pane.root }} autoFocus={i === desk.focus}
+                        onCreated={(id) => { desks.set((s) => fillPane(s, pane.id, id)); setMode('chat'); }} />
+                    </>
+                  )}
+                />
+              </div>
+              {showSplit && (
+                <div className="chat-split-files" data-testid="chat-split-files" style={{ width: splitFit.files }}>
+                  <ResizeHandle onResize={setSplitW} target={() => document.querySelector('.chat-split-files') as HTMLElement | null} edge="left"
+                    min={SPLIT_W.min} max={SPLIT_W.max} limit={splitFit.max} def={SPLIT_W.def} storageKey={SPLIT_W.key} value={splitFit.files}
+                    label={t('layout.resizeSplit')} />
+                  <FilesPane sessionId={viewSession} variant="full" />
+                </div>
               )}
-            />
+            </div>
           )}
         </main>
         {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)}

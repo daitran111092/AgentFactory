@@ -313,13 +313,59 @@ describe('App · File mode and 📁 panel', () => {
     expect(nav.get().mode).toBe('files');
   });
 
-  it('the topbar has no 📁 File panel toggle and no notifications button; Terminal is icon-only', () => {
+  it('the topbar has no notifications button; Terminal is icon-only', () => {
     seed();
     render(<App />);
-    expect(screen.queryByTestId('files-toggle')).toBeNull();
     expect(screen.queryByText(/notifications/i)).toBeNull();
     expect(screen.getByTestId('terminal-toggle')).toHaveTextContent(/^▸_$/);
     expect(screen.getByTestId('terminal-toggle')).toHaveAccessibleName('Terminal');
+  });
+  describe('Chat | File split', () => {
+    it('📁 shows the files panel beside the chat; pressing it again hides it; the choice is remembered', () => {
+      seed();
+      const { unmount } = render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      expect(pressed('files-split-toggle')).toBe('false');
+      expect(screen.queryByTestId('chat-split-files')).toBeNull();
+      fireEvent.click(screen.getByTestId('files-split-toggle'));
+      expect(pressed('files-split-toggle')).toBe('true');
+      expect(pressed('mode-chat')).toBe('true');
+      const panel = screen.getByTestId('chat-split-files');
+      expect(within(panel).getByTestId('files-pane-full')).toBeInTheDocument();
+      expect(within(panel).getByRole('separator', { name: /Resize files panel/ })).toBeInTheDocument();
+      expect(document.querySelector('.chat-split-chat .desk-panes')).not.toBeNull();
+      expect(screen.getByTestId('right-col')).toBeInTheDocument();
+      expect(localStorage.getItem('af.filesSplit')).toBe('1');
+      unmount();
+      render(<App />);
+      expect(screen.getByTestId('chat-split-files')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('files-split-toggle'));
+      expect(screen.queryByTestId('chat-split-files')).toBeNull();
+      expect(localStorage.getItem('af.filesSplit')).toBe('0');
+    });
+
+    it('from File mode 📁 goes back to Chat with the split on; History has no toggle', () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-files'));
+      expect(pressed('files-split-toggle')).toBe('false');
+      fireEvent.click(screen.getByTestId('files-split-toggle'));
+      expect(pressed('mode-chat')).toBe('true');
+      expect(screen.getByTestId('chat-split-files')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mode-history'));
+      expect(screen.queryByTestId('files-split-toggle')).toBeNull();
+    });
+
+    it('Ctrl+P with the split open stays in Chat and opens the box in the files panel', async () => {
+      filesStore.set(() => ({ byRoot: {}, rootFor: { none: '/p' } }));
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      fireEvent.click(screen.getByTestId('files-split-toggle'));
+      expect(fireEvent.keyDown(document.activeElement ?? window, { key: 'p', ctrlKey: true })).toBe(false);
+      expect(pressed('mode-chat')).toBe('true');
+      expect(await within(screen.getByTestId('chat-split-files')).findByTestId('quick-open')).toBeInTheDocument();
+    });
   });
   describe('Ctrl/Cmd+P quick open', () => {
     const ctrlP = (o: object = { ctrlKey: true }) => fireEvent.keyDown(document.activeElement ?? window, { key: 'p', ...o });
