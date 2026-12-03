@@ -1,6 +1,7 @@
 {
   "turns": [
     { "match": "^run tests", "steps": [ { "tool": { "id": "t-bash", "name": "Bash", "input": { "command": "pnpm test" }, "ask": true } }, { "text": "Tests finished." } ] },
+    { "match": "^split: read notes", "steps": [ { "tool": { "id": "t-read-notes", "name": "Read", "input": { "file_path": "notes.txt" }, "result": "side by side" } }, { "text": "Read notes.txt." } ] },
     { "match": "^ask me", "steps": [ { "tool": { "id": "t-ask", "name": "AskUserQuestion", "ask": true, "input": { "questions": [ { "question": "Tea or coffee?", "header": "Drink", "multiSelect": false, "options": [ { "label": "Tea" }, { "label": "Coffee" } ] } ] } } } ] },
     { "match": "^long", "steps": [ { "sleep": 20000 }, { "text": "too late" } ] },
     { "match": "^boom", "steps": [ { "crash": "claude process died" } ] },

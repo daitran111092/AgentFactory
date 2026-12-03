@@ -17,3 +17,17 @@ export const StopIcon = () => <svg {...base}><rect x="4" y="4" width="8" height=
 
 /** Check mark: "mark this session done". */
 export const CheckIcon = () => <svg {...base}><path d="M3 8.5 6.5 12 13 4.5" /></svg>;
+
+/** Page with an arrow out: "show this file in the files panel". */
+export const OpenFileIcon = () => <svg {...base}><path d="M9 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V8" /><path d="M10 2h4v4" /><path d="M14 2 8 8" /></svg>;
+
+/** Prompt chevron and cursor: the terminal panel. */
+export const TerminalIcon = () => <svg {...base}><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="m4.5 6 2 2-2 2" /><path d="M8.5 10.5h3" /></svg>;
+
+/** Two columns, the right one a page: files beside the chat. */
+export const SplitFilesIcon = () => <svg {...base}><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M8 2.5v11" /><path d="M10 6h2.5M10 8.5h2.5M10 11h1.5" /></svg>;
+
+/** Chevron: collapse / expand a column (`dir` = the way it points). */
+export const ChevronIcon = ({ dir }: { dir: 'left' | 'right' | 'up' | 'down' }) => (
+  <svg {...base} style={{ transform: `rotate(${{ right: 0, down: 90, left: 180, up: 270 }[dir]}deg)` }}><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
+);

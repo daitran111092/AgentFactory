@@ -1,5 +1,5 @@
 import { t } from '@af/shared';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Api } from '../api.ts';
 import { loadSession } from '../state/connection.ts';
 import { groupItems, type ChatNode } from '../state/reduce.ts';
@@ -18,6 +18,8 @@ import { FileIcon, UI_ICONS } from '../files/fileIcons.tsx';
 import { CheckIcon, CloseIcon, ResendIcon, ReuseIcon, StopIcon } from './icons.tsx';
 import { onPinJump } from '../state/pinJump.ts';
 import { PinContext, Transcript } from './Transcript.tsx';
+import { OpenFileContext } from './ToolCard.tsx';
+import { requestOpenFile } from '../files/openRequest.ts';
 
 const NO_PINS: never[] = [];
 const hasSeq = (n: ChatNode, seq: number): boolean => n.item.seq === seq || n.children.some((c) => hasSeq(c, seq));
@@ -59,6 +61,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
     .filter((i) => i.sessionId === sessionId && i.status === 'pending')
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt)), [interactions, sessionId]);
   const pins = useStore((s) => s.pins[sessionId]) ?? NO_PINS;
+  const openFile = useCallback((path: string) => requestOpenFile(sessionId, path), [sessionId]);
   const pinCtx = useMemo(() => ({
     pinned: new Set(pins.map((p) => p.seq)),
     toggle: (seq: number, pinned: boolean) => { void (pinned ? Api.unpinMessage(sessionId, seq) : Api.pinMessage(sessionId, seq)).catch(() => {}); },
@@ -173,10 +176,10 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
           </div>
         </div>
         <div className="chat-actions">
-          {live && <button type="button" className="ghost-icon head-icon" data-testid="stop-button" aria-label={t('chat.stop')} title={t('chat.stopTitle')} onClick={() => Api.interrupt(sessionId).catch(() => {})}><StopIcon /></button>}
-          {session.state !== 'done' && <button type="button" className={`btn outline head-icon review-toggle${session.inReview ? ' on' : ''}`} data-testid="in-review" aria-label="In Review" aria-pressed={session.inReview} title={session.inReview ? t('chat.inReviewOnTitle') : t('chat.inReviewTitle')} onClick={() => Api.patchSession(sessionId, { inReview: !session.inReview }).catch(() => {})}><FileIcon icon={UI_ICONS.review} /></button>}
-          {session.state !== 'running' && session.state !== 'done' && <button type="button" className="btn primary head-icon" data-testid="mark-done" aria-label="Mark Done" title={t('chat.markDoneTitle')} onClick={() => Api.markDone(sessionId).catch(() => {})}><CheckIcon /></button>}
-          {hasProcess && <button type="button" className="ghost-icon head-icon" data-testid="close-button" aria-label={t('chat.closeAria')} title={t('chat.closeTitle')} onClick={() => Api.close(sessionId).catch(() => {})}><CloseIcon /></button>}
+          {live && <button type="button" className="ghost-icon head-icon" data-testid="stop-button" aria-label={t('chat.stop')} data-tip={t('chat.stopTitle')} onClick={() => Api.interrupt(sessionId).catch(() => {})}><StopIcon /></button>}
+          {session.state !== 'done' && <button type="button" className={`btn outline head-icon review-toggle${session.inReview ? ' on' : ''}`} data-testid="in-review" aria-label="In Review" aria-pressed={session.inReview} data-tip={session.inReview ? t('chat.inReviewOnTitle') : t('chat.inReviewTitle')} onClick={() => Api.patchSession(sessionId, { inReview: !session.inReview }).catch(() => {})}><FileIcon icon={UI_ICONS.review} /></button>}
+          {session.state !== 'running' && session.state !== 'done' && <button type="button" className="btn primary head-icon" data-testid="mark-done" aria-label="Mark Done" data-tip={t('chat.markDoneTitle')} onClick={() => Api.markDone(sessionId).catch(() => {})}><CheckIcon /></button>}
+          {hasProcess && <button type="button" className="ghost-icon head-icon" data-testid="close-button" aria-label={t('chat.closeAria')} data-tip={t('chat.closeTitle')} onClick={() => Api.close(sessionId).catch(() => {})}><CloseIcon /></button>}
           {actions}
         </div>
       </header>}
@@ -205,7 +208,7 @@ export function ChatView({ sessionId, compact = false, onOpenSession, autoFocus 
       )}
       <div className="chat-scroll" ref={scrollRef}>
         {loadError && <div className="error">{loadError}</div>}
-        {items === undefined ? <div className="empty-state">{t('chat.loading')}</div> : <PinContext.Provider value={pinCtx}><Transcript nodes={nodes} expandedIds={expandedIds} setExpandedIds={setExpandedIds} onReuse={(t) => fillComposer(sessionId, t)} /></PinContext.Provider>}
+        {items === undefined ? <div className="empty-state">{t('chat.loading')}</div> : <PinContext.Provider value={pinCtx}><OpenFileContext.Provider value={openFile}><Transcript nodes={nodes} expandedIds={expandedIds} setExpandedIds={setExpandedIds} onReuse={(t) => fillComposer(sessionId, t)} /></OpenFileContext.Provider></PinContext.Provider>}
         {pending.length > 0 && (
           <div className="chat-pending" data-testid="chat-pending">
             {pending.map((i) => <InteractionCard key={i.id} interaction={i} quick inChat onOpenSession={() => {}} />)}

@@ -17,13 +17,21 @@ import { TerminalPanel } from './components/TerminalPanel.tsx';
 import { notifyOnEvent, pendingTitle } from './notify.ts';
 import { waitingOnRail } from './sidebar/rail.ts';
 import { ResizeHandle, loadSidebarWidth, loadWidth } from './components/ResizeHandle.tsx';
-import { CHAT_MIN_W, RIGHT_W, SPLIT_W, fitColumns, fitSplit, useViewportWidth } from './layoutWidths.ts';
+import { RIGHT_W, SPLIT_H, SPLIT_W, chatLayout, useViewportWidth } from './layoutWidths.ts';
+import { SplitFilesIcon, TerminalIcon } from './components/icons.tsx';
+import { onOpenFileRequest, openFileRequest } from './files/openRequest.ts';
 
 const PINNED_KEY = 'af.sidebarPinned';
 const loadSidebarPinned = (): boolean => { try { return localStorage.getItem(PINNED_KEY) === '1'; } catch { return false; } };
 /** Chat | File split: the files panel shown beside the chat in Chat mode; remembered across reloads. */
 const SPLIT_KEY = 'af.filesSplit';
+const modKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 const loadSplit = (): boolean => { try { return localStorage.getItem(SPLIT_KEY) === '1'; } catch { return false; } };
+/** Tasks column collapsed to a rail: remembered apart for the split (default: collapsed, files need the room) and without it. */
+const RC_KEYS = { split: 'af.rightCollapsed.split', solo: 'af.rightCollapsed' } as const;
+const loadRc = (k: keyof typeof RC_KEYS, def: boolean): boolean => {
+  try { const v = localStorage.getItem(RC_KEYS[k]); return v === null ? def : v === '1'; } catch { return def; }
+};
 import { FilesPane } from './files/FilesPane.tsx';
 import { HistoryPane } from './components/HistoryPane.tsx';
 import { ThemeDecor } from './themes/Decor.tsx';
@@ -73,6 +81,8 @@ export function App() {
     try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0'); } catch { /* ignore */ }
   };
   const [splitW, setSplitW] = useState(() => loadWidth(SPLIT_W.key, SPLIT_W.def, SPLIT_W.min, SPLIT_W.max));
+  const [splitH, setSplitH] = useState(() => loadWidth(SPLIT_H.key, SPLIT_H.def, SPLIT_H.min, SPLIT_H.max));
+  const [rcCollapsed, setRcCollapsed] = useState(() => ({ split: loadRc('split', true), solo: loadRc('solo', false) }));
   // Session panel: a 36px rail by default (spec #2); pinning it open (» / «) is remembered across reloads.
   const [sidebarOpen, setSidebarOpen] = useState(loadSidebarPinned);
   // `»` lives in the rail and `«` in the panel header, so each press unmounts the focused button:
@@ -178,6 +188,35 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [addProjectOpen, accountsOpen]);
 
+  // Ctrl/Cmd+\: files beside the chat on/off (from File mode: back to Chat with the split on). Same guards as Ctrl+P;
+  // Ctrl+\ inside the terminal stays the shell's (SIGQUIT). History has no split, so it is left alone there.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key !== '\\') return;
+      if (e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.terminal-panel')) return;
+      const m = resolveMode(nav.get());
+      if (m === 'history') return;
+      e.preventDefault();
+      if (document.querySelector('[role="dialog"]:not(.fs-qo)')) return;
+      if (m === 'files') { setSplit(true); nav.set((n) => ({ ...n, mode: 'chat' })); return; }
+      setSplit(!splitRef.current);
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, []);
+
+  // A tool card's "show file": focus the pane of that session (the files panel follows the focused pane) and open
+  // the split; the panel itself opens the file once it has that session's folders.
+  useEffect(() => onOpenFileRequest(() => {
+    const req = openFileRequest();
+    if (!req) return;
+    const d = activeDesk(desks.get());
+    const i = d.panes.findIndex((p) => p.session === req.sessionId);
+    if (i >= 0 && i !== d.focus) desks.set((s) => focusPane(s, i));
+    if (!splitRef.current) setSplit(true);
+    if (resolveMode(nav.get()) !== 'chat') nav.set((n) => ({ ...n, mode: 'chat' }));
+  }), []);
+
   // Ctrl/Cmd+1…9: switch Desk (Chat mode only). Same guards as Ctrl+P. Digits with no Desk, or the already-active
   // Desk (so always with a single Desk), fall through untouched: the browser keeps its own Cmd/Ctrl+digit tab switch.
   useEffect(() => {
@@ -272,11 +311,19 @@ export function App() {
   const rightCol = mode === 'chat';
   const [rightW, setRightW] = useState(() => loadWidth(RIGHT_W.key, RIGHT_W.def, RIGHT_W.min, RIGHT_W.max));
   const showSplit = mode === 'chat' && split;
-  const vw = useViewportWidth();
-  // With the split open the main area must hold the chat and the files panel: the side columns give way first.
-  const fit = fitColumns(vw, sidebarOpen ? sidebarW : null, rightCol ? rightW : null, showSplit ? CHAT_MIN_W + SPLIT_W.min : undefined);
+  const rcKey = showSplit ? 'split' : 'solo';
+  const rightRail = rightCol && rcCollapsed[rcKey];
+  const collapseRight = (c: boolean) => {
+    setRcCollapsed((p) => ({ ...p, [rcKey]: c }));
+    try { localStorage.setItem(RC_KEYS[rcKey], c ? '1' : '0'); } catch { /* ignore */ }
+  };
+  // With the split open the main area must hold the chat and the files panel: the side columns give way first,
+  // and on a narrow window the files panel goes under the chat.
+  const lay = chatLayout(useViewportWidth(), { side: sidebarOpen ? sidebarW : null, right: rightCol && !rightRail ? rightW : null,
+    rightRail, split: showSplit, splitW });
+  const fit = lay.fit;
   const sideCol = sidebarOpen ? `${fit.side}px` : '36px';
-  const splitFit = fitSplit(vw - (sidebarOpen ? fit.side : 36) - (rightCol ? fit.right : 0), splitW);
+  const rightColW = rightRail ? '36px' : `${fit.right}px`;
   // From File mode the toggle goes back to Chat with the split on (same session, same open tabs).
   const toggleSplit = () => {
     if (mode !== 'chat') { setSplit(true); setMode('chat'); return; }
@@ -324,14 +371,14 @@ export function App() {
           aria-pressed={terminalOpen}
           aria-label="Terminal"
           onClick={() => setTerminalOpen((v) => !v)}
-          title="Terminal (bottom panel)"
+          data-tip="Terminal (bottom panel)"
         >
-          ▸_
+          <TerminalIcon />
         </button>
         {mode !== 'history' && (
           <button type="button" className={`btn ghost files-toggle ${showSplit ? 'on' : ''}`} data-testid="files-split-toggle"
-            aria-pressed={showSplit} aria-label={t('layout.filesSplit')} title={t('layout.filesSplit')} onClick={toggleSplit}>
-            📁
+            aria-pressed={showSplit} aria-label={t('layout.filesSplit')} data-tip={`${t('layout.filesSplit')} (${modKey}+\\)`} onClick={toggleSplit}>
+            <SplitFilesIcon />
           </button>
         )}
         {mode === 'chat' && <DeskBar />}
@@ -346,7 +393,7 @@ export function App() {
       </header>
       <Notices />
       {authFailed && <Reauth onToken={(t) => { setToken(t); store.set((s) => ({ ...s, authFailed: false })); setAttempt((n) => n + 1); }} />}
-      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) ${fit.right}px` : `${sideCol} minmax(0, 1fr)` }}>
+      <div className="layout" style={{ gridTemplateColumns: rightCol ? `${sideCol} minmax(0, 1fr) ${rightColW}` : `${sideCol} minmax(0, 1fr)` }}>
         <div className={`sidebar-wrap${sidebarOpen ? '' : ' closed'}`}>
           {sidebarOpen ? (
             <>
@@ -397,7 +444,7 @@ export function App() {
           ) : mode === 'history' ? (
             <HistoryPane onOpened={open} />
           ) : (
-            <div className={`chat-split${showSplit ? ' on' : ''}`}>
+            <div className={`chat-split${showSplit ? ' on' : ''}${lay.stacked ? ' stacked' : ''}`}>
               <div className="chat-split-chat">
                 <DeskPanes
                   key={desk.id}
@@ -417,10 +464,16 @@ export function App() {
                 />
               </div>
               {showSplit && (
-                <div className="chat-split-files" data-testid="chat-split-files" style={{ width: splitFit.files }}>
-                  <ResizeHandle onResize={setSplitW} target={() => document.querySelector('.chat-split-files') as HTMLElement | null} edge="left"
-                    min={SPLIT_W.min} max={SPLIT_W.max} limit={splitFit.max} def={SPLIT_W.def} storageKey={SPLIT_W.key} value={splitFit.files}
-                    label={t('layout.resizeSplit')} />
+                <div className="chat-split-files" data-testid="chat-split-files" data-stacked={lay.stacked ? 'true' : undefined}
+                  style={lay.stacked ? { height: `min(${splitH}px, calc(100% - 240px))` } : { width: lay.files }}>
+                  {lay.stacked ? (
+                    <ResizeHandle onResize={setSplitH} target={() => document.querySelector('.chat-split-files') as HTMLElement | null} edge="top"
+                      min={SPLIT_H.min} max={SPLIT_H.max} def={SPLIT_H.def} storageKey={SPLIT_H.key} value={splitH} label={t('layout.resizeSplitH')} />
+                  ) : (
+                    <ResizeHandle onResize={setSplitW} target={() => document.querySelector('.chat-split-files') as HTMLElement | null} edge="left"
+                      min={SPLIT_W.min} max={SPLIT_W.max} limit={lay.filesMax} def={SPLIT_W.def} storageKey={SPLIT_W.key} value={lay.files}
+                      label={t('layout.resizeSplit')} />
+                  )}
                   <FilesPane sessionId={viewSession} variant="full" />
                 </div>
               )}
@@ -428,6 +481,7 @@ export function App() {
           )}
         </main>
         {rightCol && <RightColumn accounts={state.accounts} settings={state.settings} lines={state.lines} sessionId={viewSession} onManage={() => setAccountsOpen(true)}
+          collapsed={rightRail} onCollapse={collapseRight}
           resizer={<ResizeHandle onResize={setRightW} target={() => document.querySelector('.right-col') as HTMLElement | null} edge="left"
             min={RIGHT_W.min} max={RIGHT_W.max} limit={fit.rightMax} def={RIGHT_W.def} storageKey={RIGHT_W.key} value={fit.right} label={t('layout.resizeRight')} />} />}
       </div>

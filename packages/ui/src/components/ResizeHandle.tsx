@@ -13,8 +13,9 @@ interface ResizeHandleProps {
   onResize: (width: number) => void;
   /** Element being resized (default: the Session sidebar). */
   target?: () => HTMLElement | null;
-  /** 'left' = the handle sits on the left edge: dragging left grows the element (a right-hand column). */
-  edge?: 'left' | 'right';
+  /** 'left' = the handle sits on the left edge: dragging left grows the element (a right-hand column).
+   *  'top' = a height handle on the top edge: dragging up grows the element (a bottom panel). */
+  edge?: 'left' | 'right' | 'top';
   min?: number;
   /** Largest width that is saved (End jumps here). */
   max?: number;
@@ -44,38 +45,43 @@ export function ResizeHandle({
   /** Bounds for drag / arrows: what fits on screen now. */
   const clampNow = (w: number) => clamp(w, Math.max(min, Math.min(max, limit ?? max)));
   const commit = (w: number) => { onResize(w); save(storageKey, w); };
-  const currentWidth = () => target()?.getBoundingClientRect().width ?? def;
+  const vertical = edge === 'top';
+  /** Dragging toward the start edge grows the element (left / top handles). */
+  const inverse = edge === 'left' || edge === 'top';
+  const currentWidth = () => { const r = target()?.getBoundingClientRect(); return (vertical ? r?.height : r?.width) ?? def; };
+  const at = (e: { clientX: number; clientY: number }) => (vertical ? e.clientY : e.clientX);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     stopDrag.current?.();
     const handle = e.currentTarget;
-    const startX = e.clientX;
+    const startX = at(e);
     const startW = currentWidth();
-    const widthAt = (x: number) => clampNow(startW + (x - startX) * (edge === 'left' ? -1 : 1));
+    const widthAt = (x: number) => clampNow(startW + (x - startX) * (inverse ? -1 : 1));
     /** Last dragged width; null until the pointer moves, so a plain click never rewrites the saved width
      *  (the on-screen width may be one the window squeezed). */
     let last: number | null = null;
     // Capture keeps the drag alive over the Monaco editor / xterm canvases, which would otherwise eat the moves.
     try { handle.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
-    document.body.classList.add('col-resizing');
+    const bodyClass = vertical ? 'row-resizing' : 'col-resizing';
+    document.body.classList.add(bodyClass);
 
     const onMove = (ev: PointerEvent) => {
-      if (last === null && ev.clientX === startX) return;
-      last = widthAt(ev.clientX);
+      if (last === null && at(ev) === startX) return;
+      last = widthAt(at(ev));
       onResize(last);
     };
     const end = (ev: PointerEvent) => {
       stop();
-      if (ev.type === 'pointerup' && (last !== null || ev.clientX !== startX)) commit(widthAt(ev.clientX));
+      if (ev.type === 'pointerup' && (last !== null || at(ev) !== startX)) commit(widthAt(at(ev)));
       else if (last !== null) commit(last); // pointercancel: keep (and save) what is on screen
     };
     const stop = () => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', end);
       document.removeEventListener('pointercancel', end);
-      document.body.classList.remove('col-resizing');
+      document.body.classList.remove(bodyClass);
       stopDrag.current = null;
     };
     stopDrag.current = stop;
@@ -86,8 +92,8 @@ export function ResizeHandle({
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? BIG_STEP : STEP;
-    const grow = edge === 'left' ? 'ArrowLeft' : 'ArrowRight';
-    const shrink = edge === 'left' ? 'ArrowRight' : 'ArrowLeft';
+    const grow = vertical ? 'ArrowUp' : inverse ? 'ArrowLeft' : 'ArrowRight';
+    const shrink = vertical ? 'ArrowDown' : inverse ? 'ArrowRight' : 'ArrowLeft';
     let w: number;
     if (e.key === grow) w = clampNow(currentWidth() + step);
     else if (e.key === shrink) w = clampNow(currentWidth() - step);
@@ -102,9 +108,9 @@ export function ResizeHandle({
 
   return (
     <div
-      className={`resize-handle${edge === 'left' ? ' left' : ''}`}
+      className={`resize-handle${edge === 'left' ? ' left' : edge === 'top' ? ' top' : ''}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={vertical ? 'horizontal' : 'vertical'}
       aria-label={label ?? t('layout.resizeSidebar')}
       title={label ?? t('layout.resizeSidebar')}
       aria-valuemin={min}

@@ -5,7 +5,8 @@
 .project-header { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 8px; text-align: left; }
 .project-header:hover { border-color: var(--line-2); }
 .project-header .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 700 12.5px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+  font: 700 12.5px var(--font-display); letter-spacing: .01em; color: var(--text); }
+/* Folder names keep their own case: upper-casing makes look-alike names (my-app vs My-App) and long ones hard to read. */
 .top-node.project > .project-header .name { color: #c3cce0; }
 .project-header .branch { flex: 0 1000 auto; max-width: 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-header .badge, .project-header .sz-count { flex-shrink: 0; }

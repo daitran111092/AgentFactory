@@ -58,3 +58,14 @@ body.row-resizing * {
 
 /* The tasks column hosts a left-edge handle (it has no overflow, so the handle isn't clipped). */
 .right-col { position: relative; }
+
+/* A height handle on the top edge (the files panel stacked under the chat). */
+.resize-handle.top {
+  top: -3px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 6px;
+  cursor: row-resize;
+}

@@ -146,3 +146,15 @@ describe('Composer · slash-hint dropdown', () => {
     await waitFor(() => expect(screen.queryByTestId('slash-hint')).toBeNull());
   });
 });
+
+describe('Composer · hint line', () => {
+  it('shows the how-to while empty (full text on hover) and steps aside once there is text', () => {
+    render(<Composer sessionId="sess-hint" onSubmit={vi.fn()} />);
+    expect(screen.getByTestId('composer-hint')).toHaveTextContent(/Paste or drop images/);
+    expect(screen.getByTestId('composer-hint').parentElement).toHaveAttribute('title', expect.stringMatching(/@ files/));
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'hello' } });
+    expect(screen.queryByTestId('composer-hint')).toBeNull();
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: '' } });
+    expect(screen.getByTestId('composer-hint')).toBeInTheDocument();
+  });
+});

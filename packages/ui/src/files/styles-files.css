@@ -30,7 +30,12 @@
 .fs-pane.full .fs-side { border-right: 1px solid rgba(255, 255, 255, .08); }
 .fs-pane.panel .fs-side { height: 40%; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .fs-head { flex: none; padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
-.fs-head .ui-select { display: flex; }
+.fs-head { display: flex; align-items: center; gap: 4px; }
+.fs-head .ui-select { display: flex; flex: 1 1 auto; min-width: 0; }
+.fs-tree-hide { flex: none; }
+/* Tree hidden: a thin strip holding the show button. */
+.fs-side.fs-side-hidden { width: 28px; align-items: center; padding-top: 4px; border-right: 1px solid rgba(255, 255, 255, .08); }
+.fs-pane.panel .fs-side.fs-side-hidden { width: auto; height: auto; flex-direction: row; padding: 2px 4px; }
 .ui-select-trigger.fs-root { font-size: 12px; background: transparent; padding: 2px 6px; }
 .fs-tree { flex: 1; min-height: 0; overflow: hidden; }
 .fs-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -90,3 +95,7 @@
 .chat-split-files { position: relative; flex: none; min-height: 0; min-width: 0; border-left: 1px solid var(--line, rgba(255, 255, 255, .08)); }
 /* A narrow panel keeps room for the viewer: the tree never takes more than half of it. */
 .chat-split-files .fs-side { max-width: 45%; }
+/* Narrow main area: the files panel goes under the chat, with a height handle on its top edge. */
+.chat-split.stacked { flex-direction: column; }
+.chat-split.stacked .chat-split-files { width: auto; min-height: 180px; border-left: 0; border-top: 1px solid var(--line, rgba(255, 255, 255, .08)); }
+.chat-split.stacked .chat-split-files .fs-side { max-width: 40%; }

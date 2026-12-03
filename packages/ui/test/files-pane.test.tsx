@@ -15,6 +15,8 @@ vi.mock('../src/files/useFsWatch.ts', () => ({ useFsWatch: () => {} }));
 import { Api } from '../src/api.ts';
 import { FilesPane } from '../src/files/FilesPane.tsx';
 import { editBuffer, filesStore } from '../src/files/state.ts';
+import { openFileRequest, requestOpenFile } from '../src/files/openRequest.ts';
+import { store } from '../src/state/store.ts';
 
 const fsRoots = Api.fsRoots as unknown as ReturnType<typeof vi.fn>;
 const fsList = Api.fsList as unknown as ReturnType<typeof vi.fn>;
@@ -43,6 +45,7 @@ const roots = (o: object = {}) => ({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   filesStore.set(() => ({ byRoot: {}, rootFor: {} }));
   fsRoots.mockReset().mockResolvedValue(roots());
   fsRead.mockReset().mockResolvedValue({ content: 'x', size: 1, truncated: false, binary: false });
@@ -166,5 +169,63 @@ describe('FilesPane', () => {
     expect(ev.defaultPrevented).toBe(true);
     expect(writeFile).toHaveBeenCalledTimes(1);
     expect(writeFile).toHaveBeenCalledWith('/p', 'README.md', 'new', 5);
+  });
+});
+
+describe('FilesPane · show a file from Chat', () => {
+  const active = (root: string) => filesStore.get().byRoot[root]?.active;
+
+  it('opens a path of this session (absolute or cwd-relative) in the root holding it, revealed', async () => {
+    render(<FilesPane sessionId="s1" variant="full" />);
+    await waitFor(() => expect(filesStore.get().rootFor.s1).toBe('/p'));
+    act(() => requestOpenFile('s1', '/p/app/src/x.ts'));
+    await waitFor(() => expect(active('/p')).toBe('app/src/x.ts'));
+    expect(filesStore.get().byRoot['/p'].expanded).toEqual(expect.arrayContaining(['app', 'app/src']));
+    expect(filesStore.get().byRoot['/p'].tabs.find((t) => t.path === 'app/src/x.ts')?.preview).toBe(false);
+    expect(openFileRequest()).toBeNull();
+    act(() => requestOpenFile('s1', 'README.md'));
+    await waitFor(() => expect(active('/p')).toBe('README.md'));
+  });
+
+  it('switches to another root of the session when the current one does not hold the file', async () => {
+    fsRoots.mockResolvedValue(roots({ roots: [
+      { path: '/p', label: 'p', kind: 'cwd', exists: true }, { path: '/w', label: 'w', kind: 'worktree', exists: true },
+    ], recent: null, recentFile: null }));
+    render(<FilesPane sessionId="s1" variant="full" />);
+    await waitFor(() => expect(filesStore.get().rootFor.s1).toBe('/p'));
+    act(() => requestOpenFile('s1', '/w/lib/b.ts'));
+    await waitFor(() => expect(filesStore.get().rootFor.s1).toBe('/w'));
+    expect(active('/w')).toBe('lib/b.ts');
+  });
+
+  it('a path outside every root is not opened: a notice says why', async () => {
+    render(<FilesPane sessionId="s1" variant="full" />);
+    await waitFor(() => expect(filesStore.get().rootFor.s1).toBe('/p'));
+    act(() => requestOpenFile('s1', '/etc/hosts'));
+    await waitFor(() => expect(openFileRequest()).toBeNull());
+    expect(store.get().notices.some((n) => n.text.includes('/etc/hosts'))).toBe(true);
+    expect(filesStore.get().rootFor.s1).toBe('/p');
+  });
+
+  it("another session's request is left for that session's panel", async () => {
+    render(<FilesPane sessionId="s1" variant="full" />);
+    await waitFor(() => expect(filesStore.get().rootFor.s1).toBe('/p'));
+    act(() => requestOpenFile('s2', '/p/a.ts'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(openFileRequest()?.sessionId).toBe('s2');
+  });
+});
+
+describe('FilesPane · hide the tree', () => {
+  it('‹ hides the tree (viewer keeps the pane), › brings it back; remembered', async () => {
+    const { unmount } = render(<FilesPane sessionId="s1" variant="full" />);
+    fireEvent.click(await screen.findByTestId('fs-tree-hide'));
+    expect(screen.queryByTestId('files-root')).toBeNull();
+    expect(localStorage.getItem('af.filesTreeHidden')).toBe('1');
+    unmount();
+    render(<FilesPane sessionId="s1" variant="full" />);
+    fireEvent.click(await screen.findByTestId('fs-tree-show'));
+    expect(await screen.findByTestId('files-root')).toBeTruthy();
+    expect(localStorage.getItem('af.filesTreeHidden')).toBe('0');
   });
 });

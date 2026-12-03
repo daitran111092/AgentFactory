@@ -9,12 +9,19 @@ import { FileTree } from './FileTree.tsx';
 import { FileViewer } from './FileViewer.tsx';
 import { QuickOpen } from './QuickOpen.tsx';
 import { clearQuickOpen, useQuickOpenRequest } from './quickOpen.ts';
+import { absPath, clearOpenFile, rootHolding, useOpenFileRequest } from './openRequest.ts';
+import { store } from '../state/store.ts';
+import { pushNotice } from '../state/reduce.ts';
 import { isSaveKey, saveFile } from './save.ts';
+import { ChevronIcon } from '../components/icons.tsx';
 import './styles-files.css';
 
 const ROOTS_POLL_MS = 10_000;
 const TREE_W_KEY = 'af.filesTreeWidth';
 const TREE_W = { def: 280, min: 160, max: 640 };
+/** File tree hidden (the viewer takes the whole pane; Ctrl/Cmd+P still finds files). Remembered across reloads. */
+const TREE_HIDDEN_KEY = 'af.filesTreeHidden';
+const loadTreeHidden = (): boolean => { try { return localStorage.getItem(TREE_HIDDEN_KEY) === '1'; } catch { return false; } };
 
 interface Props { sessionId: string | null; variant: 'full' | 'panel' }
 interface Option { path: string; label: string }
@@ -100,12 +107,32 @@ export function FilesPane({ sessionId, variant }: Props) {
   // A request still pending when this pane goes away (picker left, panel closed) must not pop up later.
   useEffect(() => () => clearQuickOpen(), []);
   const [treeW, setTreeW] = useState(() => loadWidth(TREE_W_KEY, TREE_W.def, TREE_W.min, TREE_W.max));
+  const [treeHidden, setTreeHiddenState] = useState(loadTreeHidden);
+  const setTreeHidden = (v: boolean) => {
+    setTreeHiddenState(v);
+    try { localStorage.setItem(TREE_HIDDEN_KEY, v ? '1' : '0'); } catch { /* ignore */ }
+  };
 
   const cwd = roots.data?.roots.find((r) => r.kind === 'cwd')?.path ?? roots.data?.roots[0]?.path;
   const root = chosen ?? (sessionId ? cwd : undefined);
   const onOpen = useCallback((path: string, pin: boolean) => {
     if (root) updateView(root, (v) => openTab(v, path, pin));
   }, [root]);
+
+  // A Chat tool card asked to show a file of this session: switch to the root holding it, reveal and open it.
+  const fileReq = useOpenFileRequest();
+  useEffect(() => {
+    if (!fileReq || !sessionId || fileReq.sessionId !== sessionId) return;
+    if (!roots.data) { if (roots.error) clearOpenFile(fileReq); return; } // still loading: wait for the roots
+    clearOpenFile(fileReq);
+    const list = roots.data.roots.map((r) => r.path);
+    const abs = absPath(fileReq.path, cwd ?? list[0] ?? '/');
+    const target = rootHolding(abs, root, list);
+    if (!target) { store.set((s) => pushNotice(s, t('files.notInRoots', { path: abs }))); return; }
+    const path = rel(abs, target);
+    setRoot(key, target);
+    updateView(target, (v) => (path ? openTab(reveal(v, path), path, true) : v));
+  }, [fileReq, sessionId, roots.data, roots.error, root, cwd, key]);
 
   if (!sessionId && !chosen) {
     return (
@@ -138,6 +165,12 @@ export function FilesPane({ sessionId, variant }: Props) {
   };
   return (
     <div className={`fs-pane ${variant}`} data-testid={`files-pane-${variant}`} onKeyDown={onKeyDown}>
+      {treeHidden ? (
+        <div className="fs-side fs-side-hidden">
+          <button type="button" className="ghost-icon" data-testid="fs-tree-show" aria-label={t('files.showTree')} data-tip={t('files.showTree')}
+            aria-expanded={false} onClick={() => setTreeHidden(false)}><ChevronIcon dir="right" /></button>
+        </div>
+      ) : (
       <div className="fs-side" ref={sideRef} style={full ? { width: treeW } : undefined}>
         <div className="fs-head">
           <Select
@@ -148,6 +181,8 @@ export function FilesPane({ sessionId, variant }: Props) {
             onChange={(v) => setRoot(key, v)}
             options={options.map((o) => ({ value: o.path, title: o.path, label: o.path === recent && o.path !== root ? `${o.label} ●` : o.label }))}
           />
+          <button type="button" className="ghost-icon fs-tree-hide" data-testid="fs-tree-hide" aria-label={t('files.hideTree')} data-tip={t('files.hideTree')}
+            aria-expanded onClick={() => setTreeHidden(true)}><ChevronIcon dir="left" /></button>
         </div>
         <div className="fs-tree" ref={treeBox}>
           {roots.error && !root && <div className="fs-error">{roots.error}</div>}
@@ -158,6 +193,7 @@ export function FilesPane({ sessionId, variant }: Props) {
             storageKey={TREE_W_KEY} value={treeW} label={t('layout.resizeTree')} />
         )}
       </div>
+      )}
       <div className="fs-main">{root && <FileViewer root={root} />}</div>
       {/* No root yet (project picker / roots loading): the request waits until there is one. */}
       {quickOpen && root && <QuickOpen key={root} root={root} onClose={clearQuickOpen} />}

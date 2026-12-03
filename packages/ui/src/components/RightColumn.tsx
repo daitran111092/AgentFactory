@@ -8,6 +8,7 @@ import { AccountCard, AccountDock, VendorMark } from './AccountCard.tsx';
 import { AccountChip } from './AccountChip.tsx';
 import { PinnedPanel } from './PinnedPanel.tsx';
 import { TaskList, tasksLabel } from './TaskList.tsx';
+import { ChevronIcon, PinIcon } from './icons.tsx';
 
 type Tab = 'tasks' | 'pins';
 const TAB_LS_KEY = 'af.rightTab';
@@ -23,11 +24,14 @@ interface Props {
   onManage: () => void;
   /** Drag handle on the left edge (owned by App, which owns the column width). */
   resizer?: ReactNode;
+  /** Shown as a 36px rail (expand, Tasks, Pinned) instead of the full column. */
+  collapsed?: boolean;
+  onCollapse?: (collapsed: boolean) => void;
 }
 
 /** Chat-mode right column: the open session's Tasks / Pinned tabs on top, a compact accounts dock
  *  (one 5h ring per account) at the bottom; hovering or focusing the dock opens the full panel. */
-export function RightColumn({ accounts, settings, lines, sessionId, onManage, resizer }: Props) {
+export function RightColumn({ accounts, settings, lines, sessionId, onManage, resizer, collapsed = false, onCollapse }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -53,12 +57,33 @@ export function RightColumn({ accounts, settings, lines, sessionId, onManage, re
     setError(null); setPicking(false);
     Api.createAccount(vendor).then((a) => Api.loginAccount(a.id)).catch((e: Error) => setError(e.message));
   };
+  if (collapsed) {
+    const tasks = tasksLabel(line);
+    const count = tasks.replace(/^Tasks\s*/, '');
+    const show = (to: Tab) => { setTab(to); onCollapse?.(false); };
+    return (
+      <aside className="right-rail" data-testid="right-rail" aria-label={t('hud.tasksAccounts')}>
+        <button type="button" className="ghost-icon" data-testid="rc-expand" aria-label={t('rc.expand')} data-tip={t('rc.expand')}
+          aria-expanded={false} onClick={() => onCollapse?.(false)}><ChevronIcon dir="left" /></button>
+        <button type="button" className="ghost-icon rail-count" data-testid="rc-rail-tasks" aria-label={tasks} data-tip={tasks} onClick={() => show('tasks')}>
+          <span aria-hidden>☑</span>{count && <small>{count}</small>}
+        </button>
+        <button type="button" className="ghost-icon rail-count" data-testid="rc-rail-pins" aria-label={`Pinned ${pins.length}`} data-tip={`Pinned ${pins.length}`} onClick={() => show('pins')}>
+          <PinIcon />{pins.length > 0 && <small>{pins.length}</small>}
+        </button>
+      </aside>
+    );
+  }
   return (
     <aside className="right-col" data-testid="right-col" aria-label={t('hud.tasksAccounts')}>
       {resizer}
       <div className="rc-title rc-tabs" role="tablist" aria-label="Tasks / Pinned">
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-tasks" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>{tasksLabel(line)}</button>
         <button type="button" role="tab" className="rc-tab" data-testid="rc-tab-pins" aria-selected={tab === 'pins'} onClick={() => setTab('pins')}>Pinned{pins.length > 0 ? ` ${pins.length}` : ''}</button>
+        {onCollapse && (
+          <button type="button" className="ghost-icon rc-collapse" data-testid="rc-collapse" aria-label={t('rc.collapse')} data-tip={t('rc.collapse')}
+            aria-expanded onClick={() => onCollapse(true)}><ChevronIcon dir="right" /></button>
+        )}
       </div>
       <div className="rc-body" role="tabpanel">
         {tab === 'tasks' ? <TaskList key={sessionId ?? ''} line={line} closedIds={closedIds}

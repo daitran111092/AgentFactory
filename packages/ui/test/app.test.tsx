@@ -12,6 +12,7 @@ import { store } from '../src/state/store.ts';
 import { NAV_KEY, initialNav, nav } from '../src/state/nav.ts';
 import { filesStore } from '../src/files/state.ts';
 import { clearQuickOpen } from '../src/files/quickOpen.ts';
+import { requestOpenFile } from '../src/files/openRequest.ts';
 import { installCanvasStubs } from './helpers/canvas.ts';
 import { gate, project, question, session, slice, uiState, type WorldParts } from './helpers/world.ts';
 
@@ -317,8 +318,10 @@ describe('App · File mode and 📁 panel', () => {
     seed();
     render(<App />);
     expect(screen.queryByText(/notifications/i)).toBeNull();
-    expect(screen.getByTestId('terminal-toggle')).toHaveTextContent(/^▸_$/);
+    expect(screen.getByTestId('terminal-toggle')).toHaveTextContent('');
+    expect(screen.getByTestId('terminal-toggle').querySelector('svg')).not.toBeNull();
     expect(screen.getByTestId('terminal-toggle')).toHaveAccessibleName('Terminal');
+    expect(screen.getByTestId('files-split-toggle').querySelector('svg')).not.toBeNull();
   });
   describe('Chat | File split', () => {
     it('📁 shows the files panel beside the chat; pressing it again hides it; the choice is remembered', () => {
@@ -334,7 +337,9 @@ describe('App · File mode and 📁 panel', () => {
       expect(within(panel).getByTestId('files-pane-full')).toBeInTheDocument();
       expect(within(panel).getByRole('separator', { name: /Resize files panel/ })).toBeInTheDocument();
       expect(document.querySelector('.chat-split-chat .desk-panes')).not.toBeNull();
-      expect(screen.getByTestId('right-col')).toBeInTheDocument();
+      // The tasks column starts as a rail while the split is on (the files need the room).
+      expect(screen.getByTestId('right-rail')).toBeInTheDocument();
+      expect(screen.queryByTestId('right-col')).toBeNull();
       expect(localStorage.getItem('af.filesSplit')).toBe('1');
       unmount();
       render(<App />);
@@ -342,6 +347,55 @@ describe('App · File mode and 📁 panel', () => {
       fireEvent.click(screen.getByTestId('files-split-toggle'));
       expect(screen.queryByTestId('chat-split-files')).toBeNull();
       expect(localStorage.getItem('af.filesSplit')).toBe('0');
+    });
+
+    it('the tasks column rail: expand / collapse is remembered apart for split and no split', () => {
+      seed();
+      const { container } = render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      const layout = container.querySelector('.layout') as HTMLElement;
+      expect(screen.getByTestId('right-col')).toBeInTheDocument(); // no split: full column by default
+      fireEvent.click(screen.getByTestId('files-split-toggle'));
+      expect(layout.style.gridTemplateColumns.endsWith(' 36px')).toBe(true);
+      fireEvent.click(screen.getByTestId('rc-expand'));
+      expect(screen.getByTestId('right-col')).toBeInTheDocument();
+      expect(localStorage.getItem('af.rightCollapsed.split')).toBe('0');
+      fireEvent.click(screen.getByTestId('files-split-toggle')); // split off: its own setting (open)
+      fireEvent.click(screen.getByTestId('rc-collapse'));
+      expect(screen.getByTestId('right-rail')).toBeInTheDocument();
+      expect(localStorage.getItem('af.rightCollapsed')).toBe('1');
+      fireEvent.click(screen.getByTestId('files-split-toggle')); // split on again: open, as chosen there
+      expect(screen.getByTestId('right-col')).toBeInTheDocument();
+      // A rail button opens the column on that tab.
+      fireEvent.click(screen.getByTestId('rc-collapse'));
+      fireEvent.click(screen.getByTestId('rc-rail-pins'));
+      expect(screen.getByTestId('rc-tab-pins')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('Ctrl/Cmd+\\ toggles the split; from File mode it goes back to Chat with the split on', () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-chat'));
+      expect(fireEvent.keyDown(document.body, { key: '\\', metaKey: true })).toBe(false);
+      expect(screen.getByTestId('chat-split-files')).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: '\\', ctrlKey: true });
+      expect(screen.queryByTestId('chat-split-files')).toBeNull();
+      fireEvent.click(screen.getByTestId('mode-files'));
+      fireEvent.keyDown(document.body, { key: '\\', ctrlKey: true });
+      expect(pressed('mode-chat')).toBe('true');
+      expect(screen.getByTestId('chat-split-files')).toBeInTheDocument();
+      // History: left alone (not prevented).
+      fireEvent.click(screen.getByTestId('mode-history'));
+      expect(fireEvent.keyDown(document.body, { key: '\\', ctrlKey: true })).toBe(true);
+    });
+
+    it('a tool card asking to show a file opens the split in Chat', () => {
+      seed();
+      render(<App />);
+      fireEvent.click(screen.getByTestId('mode-history'));
+      act(() => requestOpenFile('S1', '/p/a.ts'));
+      expect(pressed('mode-chat')).toBe('true');
+      expect(screen.getByTestId('chat-split-files')).toBeInTheDocument();
     });
 
     it('from File mode 📁 goes back to Chat with the split on; History has no toggle', () => {

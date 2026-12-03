@@ -65,6 +65,32 @@ describe('ResizeHandle', () => {
   });
 });
 
+describe('ResizeHandle · top edge (height)', () => {
+  const panel = () => {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'getBoundingClientRect', { value: () => ({ width: 800, height: 300 }), configurable: true });
+    return el;
+  };
+  it('dragging up grows the height; arrows Up/Down step it; it is a horizontal separator', () => {
+    const el = panel();
+    const onResize = vi.fn();
+    const { container } = render(<ResizeHandle onResize={onResize} target={() => el} edge="top" min={180} max={1000} def={360} storageKey="k.h" />);
+    const h = container.querySelector('.resize-handle.top') as HTMLElement;
+    expect(h).toHaveAttribute('aria-orientation', 'horizontal');
+    fireEvent.pointerDown(h, { button: 0, clientX: 0, clientY: 500 });
+    fireEvent.pointerMove(document, { clientX: 0, clientY: 400 });
+    expect(onResize).toHaveBeenLastCalledWith(400);
+    expect(document.body.classList.contains('row-resizing')).toBe(true);
+    fireEvent.pointerUp(document, { clientX: 0, clientY: 400 });
+    expect(localStorage.getItem('k.h')).toBe('400');
+    expect(document.body.classList.contains('row-resizing')).toBe(false);
+    fireEvent.keyDown(h, { key: 'ArrowUp' });
+    expect(onResize).toHaveBeenLastCalledWith(310);
+    fireEvent.keyDown(h, { key: 'ArrowDown' });
+    expect(onResize).toHaveBeenLastCalledWith(290);
+  });
+});
+
 describe('loadSidebarWidth', () => {
   it('returns 260 when localStorage is empty', () => {
     expect(loadSidebarWidth()).toBe(260);

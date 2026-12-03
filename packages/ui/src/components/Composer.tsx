@@ -431,6 +431,7 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
 
   const size = sizeLabel(expanded.length);
 
+  const helpHint = `${t('composer.hint', { max: MAX_IMAGES })}${onShiftTab ? t('composer.hintShiftTab') : ''}`;
   return (
     <div className={dragging ? 'composer dragging' : 'composer'} ref={containerRef} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {popupVisible && slashOn && (
@@ -451,9 +452,10 @@ export function Composer({ placeholder = COMPOSER_PLACEHOLDER.claude, submitLabe
       <textarea ref={textareaRef} data-testid="composer-input" value={text} placeholder={placeholder} autoFocus={autoFocus} rows={3} aria-busy={busy}
         onChange={(e) => onChangeText(e.target.value, e.target.selectionStart ?? e.target.value.length)} onSelect={onSelect} onPaste={onPaste} onKeyDown={onKeyDown} />
       <div className="composer-row">
-        <span className="hint">
+        {/* One line (full text on hover); the how-to part steps aside once there is text, the running note stays. */}
+        <span className="hint" title={running ? t('composer.hintRunning') : helpHint}>
           {running ? <span className="hint-running" data-testid="composer-running">{t('composer.hintRunning')}</span>
-            : <>{t('composer.hint', { max: MAX_IMAGES })}{onShiftTab ? t('composer.hintShiftTab') : ''}</>}
+            : text.trim() === '' && <span data-testid="composer-hint">{helpHint}</span>}
         </span>
         {size && <span className="size" data-testid="composer-size">{size}</span>}
         {error && <span className="error">{error}</span>}

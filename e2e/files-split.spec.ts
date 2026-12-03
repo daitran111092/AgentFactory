@@ -54,3 +54,52 @@ test('files beside the chat: browse, read, quick open, all while the chat stays 
   await page.getByTestId('files-split-toggle').click();
   await expect(page.getByTestId('chat-split-files')).toHaveCount(0);
 });
+
+test('a tool card opens its file in the split; tasks column rail; narrow window stacks the files under the chat', async ({ page, playwright }) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'af-e2e-split2-')));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(root, 'notes.txt'), 'side by side\n');
+  const api = await playwright.request.newContext({ baseURL: 'http://127.0.0.1:4898' });
+  const p = await addProject(api, root);
+  await createSession(api, { projectId: p.id, text: 'split: read notes' });
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/?token=${token()}`);
+  await showSidebar(page);
+  await page.getByTestId('mode-chat').click();
+  await expandTop(page, root);
+  await page.getByTestId('session-item').filter({ hasText: 'split: read notes' }).click();
+  await expect(page.getByTestId('chat-split-files')).toHaveCount(0);
+
+  // The Read card's ↗ opens the split on that file (a cwd-relative path).
+  const open = page.getByTestId('tool-open-file').first();
+  await expect(open).toBeVisible({ timeout: 15_000 });
+  await open.click();
+  const panel = page.getByTestId('chat-split-files');
+  await expect(panel.locator('.view-lines')).toContainText('side by side', { timeout: 15_000 });
+  await expect(panel.locator('.fs-tab.is-active')).toContainText('notes.txt');
+  // With the split on, the tasks column is a rail by default.
+  await expect(page.getByTestId('right-rail')).toBeVisible();
+  await page.screenshot({ path: 'test-results/split-wide.png' });
+
+  // Icon buttons show a quick tooltip on hover (data-tip, drawn by CSS).
+  await page.getByTestId('mark-done').hover();
+  await expect.poll(() => page.getByTestId('mark-done').evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('1');
+
+  // Hide the tree: the viewer takes the panel; bring it back.
+  await panel.getByTestId('fs-tree-hide').click();
+  await expect(panel.getByTestId('files-root')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/split-notree.png' });
+  await panel.getByTestId('fs-tree-show').click();
+
+  // Narrow window: the files panel goes under the chat, with a height handle.
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(panel).toHaveAttribute('data-stacked', 'true');
+  await expect(panel.getByRole('separator', { name: /files panel height/ })).toBeVisible();
+  await page.screenshot({ path: 'test-results/split-stacked.png' });
+
+  // Ctrl/Cmd+\ turns it off.
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await expect(page.getByTestId('chat-split-files')).toHaveCount(0);
+});

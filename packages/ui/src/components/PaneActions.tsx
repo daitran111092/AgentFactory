@@ -8,13 +8,13 @@ export function PaneActions({ count, onSplit, onAdd, onClose }: { count: number;
   return (
     <>
       {count === 1 && <>
-        <button type="button" className="ghost-icon head-icon" aria-label={t('pane.splitRight')} title={t('pane.splitRight')} onClick={() => onSplit('row')}><FileIcon icon={UI_ICONS.layout} /></button>
-        <button type="button" className="ghost-icon head-icon pane-split-down" aria-label={t('pane.splitDown')} title={t('pane.splitDown')} onClick={() => onSplit('col')}><FileIcon icon={UI_ICONS.layout} /></button>
+        <button type="button" className="ghost-icon head-icon" aria-label={t('pane.splitRight')} data-tip={t('pane.splitRight')} onClick={() => onSplit('row')}><FileIcon icon={UI_ICONS.layout} /></button>
+        <button type="button" className="ghost-icon head-icon pane-split-down" aria-label={t('pane.splitDown')} data-tip={t('pane.splitDown')} onClick={() => onSplit('col')}><FileIcon icon={UI_ICONS.layout} /></button>
       </>}
       {count >= 2 && (
         <button type="button" className="btn xs" aria-label={t('pane.add')} disabled={count >= 4} title={count >= 4 ? t('pane.max') : t('pane.add')} onClick={onAdd}>{t('pane.add')}</button>
       )}
-      {count >= 2 && <button type="button" className="ghost-icon head-icon" aria-label={t('pane.close')} title={t('pane.close')} onClick={onClose}><CloseIcon /></button>}
+      {count >= 2 && <button type="button" className="ghost-icon head-icon" aria-label={t('pane.close')} data-tip={t('pane.close')} onClick={onClose}><CloseIcon /></button>}
     </>
   );
 }
