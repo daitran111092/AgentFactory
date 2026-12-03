@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitColumns, MIN_MAIN_W, RIGHT_W, SIDEBAR_W } from '../src/layoutWidths.ts';
+import { CHAT_MIN_W, fitColumns, fitSplit, MIN_MAIN_W, RIGHT_W, SIDEBAR_W, SPLIT_W } from '../src/layoutWidths.ts';
 
 describe('fitColumns', () => {
   it('keeps saved widths when the window is wide enough', () => {
@@ -25,5 +25,20 @@ describe('fitColumns', () => {
     expect(f.sideMax).toBe(SIDEBAR_W.max); // 1200 - 420 - 280 = 500
     expect(f.rightMax).toBe(1200 - MIN_MAIN_W - 260);
     expect(fitColumns(600, 260, 280).rightMax).toBe(RIGHT_W.min);
+  });
+});
+
+describe('Chat | File split widths', () => {
+  it('fitColumns keeps a bigger main area when asked (the split needs chat + files)', () => {
+    const need = CHAT_MIN_W + SPLIT_W.min;
+    expect(fitColumns(1200, 260, 320, need)).toMatchObject({ side: 260, right: 1200 - 260 - need });
+    expect(fitColumns(1200, 260, 280, need).rightMax).toBe(Math.max(RIGHT_W.min, 1200 - need - 260));
+  });
+
+  it('fitSplit keeps the saved width, shrinks it so the chat keeps its minimum, never below the panel minimum', () => {
+    expect(fitSplit(1400, 560)).toEqual({ files: 560, max: 1400 - CHAT_MIN_W });
+    expect(fitSplit(900, 700)).toEqual({ files: 900 - CHAT_MIN_W, max: 900 - CHAT_MIN_W });
+    expect(fitSplit(500, 700)).toEqual({ files: SPLIT_W.min, max: SPLIT_W.min });
+    expect(fitSplit(4000, 3000).files).toBe(SPLIT_W.max);
   });
 });

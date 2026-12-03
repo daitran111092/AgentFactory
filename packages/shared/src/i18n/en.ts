@@ -201,6 +201,8 @@ export const en = {
   'layout.resizeRight': 'Resize tasks column (double-click to reset)',
   'layout.resizeTree': 'Resize file tree (double-click to reset)',
   'layout.resizePanes': 'Resize panes (double-click to reset)',
+  'layout.filesSplit': 'Files beside the chat',
+  'layout.resizeSplit': 'Resize files panel (double-click to reset)',
   'sidebar.railWave': 'Awaiting you',
   'sidebar.railAsk': 'Open questions',
   'app.tokenNotFound': 'No token found in the pasted text.',

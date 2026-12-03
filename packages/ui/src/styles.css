@@ -348,9 +348,9 @@ html, body { max-width: 100vw; overflow-x: hidden; }
    The body is an xterm.js terminal; its own CSS (@xterm/xterm/css/xterm.css) is imported
    from TerminalPanel.tsx so webfonts + xterm-helpers class land once. */
 /* Same 26px height as the Chat/File toggle next to it. */
-.mode-toggle, .terminal-toggle { height: 26px; box-sizing: border-box; }
-.terminal-toggle { display: inline-flex; align-items: center; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; box-shadow: none; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
-.terminal-toggle.on { background: #26314b; color: #e6ecff; }
+.mode-toggle, .terminal-toggle, .files-toggle { height: 26px; box-sizing: border-box; }
+.terminal-toggle, .files-toggle { display: inline-flex; align-items: center; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; box-shadow: none; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.terminal-toggle.on, .files-toggle.on { background: #26314b; color: #e6ecff; }
 .terminal-panel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
   height: 40vh; min-height: 220px; max-height: 70vh;

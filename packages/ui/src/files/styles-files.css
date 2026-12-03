@@ -83,3 +83,10 @@
 .fs-conflict button { background: none; border: 0; padding: 0 2px; color: var(--link); font-size: 12px; cursor: pointer; text-decoration: underline; }
 .fs-edit-btn { background: none; border: 1px solid var(--line-2); border-radius: 4px; color: inherit; font-size: 11px; padding: 1px 10px; cursor: pointer; opacity: .8; }
 .fs-edit-btn:hover { opacity: 1; }
+
+/* Chat | File split (Chat mode): the Desk on the left, the files panel on the right with a left-edge handle. */
+.chat-split { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; }
+.chat-split-chat { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.chat-split-files { position: relative; flex: none; min-height: 0; min-width: 0; border-left: 1px solid var(--line, rgba(255, 255, 255, .08)); }
+/* A narrow panel keeps room for the viewer: the tree never takes more than half of it. */
+.chat-split-files .fs-side { max-width: 45%; }
